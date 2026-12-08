@@ -57,8 +57,8 @@ Co-maintainers get: triage, merge rights, PyPI trusted publishing (by invitation
 | Claim type | Verified by maintainer only? | Independent third party? |
 |------------|------------------------------|---------------------------|
 | LoCoMo 96.8% @150 (MiniLM) / 97.0% (mpnet) evidence recall, honest raw no expansion (@5=72.6%/75.1% tight-k); old 99.0% (retracted) was ±3-expansion inflation, withdrawn | Yes (frozen cert JSON) | **No published independent reproduction yet** |
-| LongMemEval session@8 97.6% | Yes | **No published independent reproduction yet** |
-| LongMemEval E2E 97.4% | Yes (locked run, OpenAI cost) | **No** — locked artifact only |
+| LongMemEval-S session recall@8: **93.4%** (467 of 500), published harness config, re-run on v0.5.22 on 7 Dec 2026. The metric is any gold session in the top 8. With the preference/temporal bridges off: **96.0%** (480 of 500), same re-run. **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22 | Yes | **No published independent reproduction yet** |
+| LongMemEval **97.4%** (487/500): not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending | Yes (July 2026 run) | **No** |
 | BEIR SciFact nDCG@10 | Yes | **No published independent reproduction yet** |
 | Security audit | N/A | **None** — see [SECURITY.md](SECURITY.md) |
 

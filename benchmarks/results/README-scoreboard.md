@@ -42,6 +42,7 @@ python3 benchmarks/longmemeval_scoreboard.py \
 ```
 
 Exit code `0` = all claim gates pass; `2` = gates not yet met (expected until
-@5 > 97.6%, preference 30/30, and hard-slice win).
+session_recall@5 beats gbrain's published 97.6% @5, preference 30/30, and hard-slice win).
+That 97.6% is gbrain's published session recall@5.
 
 Do **not** claim #1 publicly until `"all_pass": true`.

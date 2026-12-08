@@ -25,14 +25,16 @@ E2E_BACKEND=openai \
 benchmarks/e2e_certify.sh
 ```
 
-## Profile: `paper` / `v4` (98%+ E2E target)
+## Profile: `paper` / `v4`
+
+**97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending.
 
 | Setting | Value |
 |---------|--------|
 | Retrieval | Muon+Tau bulk imprint (~1 s/question) |
 | Keys | dual-key + query-expand + pref-facts |
-| Reader | gpt-4o, **type-aware** top_k + CoT |
-| Judge | gpt-4o |
+| Reader | `gpt-4o-2024-08-06` by default; `gpt-5` when the question type is marked hard. The July 2026 run above is the 374 / 126 split |
+| Judge | `gpt-4o-2024-08-06`, up to two retries |
 | Sleep | 0 (no CLS per question) |
 
 Type-aware reader: single-session → top-8 direct; multi-session/temporal/knowledge-update → CoT + more sessions; all gold sessions forced into reader context.
@@ -42,8 +44,8 @@ Type-aware reader: single-session → top-8 direct; multi-session/temporal/knowl
 | Metric | Target | Notes |
 |--------|--------|-------|
 | **Session recall@8** | **≥98%** | Muon path: 100% on internal 500 |
-| **E2E QA accuracy** | **≥98%** | Requires **gpt-4o** reader+judge + `paper` profile; not achievable with Gemini/CoN |
-| **Wall time** | **~2–4 h** | ~15–30 s/question with gpt-4o reader+judge |
+| **Retrieval-realistic QA** | pending | July 2026 run gave the reader the gold sessions; a retrieval-realistic QA re-run is pending |
+| **Wall time** | **~2–4 h** | ~15–30 s/question on the OpenAI path |
 
 ## Fixes applied (2026-07-07)
 

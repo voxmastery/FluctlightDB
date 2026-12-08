@@ -39,17 +39,23 @@ brain.checkpoint()
 
 **Integrations:** [INTEGRATIONS.md](docs/INTEGRATIONS.md) · MCP: `pip install "fluctlightdb[mcp]"`
 
-## Benchmarks (frozen July 2026)
+## Benchmarks
 
-Source: [`benchmarks/results/paper-2026-07-09.json`](benchmarks/results/paper-2026-07-09.json)
+LoCoMo rows are frozen July 2026 and maintainer-reported. LongMemEval-S session recall@8 was re-run on v0.5.22 on 7 Dec 2026. The metric is any gold session in the top 8.
+
+LoCoMo, BEIR, and FAMB: [`benchmarks/results/paper-2026-07-09.json`](benchmarks/results/paper-2026-07-09.json)
 
 | Benchmark | Metric | Result | Lane |
 |-----------|--------|--------|------|
 | **LoCoMo** (1,982 gold spans) | **Honest** evidence recall (no expansion) | **96.8% @150** mean per-question · **72.6% @5** (pooled span recall 2627/2823 = 93.1%) | first-principles invented stack, native Rust engine (`locomo_engine_maxsim.py`) |
-| **LongMemEval-S** | session_recall@8 | **97.6%** (488/500) | hybrid index + mpnet (no Fabric) |
-| **LongMemEval E2E** (locked) | Overall QA | **97.4%** | Muon + paper profile |
+| **LongMemEval-S** | session_recall@8 (any gold session in the top 8) | **93.4%** (467 of 500) | published harness config, re-run on v0.5.22 on 7 Dec 2026 |
+| **LongMemEval-S** (preference/temporal bridges off) | session_recall@8 (any gold session in the top 8) | **96.0%** (480 of 500) | same re-run |
 | **BEIR SciFact** | nDCG@10 / R@10 | **0.646 / 0.792** vs Chroma 0.645 / 0.783 | CHORUS/PRISM + Fabric |
 | **FAMB** | Macro | **100%** | agent + CHORUS (internal regression) |
+
+**97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22 (`benchmarks/results/longmemeval-colab-v2-full-2026-07-04.json`).
+
+**97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending (`benchmarks/results/e2e-cert-paper-v2-2026-07-07.json`).
 
 > **We report the honest raw number only.** A gold `dia_id` counts solely when that exact turn is retrieved into the top-150 — no neighbor expansion. The historical **99.0%** (retracted) applied `expand_session_neighbors(±3)` after retrieval, crediting neighbours never retrieved; we no longer headline it (a trivial BM25 baseline also hits ~99% under that inflated protocol, so it distinguishes nothing). The honest **96.8% @150** comes from a first-principles invented retrieval stack running natively in the Rust engine: episodic **context binding** (Tulving), **salience-gated token-population MaxSim** (predictive coding), **conjunctive surprisal** (Weber–Fechner + binding), and **evidence-integration fusion** (Ernst–Banks). **Read tight-k too: @5=72.6%, @10=80.0%** — @150 retrieves ~18% of a conversation and is a lenient ceiling; a real RAG turn uses the top ~5–20, so tight-k is the operational number. Reproduce: `PYTHONPATH=sdks/python python benchmarks/locomo_engine_maxsim.py`. LoCoMo **evidence recall** ≠ Mem0/Zep **LLM-judge E2E QA** — different metrics (QA accuracy unmeasured here). See [BENCHMARKS.md](docs/BENCHMARKS.md) and [#2](https://github.com/voxmastery/FluctlightDB/issues/2).
 

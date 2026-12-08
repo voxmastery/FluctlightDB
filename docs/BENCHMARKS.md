@@ -146,7 +146,7 @@ Two mechanisms tested and **rejected** for honesty/quality:
 - `expand_session_neighbors(±3)` — inflates to 99.0% (retracted) by crediting neighbours never retrieved. A trivial BM25 baseline also scores ~99% under it, so it distinguishes no engine. **Not reported as a headline.**
 - CA3 pattern-completion via PRF/Rocchio query feedback — drifts on multi-topic dialogue (−1 to −2 pts). Genuine completion needs LLM-based HyDE (model access not assumed here).
 
-Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs a stronger retrieval embedder (bge/e5/gte-large or mpnet, per LongMemEval's 97.6%). That is the next lever, not more chunking or fusion tricks.
+Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs a stronger retrieval embedder (bge/e5/gte-large or mpnet). That is the next lever, not more chunking or fusion tricks.
 
 > Mem0/Zep often report **LLM-as-judge end-to-end QA** on LoCoMo (~92% / ~75%) — not the same metric as evidence recall. Compare only when the metric column matches.
 >
@@ -172,16 +172,18 @@ Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs 
 | **Metrics** | Official **session_recall@K** (gold `answer_session_ids` in top-K); end-to-end QA with LLM judge is separate |
 | **Used by** | Mem0, Zep, multiple 2024–2025 memory papers |
 | **Paper** | Wu et al., *LongMemEval: Benchmarking Long-Term Memory in LLM Agents*, ICLR 2025 |
-| **Status** | **Eval complete** — **97.6%** session recall@8 unified v4 full 500 (frozen `benchmarks/results/paper-2026-07-04.json`) |
+| **Status** | **93.4%** (467 of 500) session recall@8, published harness config, re-run on v0.5.22 on 7 Dec 2026. The metric is any gold session in the top 8. **96.0%** (480 of 500) with the preference/temporal bridges off, same re-run. **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22 (`benchmarks/results/longmemeval-colab-v2-full-2026-07-04.json`) |
 | **In-repo** | `benchmarks/longmemeval_bench.py`, `benchmarks/longmemeval_colab.ipynb`, `docs/LONGMEMEVAL_ROADMAP.md` |
 
-**FluctlightDB results (July 2026, LongMemEval-S v2, session granularity):**
+**Current session recall@8** (any gold session in the top 8), re-run on v0.5.22 on 7 Dec 2026: **93.4%** (467 of 500) on the published harness config; **96.0%** (480 of 500) with the preference/temporal bridges off.
+
+**July 2026 frozen run** (did not reproduce on v0.5.22):
 
 | Config | session@8 | sec/q | Notes |
 |--------|----------:|------:|-------|
 | session + dual-key + query-expand (MiniLM) | 73.3% | ~372 | preference slice only |
-| **session + dual-key + query-expand + pref-facts (mpnet, Colab GPU v2)** | **97.6%** | **8.8** | unified 500 questions 488/500 |
-| ↳ preference slice | **96.7%** | — | 29/30 session@8 |
+| **session + dual-key + query-expand + pref-facts (mpnet, Colab GPU v2)** | **97.6%** | **8.8** | July 2026 frozen run that did not reproduce on v0.5.22; unified 500 questions 488/500 |
+| ↳ preference slice | **96.7%** | — | 29/30 session@8 on that July run |
 
 ```bash
 # Local (CPU embeds slow; use Colab notebook for full run)
@@ -269,7 +271,7 @@ FAMB is an **internal regression suite** (not LoCoMo-scale external validation):
 
 ## Development protocol (freeze dates)
 
-Headline numbers in `benchmarks/results/paper-2026-07-09.json` (current v2 freeze). `benchmarks/results/paper-2026-07-10.json` is superseded; its 0.99 LoCoMo evidence recall is withdrawn (arXiv:2608.12365v2, 96.8% at k=150).
+LoCoMo, BEIR, and FAMB headline numbers are in `benchmarks/results/paper-2026-07-09.json` (July 2026 v2 freeze). LongMemEval-S session recall@8 in that bundle is the July 2026 frozen run (**97.6%**, 488/500) that did not reproduce on v0.5.22. The headline is **93.4%** (467 of 500), published harness config, re-run on v0.5.22 on 7 Dec 2026, and **96.0%** (480 of 500) with the preference/temporal bridges off. The metric is any gold session in the top 8. `benchmarks/results/paper-2026-07-10.json` is superseded; its 0.99 LoCoMo evidence recall is withdrawn (arXiv:2608.12365v2, 96.8% at k=150).
 
 `scripts/check_public_locomo_claims.py` (CI job `public-locomo-claims` in `.github/workflows/ci.yml`) fails on a 99.0%, 0.99, or 98.1% LoCoMo evidence-recall headline. JSON is parsed structurally: `mean_evidence_recall` and `recall_at_k` fail for fraction values 0.99, 0.9902, and 0.981 and for percent values 99.0 and 98.1, unless the containing object or file is marked superseded or retraction. A prose line is allowed when it contains withdrawn, retract, or superseded. Tests in `scripts/test_check_public_locomo_claims.py` cover both formats. The check scans README files, `docs/`, `CHANGELOG.md`, `MAINTAINER.md`, `.zenodo.json`, `CITATION.cff`, `benchmarks/results/`, and papers/hub site text.
 
@@ -281,8 +283,8 @@ Headline numbers in `benchmarks/results/paper-2026-07-09.json` (current v2 freez
 | Provenance conflict (50 cases, shared brain) | 2026-07-10 | `provenance-conflict-shared-2026-07-10.json` | 18% top-1; cross-case contamination |
 | BEIR SciFact PRISM + Fabric | 2026-07-09 | `beir-prism-fabric-2026-07-09.json` | Shared MiniLM; Chroma baseline in same harness |
 | FAMB agent/chorus | 2026-07-09 | `famb-*-2026-07-09.json` | Replaced hardcoded CHORUS sub-scores with measured suites |
-| LongMemEval-S v4 | 2026-07-04 | `longmemeval-colab-v2-full-2026-07-04.json` | Unified 500; pref-facts ablation on preference slice only during dev |
-| LongMemEval E2E | 2026-07-07 | `e2e-cert-paper-v2-2026-07-07.json` | Reader/judge profile frozen before cert |
+| LongMemEval-S v4 | 2026-07-04 | `longmemeval-colab-v2-full-2026-07-04.json` | **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22. Headline is **93.4%** (467 of 500), published harness config, re-run on v0.5.22 on 7 Dec 2026; **96.0%** (480 of 500) with the preference/temporal bridges off |
+| LongMemEval July QA | 2026-07-07 | `e2e-cert-paper-v2-2026-07-07.json` | **97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending |
 
 Dev iterations (07-07–07-09) were harness fixes and regression reruns on the suites above—not post-hoc edits to frozen JSON fields.
 
@@ -325,5 +327,6 @@ pip install chromadb pytrec-eval-terrier fluctlightdb[native]
 | Date | Change |
 |---|---|
 | 2026-07-09 | FAMB: measured CHORUS provenance/persistence suites; freeze protocol table |
-| 2026-07 | LongMemEval-S: **97.6%** session@8 unified v4 (488/500); preference **96.7%** (29/30); frozen in `paper-2026-07-04.json` |
+| 2026-12-07 | LongMemEval-S session recall@8 re-run on v0.5.22: **93.4%** (467 of 500), published harness config; **96.0%** (480 of 500) with the preference/temporal bridges off. The metric is any gold session in the top 8 |
+| 2026-07 | LongMemEval-S: **97.6%** (488/500) session@8 is the July 2026 frozen run that did not reproduce on v0.5.22; preference **96.7%** (29/30) on that run; frozen in `paper-2026-07-04.json` |
 | 2025-06 | Initial BENCHMARKS.md: BEIR harness in-repo, FAMB, Tier-1 citation table, connect vs connect_index |

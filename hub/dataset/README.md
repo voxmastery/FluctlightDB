@@ -18,7 +18,7 @@ size_categories:
 
 # FluctlightDB — Frozen Benchmark Results
 
-Official frozen metrics for the FluctlightDB research paper (July 2026).
+Frozen metrics for the FluctlightDB research paper, plus the LongMemEval-S session-recall re-run on v0.5.22 on 7 Dec 2026. LoCoMo stays the July 2026 freeze.
 
 ## Files
 
@@ -31,11 +31,14 @@ Official frozen metrics for the FluctlightDB research paper (July 2026).
 | Benchmark | Metric | Score |
 |-----------|--------|------:|
 | LoCoMo | Evidence recall @150 | **96.8%** MiniLM-384 / **97.0%** mpnet-768 (native Rust, no expansion; @5=72.6%/75.1%) |
-| LongMemEval-S | session_recall@8 | **97.6%** (488/500) |
+| LongMemEval-S | session_recall@8 (any gold session in the top 8) | **93.4%** (467 of 500), published harness config, re-run on v0.5.22 on 7 Dec 2026 |
+| LongMemEval-S (preference/temporal bridges off) | session_recall@8 | **96.0%** (480 of 500), same re-run |
 | BEIR SciFact | nDCG@10 / R@10 | **0.646 / 0.792** (CHORUS/PRISM + Fabric) |
 | FAMB | Macro | **98%** index / **97%** agent |
 
-### LongMemEval-S by type (session@8)
+**97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22. The type breakdown below is that July run.
+
+### LongMemEval-S by type (session@8, July 2026 frozen run)
 
 | Type | Score |
 |------|------:|

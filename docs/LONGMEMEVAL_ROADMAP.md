@@ -6,9 +6,9 @@ Research → invent → test loop for FluctlightDB on [LongMemEval-S](https://gi
 
 | Metric | What it measures | SOTA | Fluctlight (session@8) |
 |--------|------------------|------|------------------------|
-| **Session recall@K** | Gold `answer_session_ids` in top-K | **95–98% @5** (gbrain, YourMemory) | **97.6% @8** (unified v4, mpnet Colab) |
+| **Session recall@K** | Gold `answer_session_ids` in top-K | **95–98% @5** (gbrain, YourMemory) | **93.4%** (467 of 500) @8, published harness config, re-run on v0.5.22 on 7 Dec 2026. **96.0%** (480 of 500) with the preference/temporal bridges off, same re-run. The metric is any gold session in the top 8. **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22 |
 | **Answer-in-recall@K** | Answer string tokens in recalled text | N/A (not official) | Deprecated (turn-level was ~40%) |
-| **End-to-end QA (LLJ)** | LLM reads retrieval + answers; GPT judge | **76–90%** (TiMem, PlugMem) | Not run yet |
+| **Question answering** | LLM reads context and answers; a judge scores it | **76–90%** (TiMem, PlugMem) | Not a headline. The July 2026 run gave the reader the gold sessions, not retrieved context. A retrieval-realistic QA re-run is pending |
 
 **Preference questions** (30/500) have *meta* answers (“user would prefer…”) that never appear verbatim in chat — answer-in-recall cannot reach 90% without an LLM reader. **Session recall** is the fair retrieval bar.
 
@@ -89,7 +89,9 @@ full 500 + by_type breakdown
 if < 90% session_recall@8 → next hypothesis
 ```
 
-**Status (2026-07-04):** Unified v4 full 500 on Colab GPU: **97.6%** (488/500) session@8. Preference **96.7%** (29/30) — **90% target met**.
+**Current (v0.5.22, 7 Dec 2026):** session recall@8 (any gold session in the top 8) is **93.4%** (467 of 500) on the published harness config, and **96.0%** (480 of 500) with the preference/temporal bridges off.
+
+**Status (2026-07-04):** Unified v4 full 500 on Colab GPU: **97.6%** (488/500) session@8 is the July 2026 frozen run that did not reproduce on v0.5.22. Preference **96.7%** (29/30) on that run.
 
 ## World-record trophy (2026-07-13)
 
@@ -97,7 +99,7 @@ Spec: `docs/superpowers/specs/2026-07-13-longmemeval-world-record-trophy-design.
 Plan: `docs/superpowers/plans/2026-07-13-longmemeval-world-record-trophy.md`  
 Commands: `benchmarks/results/README-scoreboard.md`
 
-Targets: session_recall@5 > 97.6% (beat gbrain), BM25-hard slice win, preference 30/30.
+Targets: session_recall@5 above gbrain's published 97.6% @5, BM25-hard slice win, preference 30/30.
 Do not claim #1 publicly until `longmemeval_scoreboard.py` prints `"all_pass": true`.
 
 ### Next experiments (post-arXiv v1)
@@ -112,12 +114,14 @@ See also: `docs/LONGMEMEVAL_E2E.md` for retrieval vs end-to-end metric separatio
 
 ## Results snapshot (2026-07-03)
 
+The **97.6%** (488/500) row is the July 2026 frozen run that did not reproduce on v0.5.22. It is not the headline. The headline is the 7 Dec 2026 re-run above: **93.4%** (467 of 500) on the published harness config, **96.0%** (480 of 500) with the preference/temporal bridges off.
+
 | Run | Metric | Score | Notes |
 |-----|--------|-------|-------|
 | v1 session (lexical-only embed bug) | session@8 | **93.8%** (469/500) | preference 53.3% |
 | preference v2 (MiniLM + dual-key + expand) | session@8 | **73.3%** (22/30) | +20pp on preference |
 | v2 fast (lexical + dual-key + expand) | session@8 | **~91%** | lexical-only baseline |
-| **Colab GPU mpnet v2 unified 500** | session@8 | **97.6%** (488/500) | full v4 run, pref-facts + dual-key |
+| **Colab GPU mpnet v2 unified 500** | session@8 | **97.6%** (488/500) | July 2026 frozen run that did not reproduce on v0.5.22; pref-facts + dual-key |
 | ↳ knowledge-update | session@8 | **100%** | |
 | ↳ multi-session | session@8 | **98.5%** | |
 | ↳ single-session-user | session@8 | **97.1%** | |

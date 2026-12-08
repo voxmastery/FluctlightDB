@@ -100,8 +100,7 @@ MaxSim needs every token's 384-d vector, not one pooled vector per turn (~37 tok
 ### T9 — MiniLM's token vectors are the final ceiling
 Even with the invented stack, open-domain sits at ~83 and the @150 ceiling is 96.8%. MiniLM's
 *token* representations are now the limit.
-- **Overcome:** make the base encoder pluggable (bge-large / e5-large / gte / mpnet). LongMemEval
-  reached 97.6% with mpnet. A stronger encoder + late interaction is the honest path to 98%+.
+- **Overcome:** make the base encoder pluggable (bge-large / e5-large / gte / mpnet). The July 2026 LongMemEval frozen run reached 97.6% (488/500) with mpnet and did not reproduce on v0.5.22. The re-run headline is 93.4% (467 of 500) session recall@8 on the published harness config (7 Dec 2026); 96.0% (480 of 500) with the preference/temporal bridges off. A stronger encoder + late interaction is the honest path to 98%+ on LoCoMo.
 
 ## 4. Honest bottom line
 

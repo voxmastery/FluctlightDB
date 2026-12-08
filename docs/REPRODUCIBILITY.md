@@ -76,7 +76,7 @@ FluctlightDB's differentiation is honesty + open harnesses:
 | BEIR SciFact nDCG@10 | Not yet | Same |
 | FAMB macro | Not yet | Same |
 
-LongMemEval E2E is **excluded** (locked maintainer run; OpenAI cost).
+The July 2026 LongMemEval question-answering run is **not** a headline and **not** memory accuracy. **97.4%** (487/500): July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending.
 
 **How to report:** open a [**Benchmark reproduction** issue](https://github.com/voxmastery/FluctlightDB/issues/new?template=reproduction.yml), include environment + output JSON. Maintainer verifies and updates the table below.
 
@@ -99,8 +99,8 @@ LongMemEval E2E is **excluded** (locked maintainer run; OpenAI cost).
 | Benchmark | Frozen artifact | Open harness | Maintainer self-reported | Independent third-party reproduction |
 |-----------|-----------------|--------------|--------------------------|-------------------------------------|
 | LoCoMo evidence recall @150 (honest raw, no expansion) | `locomo-invented-stack-engine-2026-07-13.json` (MiniLM), `locomo-mpnet-engine-2026-07-15.json` (mpnet) | `benchmarks/locomo_engine_maxsim.py` | Yes — **96.8% @150 (MiniLM) / 97.0% (mpnet)**, @5=72.6%/75.1% tight-k | **None published** |
-| LongMemEval-S session@8 | `paper-2026-07-09.json` | Colab + local scripts | Yes — **97.6%** | **None published** |
-| LongMemEval E2E QA | `e2e-cert-paper-v2-2026-07-07.json` | `benchmarks/e2e_certify.sh` (OpenAI) | Yes — **97.4%** | **None** — run locked |
+| LongMemEval-S session@8 | v0.5.22 re-run, 7 Dec 2026 (published harness config). July freeze: `longmemeval-colab-v2-full-2026-07-04.json` | Colab + local scripts | Yes — **93.4%** (467 of 500), published harness config, re-run on v0.5.22 on 7 Dec 2026; **96.0%** (480 of 500) with the preference/temporal bridges off. The metric is any gold session in the top 8. **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22 | **None published** |
+| LongMemEval July QA (not retrieval QA) | `e2e-cert-paper-v2-2026-07-07.json` | `benchmarks/e2e_certify.sh` (OpenAI) | **97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending | **None** |
 | BEIR SciFact nDCG@10 / R@10 | `paper-2026-07-09.json` | `benchmarks/beir_bench.py` | Yes — **0.646 / 0.792** (Fabric on) | **None published** |
 | FAMB macro | `paper-2026-07-09.json` | `benchmarks/famb_bench.py` | Yes — **100%** | **None published** |
 
@@ -129,7 +129,7 @@ pip install -r benchmarks/requirements-reproduce.txt   # deps only
 | Benchmark | How to reproduce | Notes |
 |-----------|------------------|-------|
 | LongMemEval-S | `benchmarks/longmemeval_colab_v2.ipynb` or local script in `benchmarks/README.md` | Requires embedding server (mpnet) for local path |
-| LongMemEval E2E | `E2E_PROFILE=paper benchmarks/e2e_certify.sh` | **OpenAI API cost**; maintainer locked paper run — do not overwrite `e2e-cert-paper-v2-2026-07-07.json` |
+| LongMemEval July QA | `E2E_PROFILE=paper benchmarks/e2e_certify.sh` | Do not overwrite `e2e-cert-paper-v2-2026-07-07.json`. That file is the July 2026 run above: the reader was given the gold sessions; it is not an end-to-end retrieval QA score |
 | BEIR SciFact | `benchmarks/beir_bench.py` | Chroma + pytrec_eval deps |
 | Full paper bundle | `benchmarks/results/paper-2026-07-09.json` | Aggregates frozen runs |
 

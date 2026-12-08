@@ -13,6 +13,7 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ### Changed
 
+- LongMemEval-S session recall@8 is **93.4%** (467 of 500) on the published harness config, re-run on v0.5.22 on 7 Dec 2026. The metric is any gold session in the top 8. With the preference/temporal bridges off: **96.0%** (480 of 500), same re-run. **97.6%** (488/500) is the July 2026 frozen run that did not reproduce on v0.5.22. **97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending.
 - Public LoCoMo copy reports 96.8% mean per-question evidence recall at k=150 (72.6% at k=5), maintainer-reported. `benchmarks/results/paper-2026-07-10.json` is superseded by `paper-2026-07-09.json`. Citations link to https://arxiv.org/abs/2608.12365v2. Pooled span recall is 2627/2823 = 93.1%, separate from that mean. CI rejects a 99.0%, 0.99, or 98.1% LoCoMo headline unless the line or JSON object is marked withdrawn, retracted, or superseded.
 
 ### Removed
@@ -400,7 +401,7 @@ Commits before `v0.4.0` cover Rust core, CHORUS/PRISM benchmarks, arxiv preprint
 **Benchmark milestones (not tied 1:1 to semver tags):**
 
 - LoCoMo evidence recall (honest raw, no expansion): **96.8% @150 (MiniLM) / 97.0% (mpnet)**, @5=72.6%/75.1% tight-k — native Rust CHORUS invented stack, July 2026. (The earlier **99.0%** (retracted) was ±3 neighbor-expansion inflation, withdrawn. Evidence recall ≠ QA accuracy; E2E ≈85% @k=15.)
-- LongMemEval session@8 **97.6%**, E2E **97.4%** — July 2026 paper freeze
+- LongMemEval: **97.6%** (488/500) session recall@8 is the July 2026 frozen run that did not reproduce on v0.5.22. **97.4%** (487/500) is not a headline and not memory accuracy. July 2026 run; the reader was given the gold sessions (not retrieved context), gpt-5 read 374 questions and gpt-4o-2024-08-06 read 126, with a gpt-4o-2024-08-06 judge and up to two retries; not an end-to-end retrieval QA score; a retrieval-realistic QA re-run is pending
 - BEIR SciFact nDCG@10 **0.645** — July 2026
 
 [0.5.6]: https://github.com/voxmastery/FluctlightDB/compare/v0.5.5...v0.5.6
