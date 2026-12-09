@@ -15,21 +15,28 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
-use openraft::error::{InstallSnapshotError, RPCError, RaftError, RemoteError, Unreachable};
+use openraft::errors::{
+    Fatal, RPCError, RaftError, ReplicationClosed, StreamingError, Unreachable,
+};
 use openraft::network::RPCOption;
 use openraft::raft::{
-    AppendEntriesRequest, AppendEntriesResponse, InstallSnapshotRequest, InstallSnapshotResponse,
-    VoteRequest, VoteResponse,
+    AppendEntriesRequest, AppendError, AppendResult, SnapshotResponse, TransferLeaderRequest,
+    TransferLeaderResponse, VoteRequest, VoteResponse,
 };
-use openraft::{RaftNetwork, RaftNetworkFactory};
+use openraft::type_config::alias::{LogIdOf, SnapshotMetaOf, SnapshotOf, VoteOf};
+use openraft::{OptionalSend, RaftNetworkFactory, RaftNetworkV2};
 
+use super::storage::ControlSnapshotData;
 use super::types::{
     ControlCommand, ControlResponse, ControlState, ControlTypeConfig, NodeId, NodeMetadata,
 };
 
 const MAX_RPC_BYTES: usize = 16 * 1024 * 1024;
 const TLS_TIMEOUT: Duration = Duration::from_secs(5);
-const ALPN: &[u8] = b"fluctlight-raft/1";
+/// Raft wire protocol version. `/2` is the openraft 0.10 message set (full-snapshot transfer,
+/// AppendResult); a `/1` (openraft 0.9) peer fails the TLS ALPN handshake instead of
+/// misreading positional bincode frames. Upgrade a cluster with a cold restart.
+const ALPN: &[u8] = b"fluctlight-raft/2";
 
 #[derive(Clone)]
 pub struct PeerIdentityBinder {
@@ -362,17 +369,53 @@ where
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum RaftRpcRequest {
     AppendEntries(AppendEntriesRequest<ControlTypeConfig>),
-    Vote(VoteRequest<NodeId>),
-    InstallSnapshot(InstallSnapshotRequest<ControlTypeConfig>),
+    Vote(VoteRequest<ControlTypeConfig>),
+    PreVote(VoteRequest<ControlTypeConfig>),
+    /// A whole snapshot in one frame (bounded by `MAX_RPC_BYTES`). The control-plane snapshot is
+    /// the serialized `ControlState`, far below that bound.
+    InstallFullSnapshot {
+        vote: VoteOf<ControlTypeConfig>,
+        meta: SnapshotMetaOf<ControlTypeConfig>,
+        data: Vec<u8>,
+    },
+    TransferLeader(TransferLeaderRequest<ControlTypeConfig>),
+}
+
+/// Serializable form of openraft's `AppendResult` (`AppendError` has no serde derive).
+/// The optional conflict hint is an optimisation and is not carried.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) enum WireAppendResult {
+    Accepted(Option<LogIdOf<ControlTypeConfig>>),
+    Conflict(LogIdOf<ControlTypeConfig>),
+    HigherVote(VoteOf<ControlTypeConfig>),
+}
+
+impl From<AppendResult<ControlTypeConfig>> for WireAppendResult {
+    fn from(result: AppendResult<ControlTypeConfig>) -> Self {
+        match result {
+            Ok(last) => Self::Accepted(last),
+            Err(AppendError::Conflict { log_id, hint: _ }) => Self::Conflict(log_id),
+            Err(AppendError::HigherVote(vote)) => Self::HigherVote(vote),
+        }
+    }
+}
+
+impl From<WireAppendResult> for AppendResult<ControlTypeConfig> {
+    fn from(result: WireAppendResult) -> Self {
+        match result {
+            WireAppendResult::Accepted(last) => Ok(last),
+            WireAppendResult::Conflict(log_id) => Err(AppendError::Conflict { log_id, hint: None }),
+            WireAppendResult::HigherVote(vote) => Err(AppendError::HigherVote(vote)),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum RaftRpcResponse {
-    AppendEntries(Result<AppendEntriesResponse<NodeId>, RaftError<NodeId>>),
-    Vote(Result<VoteResponse<NodeId>, RaftError<NodeId>>),
-    InstallSnapshot(
-        Result<InstallSnapshotResponse<NodeId>, RaftError<NodeId, InstallSnapshotError>>,
-    ),
+    AppendEntries(Result<WireAppendResult, RaftError<ControlTypeConfig>>),
+    Vote(Result<VoteResponse<ControlTypeConfig>, RaftError<ControlTypeConfig>>),
+    InstallFullSnapshot(Result<SnapshotResponse<ControlTypeConfig>, Fatal<ControlTypeConfig>>),
+    TransferLeader(Result<TransferLeaderResponse<ControlTypeConfig>, Fatal<ControlTypeConfig>>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -410,81 +453,104 @@ impl MtlsRaftNetworkFactory {
 
 pub struct MtlsRaftNetwork {
     client: MtlsRpcClient,
-    target: NodeId,
     node: NodeMetadata,
 }
 
 impl RaftNetworkFactory<ControlTypeConfig> for MtlsRaftNetworkFactory {
     type Network = MtlsRaftNetwork;
 
-    async fn new_client(&mut self, target: NodeId, node: &NodeMetadata) -> Self::Network {
+    async fn new_client(&mut self, _target: NodeId, node: &NodeMetadata) -> Self::Network {
         MtlsRaftNetwork {
             client: self.client.clone(),
-            target,
             node: node.clone(),
         }
     }
 }
 
-impl RaftNetwork<ControlTypeConfig> for MtlsRaftNetwork {
+impl RaftNetworkV2<ControlTypeConfig> for MtlsRaftNetwork {
+    type SnapshotData = ControlSnapshotData;
+
     async fn append_entries(
         &mut self,
         rpc: AppendEntriesRequest<ControlTypeConfig>,
         _option: RPCOption,
-    ) -> Result<AppendEntriesResponse<NodeId>, RPCError<NodeId, NodeMetadata, RaftError<NodeId>>>
-    {
-        let response = self.send(RaftRpcRequest::AppendEntries(rpc)).await?;
-        match response {
-            RaftRpcResponse::AppendEntries(Ok(response)) => Ok(response),
-            RaftRpcResponse::AppendEntries(Err(error)) => {
-                Err(RemoteError::new_with_node(self.target, self.node.clone(), error).into())
-            }
+    ) -> Result<AppendResult<ControlTypeConfig>, RPCError<ControlTypeConfig>> {
+        match self.send(RaftRpcRequest::AppendEntries(rpc)).await? {
+            RaftRpcResponse::AppendEntries(Ok(result)) => Ok(result.into()),
+            RaftRpcResponse::AppendEntries(Err(error)) => Err(remote_error(error)),
             _ => Err(network_error("unexpected append-entries RPC response")),
-        }
-    }
-
-    async fn install_snapshot(
-        &mut self,
-        rpc: InstallSnapshotRequest<ControlTypeConfig>,
-        _option: RPCOption,
-    ) -> Result<
-        InstallSnapshotResponse<NodeId>,
-        RPCError<NodeId, NodeMetadata, RaftError<NodeId, InstallSnapshotError>>,
-    > {
-        let response = self.send(RaftRpcRequest::InstallSnapshot(rpc)).await?;
-        match response {
-            RaftRpcResponse::InstallSnapshot(Ok(response)) => Ok(response),
-            RaftRpcResponse::InstallSnapshot(Err(error)) => {
-                Err(RemoteError::new_with_node(self.target, self.node.clone(), error).into())
-            }
-            _ => Err(network_error("unexpected install-snapshot RPC response")),
         }
     }
 
     async fn vote(
         &mut self,
-        rpc: VoteRequest<NodeId>,
+        rpc: VoteRequest<ControlTypeConfig>,
         _option: RPCOption,
-    ) -> Result<VoteResponse<NodeId>, RPCError<NodeId, NodeMetadata, RaftError<NodeId>>> {
-        let response = self.send(RaftRpcRequest::Vote(rpc)).await?;
-        match response {
+    ) -> Result<VoteResponse<ControlTypeConfig>, RPCError<ControlTypeConfig>> {
+        match self.send(RaftRpcRequest::Vote(rpc)).await? {
             RaftRpcResponse::Vote(Ok(response)) => Ok(response),
-            RaftRpcResponse::Vote(Err(error)) => {
-                Err(RemoteError::new_with_node(self.target, self.node.clone(), error).into())
-            }
+            RaftRpcResponse::Vote(Err(error)) => Err(remote_error(error)),
             _ => Err(network_error("unexpected vote RPC response")),
+        }
+    }
+
+    async fn pre_vote(
+        &mut self,
+        rpc: VoteRequest<ControlTypeConfig>,
+        _option: RPCOption,
+    ) -> Result<VoteResponse<ControlTypeConfig>, RPCError<ControlTypeConfig>> {
+        match self.send(RaftRpcRequest::PreVote(rpc)).await? {
+            RaftRpcResponse::Vote(Ok(response)) => Ok(response),
+            RaftRpcResponse::Vote(Err(error)) => Err(remote_error(error)),
+            _ => Err(network_error("unexpected pre-vote RPC response")),
+        }
+    }
+
+    async fn full_snapshot(
+        &mut self,
+        vote: VoteOf<ControlTypeConfig>,
+        snapshot: SnapshotOf<ControlTypeConfig, ControlSnapshotData>,
+        cancel: impl std::future::Future<Output = ReplicationClosed> + OptionalSend + 'static,
+        _option: RPCOption,
+    ) -> Result<SnapshotResponse<ControlTypeConfig>, StreamingError<ControlTypeConfig>> {
+        let request = RaftRpcRequest::InstallFullSnapshot {
+            vote,
+            meta: snapshot.meta,
+            data: snapshot.snapshot.into_inner(),
+        };
+        let response = tokio::select! {
+            closed = cancel => return Err(StreamingError::Closed(closed)),
+            response = self.send(request) => response,
+        };
+        match response.map_err(streaming_unreachable)? {
+            RaftRpcResponse::InstallFullSnapshot(Ok(response)) => Ok(response),
+            RaftRpcResponse::InstallFullSnapshot(Err(error)) => Err(StreamingError::Unreachable(
+                Unreachable::from_string(format!("remote snapshot install failed: {error}")),
+            )),
+            _ => Err(StreamingError::Unreachable(Unreachable::from_string(
+                "unexpected install-snapshot RPC response",
+            ))),
+        }
+    }
+
+    async fn transfer_leader(
+        &mut self,
+        req: TransferLeaderRequest<ControlTypeConfig>,
+        _option: RPCOption,
+    ) -> Result<TransferLeaderResponse<ControlTypeConfig>, RPCError<ControlTypeConfig>> {
+        match self.send(RaftRpcRequest::TransferLeader(req)).await? {
+            RaftRpcResponse::TransferLeader(Ok(response)) => Ok(response),
+            RaftRpcResponse::TransferLeader(Err(error)) => Err(remote_error(error)),
+            _ => Err(network_error("unexpected transfer-leader RPC response")),
         }
     }
 }
 
 impl MtlsRaftNetwork {
-    async fn send<E>(
+    async fn send(
         &self,
         request: RaftRpcRequest,
-    ) -> Result<RaftRpcResponse, RPCError<NodeId, NodeMetadata, E>>
-    where
-        E: std::error::Error,
-    {
+    ) -> Result<RaftRpcResponse, RPCError<ControlTypeConfig>> {
         let payload = bincode::serialize(&ControlRpcRequest::Raft(request))
             .map_err(|error| network_error(&format!("could not encode Raft RPC: {error}")))?;
         let response = self
@@ -501,12 +567,25 @@ impl MtlsRaftNetwork {
     }
 }
 
-fn network_error<E>(message: &str) -> RPCError<NodeId, NodeMetadata, E>
-where
-    E: std::error::Error,
-{
-    let error = std::io::Error::other(message.to_string());
-    Unreachable::new(&error).into()
+fn network_error(message: &str) -> RPCError<ControlTypeConfig> {
+    Unreachable::from_string(message).into()
+}
+
+/// openraft 0.10 expects a failure on the remote node (for example a `Fatal` there) to be
+/// reported as `Unreachable` rather than as a typed remote error.
+fn remote_error(error: impl std::fmt::Display) -> RPCError<ControlTypeConfig> {
+    Unreachable::from_string(format!("remote Raft error: {error}")).into()
+}
+
+fn streaming_unreachable(error: RPCError<ControlTypeConfig>) -> StreamingError<ControlTypeConfig> {
+    match error {
+        RPCError::Unreachable(error) => StreamingError::Unreachable(error),
+        RPCError::Timeout(error) => StreamingError::Timeout(error),
+        RPCError::Network(error) => StreamingError::Network(error),
+        RPCError::RemoteError(error) => {
+            StreamingError::Unreachable(Unreachable::from_string(error.to_string()))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -628,7 +707,7 @@ mod tests {
             T: openraft::RaftNetworkFactory<crate::control::types::ControlTypeConfig>,
         >() {
         }
-        fn assert_network<T: openraft::RaftNetwork<crate::control::types::ControlTypeConfig>>() {}
+        fn assert_network<T: openraft::RaftNetworkV2<crate::control::types::ControlTypeConfig>>() {}
 
         assert_factory::<MtlsRaftNetworkFactory>();
         assert_network::<MtlsRaftNetwork>();
