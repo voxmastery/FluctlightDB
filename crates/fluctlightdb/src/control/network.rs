@@ -3,7 +3,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::server::WebPkiClientVerifier;
@@ -393,14 +393,24 @@ pub(crate) struct SnapshotFinish {
 const SNAPSHOT_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 /// Upper bound on one assembled snapshot, so a peer cannot make a node buffer without limit.
 const MAX_SNAPSHOT_BYTES: usize = 1024 * 1024 * 1024;
-/// Partially received transfers kept at once; the oldest is dropped beyond this.
-const MAX_STAGED_SNAPSHOTS: usize = 4;
+/// Partially received transfers kept at once; the oldest is dropped beyond this. Only the
+/// leader sends snapshots, so two covers a leader change while an old transfer is still staged.
+const MAX_STAGED_SNAPSHOTS: usize = 2;
+/// A staged transfer that has received no chunk for this long is abandoned (the sender failed or
+/// restarted under a new id) and its buffer is released.
+pub(crate) const SNAPSHOT_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+struct StagedSnapshot {
+    transfer_id: String,
+    last_chunk: Instant,
+    buffer: Vec<u8>,
+}
 
 /// Receiver-side staging for chunked snapshot transfers. Each transfer has its own buffer keyed
 /// by a sender-generated id, so a retried or overlapping transfer never appends to another one.
 #[derive(Default)]
 pub(crate) struct SnapshotAssembler {
-    staged: std::sync::Mutex<Vec<(String, Vec<u8>)>>,
+    staged: std::sync::Mutex<Vec<StagedSnapshot>>,
 }
 
 impl SnapshotAssembler {
@@ -413,13 +423,25 @@ impl SnapshotAssembler {
         data: Vec<u8>,
         finish: bool,
     ) -> Result<Option<Vec<u8>>, String> {
+        self.receive_at(Instant::now(), transfer_id, offset, data, finish)
+    }
+
+    fn receive_at(
+        &self,
+        now: Instant,
+        transfer_id: &str,
+        offset: u64,
+        data: Vec<u8>,
+        finish: bool,
+    ) -> Result<Option<Vec<u8>>, String> {
         let mut staged = self
             .staged
             .lock()
             .map_err(|_| "snapshot staging lock poisoned".to_string())?;
-        let position = staged.iter().position(|(id, _)| id == transfer_id);
+        Self::drop_idle(&mut staged, now);
+        let position = staged.iter().position(|s| s.transfer_id == transfer_id);
         let mut buffer = match (position, offset) {
-            (Some(index), _) => staged.remove(index).1,
+            (Some(index), _) => staged.remove(index).buffer,
             (None, 0) => Vec::new(),
             (None, _) => return Err("snapshot transfer is unknown or was dropped".to_string()),
         };
@@ -439,8 +461,36 @@ impl SnapshotAssembler {
         if staged.len() >= MAX_STAGED_SNAPSHOTS {
             staged.remove(0);
         }
-        staged.push((transfer_id.to_string(), buffer));
+        staged.push(StagedSnapshot {
+            transfer_id: transfer_id.to_string(),
+            last_chunk: now,
+            buffer,
+        });
         Ok(None)
+    }
+
+    /// Release transfers that have been idle for `SNAPSHOT_IDLE_TIMEOUT`. Called on every chunk
+    /// and periodically by the node, so abandoned buffers are freed even when no transfer follows.
+    pub(crate) fn expire_idle(&self) {
+        self.expire_idle_at(Instant::now());
+    }
+
+    fn expire_idle_at(&self, now: Instant) {
+        if let Ok(mut staged) = self.staged.lock() {
+            Self::drop_idle(&mut staged, now);
+        }
+    }
+
+    fn drop_idle(staged: &mut Vec<StagedSnapshot>, now: Instant) {
+        staged.retain(|s| now.saturating_duration_since(s.last_chunk) < SNAPSHOT_IDLE_TIMEOUT);
+    }
+
+    #[cfg(test)]
+    fn staged_bytes(&self) -> usize {
+        self.staged
+            .lock()
+            .map(|staged| staged.iter().map(|s| s.buffer.len()).sum())
+            .unwrap_or(0)
     }
 }
 
@@ -815,6 +865,51 @@ mod tests {
             assembler.receive("d", 0, Vec::new(), true),
             Ok(Some(Vec::new()))
         );
+    }
+
+    #[test]
+    fn snapshot_assembler_releases_abandoned_transfers() {
+        let assembler = SnapshotAssembler::default();
+        let start = Instant::now();
+        assembler
+            .receive_at(start, "abandoned", 0, vec![0; 1024], false)
+            .unwrap();
+        assert_eq!(assembler.staged_bytes(), 1024);
+        // Still within the idle window: kept, and the transfer can continue.
+        assembler.expire_idle_at(start + SNAPSHOT_IDLE_TIMEOUT / 2);
+        assert_eq!(assembler.staged_bytes(), 1024);
+        // Past the idle window with no further chunk: released without any new transfer.
+        assembler.expire_idle_at(start + SNAPSHOT_IDLE_TIMEOUT);
+        assert_eq!(assembler.staged_bytes(), 0);
+        assert!(assembler
+            .receive_at(
+                start + SNAPSHOT_IDLE_TIMEOUT,
+                "abandoned",
+                1024,
+                vec![0],
+                true
+            )
+            .is_err());
+        // A chunk refreshes the deadline, so a slow but live transfer is not dropped.
+        assembler
+            .receive_at(start, "live", 0, vec![1], false)
+            .unwrap();
+        let later = start + SNAPSHOT_IDLE_TIMEOUT - Duration::from_secs(1);
+        assembler
+            .receive_at(later, "live", 1, vec![2], false)
+            .unwrap();
+        assembler.expire_idle_at(start + SNAPSHOT_IDLE_TIMEOUT + Duration::from_secs(1));
+        assert_eq!(
+            assembler.receive_at(later, "live", 2, vec![3], true),
+            Ok(Some(vec![1, 2, 3]))
+        );
+        // Never more than MAX_STAGED_SNAPSHOTS partial buffers at once.
+        for id in ["x", "y", "z"] {
+            assembler
+                .receive_at(start, id, 0, vec![0; 10], false)
+                .unwrap();
+        }
+        assert_eq!(assembler.staged_bytes(), 10 * MAX_STAGED_SNAPSHOTS);
     }
 
     /// Receives chunked snapshots over the real mTLS transport and answers like a node does.

@@ -12,6 +12,7 @@ use super::network::{
     certificate_fingerprint, ControlRpcRequest, ControlRpcResponse, MtlsRaftNetworkFactory,
     MtlsRpcClient, MtlsRpcServer, PeerIdentityRegistry, RaftRpcRequest, RaftRpcResponse,
     RpcHandler, SnapshotAssembler, SnapshotFinish, TlsIdentity, WireAppendResult,
+    SNAPSHOT_IDLE_TIMEOUT,
 };
 use super::state_machine::{AuthorizedKey, ControlStateMachine, IssuedKey, KeyIssuer};
 use super::storage::{SqliteControlStore, SqliteStateMachine};
@@ -108,6 +109,19 @@ impl ControlNode {
             metadata: RwLock::new(NodeMetadata::default()),
             membership_change: Mutex::new(()),
             snapshots: SnapshotAssembler::default(),
+        });
+        // Free abandoned snapshot transfers even when no further chunk arrives. Holds only a
+        // weak reference, so the task ends when the node is dropped.
+        let sweep_target = Arc::downgrade(&inner);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SNAPSHOT_IDLE_TIMEOUT / 2);
+            loop {
+                tick.tick().await;
+                match sweep_target.upgrade() {
+                    Some(inner) => inner.snapshots.expire_idle(),
+                    None => break,
+                }
+            }
         });
         let server = MtlsRpcServer::start(
             &config.bind_addr,

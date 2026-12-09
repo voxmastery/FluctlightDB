@@ -64,5 +64,18 @@
       "snapshot_assembler_keeps_transfers_apart_and_rejects_gaps",
       "snapshot_larger_than_one_rpc_frame_is_sent_in_chunks"
     ]
+  },
+  "after_review_idle_snapshot_expiry": {
+    "command": "cargo test --release -p fluctlightdb --features distributed",
+    "exit": 0,
+    "suites": 52,
+    "passed": 501,
+    "failed": 0,
+    "ignored": 10,
+    "new_tests": [
+      "snapshot_assembler_releases_abandoned_transfers"
+    ],
+    "cargo_fmt_check_exit": 0,
+    "cargo_clippy_release_all_targets_all_features_warnings_in_control": 0
   }
 }
