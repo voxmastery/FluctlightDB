@@ -2,7 +2,8 @@
 //!
 //! Enabled with `FLUCTLIGHT_STAGE_TIMERS=1` (read once per process). When disabled every
 //! call is a single relaxed atomic-free branch on a cached bool. Timings for the most
-//! recent recall on the current thread are drained with [`take`].
+//! recent recall on the current thread are drained with [`take`]; each recall clears the
+//! buffer first ([`reset`]), so memory stays bounded when nothing drains it.
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
@@ -53,6 +54,14 @@ pub fn record(name: &'static str, ns: u64) {
 
 pub fn is_enabled() -> bool {
     enabled()
+}
+
+/// Clear this thread's buffer. Called at the start of every recall so the buffer only
+/// ever holds one recall's stages, even when nobody drains it with [`take`].
+pub fn reset() {
+    if enabled() {
+        STAGES.with(|s| s.borrow_mut().clear());
+    }
 }
 
 /// Drain the timings recorded on this thread (summing repeated names).
