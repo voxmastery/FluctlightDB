@@ -371,14 +371,77 @@ pub(crate) enum RaftRpcRequest {
     AppendEntries(AppendEntriesRequest<ControlTypeConfig>),
     Vote(VoteRequest<ControlTypeConfig>),
     PreVote(VoteRequest<ControlTypeConfig>),
-    /// A whole snapshot in one frame (bounded by `MAX_RPC_BYTES`). The control-plane snapshot is
-    /// the serialized `ControlState`, far below that bound.
-    InstallFullSnapshot {
-        vote: VoteOf<ControlTypeConfig>,
-        meta: SnapshotMetaOf<ControlTypeConfig>,
+    /// One chunk of a snapshot transfer. A snapshot can exceed one RPC frame (`ControlState`
+    /// keeps every applied request id), so it is sent in `SNAPSHOT_CHUNK_BYTES` pieces under a
+    /// fresh `transfer_id`; the last chunk carries the vote and metadata and triggers install.
+    InstallSnapshotChunk {
+        transfer_id: String,
+        offset: u64,
         data: Vec<u8>,
+        finish: Option<SnapshotFinish>,
     },
     TransferLeader(TransferLeaderRequest<ControlTypeConfig>),
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct SnapshotFinish {
+    pub(crate) vote: VoteOf<ControlTypeConfig>,
+    pub(crate) meta: SnapshotMetaOf<ControlTypeConfig>,
+}
+
+/// Snapshot bytes per chunk: well under `MAX_RPC_BYTES` after bincode/envelope overhead.
+const SNAPSHOT_CHUNK_BYTES: usize = 4 * 1024 * 1024;
+/// Upper bound on one assembled snapshot, so a peer cannot make a node buffer without limit.
+const MAX_SNAPSHOT_BYTES: usize = 1024 * 1024 * 1024;
+/// Partially received transfers kept at once; the oldest is dropped beyond this.
+const MAX_STAGED_SNAPSHOTS: usize = 4;
+
+/// Receiver-side staging for chunked snapshot transfers. Each transfer has its own buffer keyed
+/// by a sender-generated id, so a retried or overlapping transfer never appends to another one.
+#[derive(Default)]
+pub(crate) struct SnapshotAssembler {
+    staged: std::sync::Mutex<Vec<(String, Vec<u8>)>>,
+}
+
+impl SnapshotAssembler {
+    /// Append `data` at `offset` to transfer `transfer_id`; returns the whole snapshot when
+    /// `finish` is set. A chunk at the wrong offset drops the transfer, and the sender restarts.
+    pub(crate) fn receive(
+        &self,
+        transfer_id: &str,
+        offset: u64,
+        data: Vec<u8>,
+        finish: bool,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let mut staged = self
+            .staged
+            .lock()
+            .map_err(|_| "snapshot staging lock poisoned".to_string())?;
+        let position = staged.iter().position(|(id, _)| id == transfer_id);
+        let mut buffer = match (position, offset) {
+            (Some(index), _) => staged.remove(index).1,
+            (None, 0) => Vec::new(),
+            (None, _) => return Err("snapshot transfer is unknown or was dropped".to_string()),
+        };
+        if buffer.len() as u64 != offset {
+            return Err(format!(
+                "snapshot chunk offset {offset} does not follow {} received bytes",
+                buffer.len()
+            ));
+        }
+        if buffer.len() + data.len() > MAX_SNAPSHOT_BYTES {
+            return Err("snapshot exceeds the maximum assembled size".to_string());
+        }
+        buffer.extend_from_slice(&data);
+        if finish {
+            return Ok(Some(buffer));
+        }
+        if staged.len() >= MAX_STAGED_SNAPSHOTS {
+            staged.remove(0);
+        }
+        staged.push((transfer_id.to_string(), buffer));
+        Ok(None)
+    }
 }
 
 /// Serializable form of openraft's `AppendResult` (`AppendError` has no serde derive).
@@ -414,6 +477,8 @@ impl From<WireAppendResult> for AppendResult<ControlTypeConfig> {
 pub(crate) enum RaftRpcResponse {
     AppendEntries(Result<WireAppendResult, RaftError<ControlTypeConfig>>),
     Vote(Result<VoteResponse<ControlTypeConfig>, RaftError<ControlTypeConfig>>),
+    SnapshotChunkAccepted,
+    SnapshotChunkRejected(String),
     InstallFullSnapshot(Result<SnapshotResponse<ControlTypeConfig>, Fatal<ControlTypeConfig>>),
     TransferLeader(Result<TransferLeaderResponse<ControlTypeConfig>, Fatal<ControlTypeConfig>>),
 }
@@ -513,23 +578,10 @@ impl RaftNetworkV2<ControlTypeConfig> for MtlsRaftNetwork {
         cancel: impl std::future::Future<Output = ReplicationClosed> + OptionalSend + 'static,
         _option: RPCOption,
     ) -> Result<SnapshotResponse<ControlTypeConfig>, StreamingError<ControlTypeConfig>> {
-        let request = RaftRpcRequest::InstallFullSnapshot {
-            vote,
-            meta: snapshot.meta,
-            data: snapshot.snapshot.into_inner(),
-        };
-        let response = tokio::select! {
-            closed = cancel => return Err(StreamingError::Closed(closed)),
-            response = self.send(request) => response,
-        };
-        match response.map_err(streaming_unreachable)? {
-            RaftRpcResponse::InstallFullSnapshot(Ok(response)) => Ok(response),
-            RaftRpcResponse::InstallFullSnapshot(Err(error)) => Err(StreamingError::Unreachable(
-                Unreachable::from_string(format!("remote snapshot install failed: {error}")),
-            )),
-            _ => Err(StreamingError::Unreachable(Unreachable::from_string(
-                "unexpected install-snapshot RPC response",
-            ))),
+        let transfer = send_snapshot_chunks(self, vote, snapshot);
+        tokio::select! {
+            closed = cancel => Err(StreamingError::Closed(closed)),
+            result = transfer => result,
         }
     }
 
@@ -543,6 +595,50 @@ impl RaftNetworkV2<ControlTypeConfig> for MtlsRaftNetwork {
             RaftRpcResponse::TransferLeader(Err(error)) => Err(remote_error(error)),
             _ => Err(network_error("unexpected transfer-leader RPC response")),
         }
+    }
+}
+
+async fn send_snapshot_chunks(
+    network: &MtlsRaftNetwork,
+    vote: VoteOf<ControlTypeConfig>,
+    snapshot: SnapshotOf<ControlTypeConfig, ControlSnapshotData>,
+) -> Result<SnapshotResponse<ControlTypeConfig>, StreamingError<ControlTypeConfig>> {
+    let data = snapshot.snapshot.into_inner();
+    let transfer_id = uuid::Uuid::new_v4().simple().to_string();
+    let mut finish = Some(SnapshotFinish {
+        vote,
+        meta: snapshot.meta,
+    });
+    let mut offset = 0usize;
+    loop {
+        let end = (offset + SNAPSHOT_CHUNK_BYTES).min(data.len());
+        let last = end == data.len();
+        let request = RaftRpcRequest::InstallSnapshotChunk {
+            transfer_id: transfer_id.clone(),
+            offset: offset as u64,
+            data: data[offset..end].to_vec(),
+            finish: if last { finish.take() } else { None },
+        };
+        match network.send(request).await.map_err(streaming_unreachable)? {
+            RaftRpcResponse::SnapshotChunkAccepted if !last => {}
+            RaftRpcResponse::InstallFullSnapshot(Ok(response)) if last => return Ok(response),
+            RaftRpcResponse::InstallFullSnapshot(Err(error)) => {
+                return Err(StreamingError::Unreachable(Unreachable::from_string(
+                    format!("remote snapshot install failed: {error}"),
+                )))
+            }
+            RaftRpcResponse::SnapshotChunkRejected(reason) => {
+                return Err(StreamingError::Unreachable(Unreachable::from_string(
+                    format!("remote rejected snapshot chunk: {reason}"),
+                )))
+            }
+            _ => {
+                return Err(StreamingError::Unreachable(Unreachable::from_string(
+                    "unexpected install-snapshot RPC response",
+                )))
+            }
+        }
+        offset = end;
     }
 }
 
@@ -698,6 +794,138 @@ mod tests {
             .request(&wrong_target, b"raft".to_vec())
             .await
             .is_err());
+        server.shutdown().await.unwrap();
+    }
+
+    #[test]
+    fn snapshot_assembler_keeps_transfers_apart_and_rejects_gaps() {
+        let assembler = SnapshotAssembler::default();
+        assert_eq!(assembler.receive("a", 0, vec![1, 2], false), Ok(None));
+        assert_eq!(assembler.receive("b", 0, vec![9], false), Ok(None));
+        assert_eq!(
+            assembler.receive("a", 2, vec![3], true),
+            Ok(Some(vec![1, 2, 3]))
+        );
+        // A gap drops the transfer; the sender has to restart it under a new id.
+        assert!(assembler.receive("b", 5, vec![0], false).is_err());
+        assert!(assembler.receive("b", 1, vec![0], true).is_err());
+        // A transfer cannot start in the middle.
+        assert!(assembler.receive("c", 4, vec![0], false).is_err());
+        assert_eq!(
+            assembler.receive("d", 0, Vec::new(), true),
+            Ok(Some(Vec::new()))
+        );
+    }
+
+    /// Receives chunked snapshots over the real mTLS transport and answers like a node does.
+    struct SnapshotSink {
+        assembler: SnapshotAssembler,
+        received: std::sync::Mutex<Option<(Vec<u8>, usize)>>,
+        chunks: std::sync::atomic::AtomicUsize,
+    }
+
+    impl RpcHandler for SnapshotSink {
+        fn handle(
+            &self,
+            payload: Vec<u8>,
+        ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + Send + '_>> {
+            Box::pin(async move {
+                let request: ControlRpcRequest =
+                    bincode::deserialize(&payload).map_err(|error| error.to_string())?;
+                let ControlRpcRequest::Raft(RaftRpcRequest::InstallSnapshotChunk {
+                    transfer_id,
+                    offset,
+                    data,
+                    finish,
+                }) = request
+                else {
+                    return Err("unexpected request".to_string());
+                };
+                let chunks = self
+                    .chunks
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                    + 1;
+                let response =
+                    match self
+                        .assembler
+                        .receive(&transfer_id, offset, data, finish.is_some())
+                    {
+                        Err(reason) => RaftRpcResponse::SnapshotChunkRejected(reason),
+                        Ok(None) => RaftRpcResponse::SnapshotChunkAccepted,
+                        Ok(Some(bytes)) => {
+                            let finish = finish.unwrap();
+                            *self.received.lock().unwrap() = Some((bytes, chunks));
+                            RaftRpcResponse::InstallFullSnapshot(Ok(SnapshotResponse::new(
+                                finish.vote,
+                            )))
+                        }
+                    };
+                bincode::serialize(&ControlRpcResponse::Raft(response))
+                    .map_err(|error| error.to_string())
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn snapshot_larger_than_one_rpc_frame_is_sent_in_chunks() {
+        let (ca, ca_key) = test_ca();
+        let server_identity = test_identity(1, &ca, &ca_key);
+        let client_identity = test_identity(2, &ca, &ca_key);
+        let registry = PeerIdentityRegistry::new();
+        registry.register(NodeMetadata {
+            node_id: 2,
+            certificate_sha256: certificate_fingerprint(&client_identity.certificate_chain_der[0]),
+            ..NodeMetadata::default()
+        });
+        let sink = Arc::new(SnapshotSink {
+            assembler: SnapshotAssembler::default(),
+            received: std::sync::Mutex::new(None),
+            chunks: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let server = MtlsRpcServer::start(
+            "127.0.0.1:0",
+            server_identity.clone(),
+            registry,
+            Arc::clone(&sink) as Arc<dyn RpcHandler>,
+        )
+        .await
+        .unwrap();
+        let target = NodeMetadata {
+            node_id: 1,
+            raft_addr: server.local_addr().to_string(),
+            certificate_sha256: certificate_fingerprint(&server_identity.certificate_chain_der[0]),
+            ..NodeMetadata::default()
+        };
+        let mut factory = MtlsRaftNetworkFactory::new(client_identity).unwrap();
+        let mut network = factory.new_client(1, &target).await;
+
+        // 2.5x the RPC frame limit, with a pattern so misordered chunks would be caught.
+        let data: Vec<u8> = (0..(MAX_RPC_BYTES * 5 / 2))
+            .map(|index| (index % 251) as u8)
+            .collect();
+        let vote = openraft::Vote::new_committed(2, 1);
+        let snapshot = openraft::Snapshot {
+            meta: openraft::SnapshotMeta {
+                last_log_id: None,
+                last_membership: Default::default(),
+            },
+            snapshot: std::io::Cursor::new(data.clone()),
+        };
+        let response = network
+            .full_snapshot(
+                vote,
+                snapshot,
+                std::future::pending(),
+                RPCOption::new(Duration::from_secs(30)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.vote, vote);
+        let (received, chunks) = sink.received.lock().unwrap().take().unwrap();
+        assert_eq!(received.len(), data.len());
+        assert!(received == data);
+        assert_eq!(chunks, data.len().div_ceil(SNAPSHOT_CHUNK_BYTES));
+        assert!(chunks > 1);
         server.shutdown().await.unwrap();
     }
 

@@ -11,7 +11,7 @@ use tokio::sync::Mutex;
 use super::network::{
     certificate_fingerprint, ControlRpcRequest, ControlRpcResponse, MtlsRaftNetworkFactory,
     MtlsRpcClient, MtlsRpcServer, PeerIdentityRegistry, RaftRpcRequest, RaftRpcResponse,
-    RpcHandler, TlsIdentity, WireAppendResult,
+    RpcHandler, SnapshotAssembler, SnapshotFinish, TlsIdentity, WireAppendResult,
 };
 use super::state_machine::{AuthorizedKey, ControlStateMachine, IssuedKey, KeyIssuer};
 use super::storage::{SqliteControlStore, SqliteStateMachine};
@@ -61,6 +61,7 @@ struct ControlNodeInner {
     peers: PeerIdentityRegistry,
     metadata: RwLock<NodeMetadata>,
     membership_change: Mutex<()>,
+    snapshots: SnapshotAssembler,
 }
 
 pub struct ControlNode {
@@ -106,6 +107,7 @@ impl ControlNode {
             peers: peers.clone(),
             metadata: RwLock::new(NodeMetadata::default()),
             membership_change: Mutex::new(()),
+            snapshots: SnapshotAssembler::default(),
         });
         let server = MtlsRpcServer::start(
             &config.bind_addr,
@@ -450,20 +452,37 @@ async fn handle_raft_rpc(inner: &ControlNodeInner, request: RaftRpcRequest) -> R
         RaftRpcRequest::PreVote(request) => {
             RaftRpcResponse::Vote(inner.raft.pre_vote(request).await)
         }
-        RaftRpcRequest::InstallFullSnapshot { vote, meta, data } => {
-            RaftRpcResponse::InstallFullSnapshot(
-                inner
-                    .raft
-                    .install_full_snapshot(
-                        vote,
-                        Snapshot {
-                            meta,
-                            snapshot: std::io::Cursor::new(data),
-                        },
-                    )
-                    .await,
-            )
-        }
+        RaftRpcRequest::InstallSnapshotChunk {
+            transfer_id,
+            offset,
+            data,
+            finish,
+        } => match inner
+            .snapshots
+            .receive(&transfer_id, offset, data, finish.is_some())
+        {
+            Err(reason) => RaftRpcResponse::SnapshotChunkRejected(reason),
+            Ok(None) => RaftRpcResponse::SnapshotChunkAccepted,
+            Ok(Some(bytes)) => {
+                let Some(SnapshotFinish { vote, meta }) = finish else {
+                    return RaftRpcResponse::SnapshotChunkRejected(
+                        "snapshot finished without metadata".to_string(),
+                    );
+                };
+                RaftRpcResponse::InstallFullSnapshot(
+                    inner
+                        .raft
+                        .install_full_snapshot(
+                            vote,
+                            Snapshot {
+                                meta,
+                                snapshot: std::io::Cursor::new(bytes),
+                            },
+                        )
+                        .await,
+                )
+            }
+        },
         RaftRpcRequest::TransferLeader(request) => {
             RaftRpcResponse::TransferLeader(inner.raft.handle_transfer_leader(request).await)
         }

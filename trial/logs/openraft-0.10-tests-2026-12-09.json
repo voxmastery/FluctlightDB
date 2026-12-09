@@ -52,5 +52,17 @@
     "chrono": "absent",
     "rkyv": "absent",
     "byte-unit": "absent"
+  },
+  "after_review_chunked_snapshots": {
+    "command": "cargo test --release -p fluctlightdb --features distributed",
+    "exit": 0,
+    "suites": 52,
+    "passed": 500,
+    "failed": 0,
+    "ignored": 10,
+    "new_tests": [
+      "snapshot_assembler_keeps_transfers_apart_and_rejects_gaps",
+      "snapshot_larger_than_one_rpc_frame_is_sent_in_chunks"
+    ]
   }
 }
