@@ -35,7 +35,9 @@ Official frozen metrics for the FluctlightDB research paper (July 2026).
 | BEIR SciFact | nDCG@10 / R@10 | **0.646 / 0.792** (CHORUS/PRISM + Fabric) |
 | FAMB | Macro | **98%** index / **97%** agent |
 
-### LongMemEval-S by type (session@8)
+### LongMemEval-S by type (session@8): July 2026 frozen run, did not reproduce
+
+These per-type scores come from the earlier 97.6% run. Per-type scores for the 93.4% run: not measured.
 
 | Type | Score |
 |------|------:|
