@@ -33,5 +33,17 @@
   "cargo_deny_check": {
     "exit": 0,
     "result": "advisories ok, bans ok, licenses ok, sources ok"
+  },
+  "cargo_test_release_distributed_feature": {
+    "command": "cargo test --release -p fluctlightdb --features distributed",
+    "exit": 0,
+    "suites": 52,
+    "passed": 496,
+    "failed": 0,
+    "ignored": 10,
+    "note": "before the fallible_uint fix this feature failed to compile (rusqlite 0.41 dropped u64 ToSql/FromSql by default)"
+  },
+  "cargo_clippy_release_all_targets_all_features": {
+    "exit": 0
   }
 }
