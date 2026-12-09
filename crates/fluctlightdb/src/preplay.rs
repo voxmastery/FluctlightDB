@@ -99,3 +99,26 @@ pub fn preplay_forward(
         terminal_engrams: terminal,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tied_cue_activations_pick_smallest_neuron_id() {
+        let life = Uuid::from_u128(0x5eed_0000_0000_0000_0000_0000_0000_0042);
+        let goal = "keep the harbor beacon lit through the fog";
+        let cues = cue_to_dg_neurons(goal, life, 0);
+        assert!(cues.len() > 1, "need several tied cue neurons");
+        let graph = BrainGraph::default();
+        let hip = Hippocampus::default();
+        let first = preplay_forward(goal, 1, &graph, &hip, life, 1.0, 0);
+        let smallest = cues.iter().map(|n| n.0).min().unwrap();
+        assert_eq!(first.path[0].neuron, smallest);
+        // Repeated runs (fresh HashMap seeds each time) follow the same path.
+        let runs: Vec<_> = (0..20)
+            .map(|_| preplay_forward(goal, 4, &graph, &hip, life, 1.0, 0))
+            .collect();
+        assert!(runs.windows(2).all(|w| w[0] == w[1]));
+    }
+}
