@@ -246,6 +246,9 @@ impl WorldviewAgent {
                     a.confidence
                         .partial_cmp(&b.confidence)
                         .unwrap_or(std::cmp::Ordering::Equal)
+                        // Equal confidence: lexicographically smallest claim wins, so the pick
+                        // never depends on insertion order.
+                        .then_with(|| b.claim.cmp(&a.claim))
                 })
             {
                 broadcast = Some(WorkspaceBroadcast {
@@ -359,6 +362,7 @@ impl WorldviewAgent {
             b.confidence
                 .partial_cmp(&a.confidence)
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.claim.cmp(&b.claim))
         });
         v.truncate(k);
         v

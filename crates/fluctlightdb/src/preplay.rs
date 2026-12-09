@@ -51,7 +51,14 @@ pub fn preplay_forward(
         }
         let (best_node, best_act) = *current
             .iter()
-            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+            // Cue neurons all start at 1.0, so ties are the norm here. `current` comes from a
+            // HashMap, so without a tie-break the pick followed the per-process hash seed and
+            // the dream (and everything downstream of it) changed from run to run.
+            .max_by(|a, b| {
+                a.1.partial_cmp(&b.1)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| b.0 .0.cmp(&a.0 .0))
+            })
             .unwrap();
         if visited.contains(&best_node) {
             break;

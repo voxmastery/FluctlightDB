@@ -268,6 +268,8 @@ impl GlobalWorkspace {
                 a.activation
                     .partial_cmp(&b.activation)
                     .unwrap_or(std::cmp::Ordering::Equal)
+                    // Equal activation: lexicographically smallest content wins (order-independent).
+                    .then_with(|| b.content.cmp(&a.content))
             })
             .cloned();
 
@@ -416,6 +418,7 @@ fn forge_present_moment(
         b.activation
             .partial_cmp(&a.activation)
             .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.content.cmp(&b.content))
     });
 
     let mut constituents = Vec::new();
