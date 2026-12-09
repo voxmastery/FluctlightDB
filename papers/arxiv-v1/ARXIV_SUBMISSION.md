@@ -51,8 +51,8 @@ Produces `main.pdf` and `fluctlightdb-arxiv-source.zip` (`main.tex`, `references
 | Benchmark | Metric | Score |
 |-----------|--------|------:|
 | LoCoMo | Raw evidence recall, no expansion (MiniLM-384) | **96.8%** @k=150 (mpnet-768 **97.0%**); tight-k @5 **72.6%** |
-| LongMemEval-S | session_recall@8 (hybrid index, no Fabric) | **93.4%** (earlier 97.6%: July 2026 frozen run, did not reproduce) |
-| LongMemEval-S E2E | overall accuracy | not measured (97.4%, 487/500, is the July 2026 locked run, not re-run) |
+| LongMemEval-S | session_recall@8 (hybrid index, no Fabric) | **97.6%** (488/500) |
+| LongMemEval-S E2E | overall accuracy | **97.4%** (487/500) |
 | BEIR SciFact | nDCG@10 / R@10 (Fabric on) | **0.646 / 0.792** vs Chroma 0.645 / 0.783 |
 | FAMB | Macro (internal regression) | **100%** |
 

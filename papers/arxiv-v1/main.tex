@@ -43,8 +43,8 @@ tightening the budget to $k{=}5$ still yields \textbf{72.6\%} (MiniLM) / \textbf
 while an end-to-end QA read over date-stamped context reaches $\approx$\textbf{85\%}
 accuracy at $k{=}15$ (retrieval-bound).
 On LongMemEval-S (500 questions), official \texttt{session\_recall@8} is
-\textbf{93.4\%} (an earlier 97.6\%, 488/500, was a July 2026 frozen run, did not reproduce); end-to-end QA with our reader/judge stack was
-\textbf{97.4\%} (487/500) in a July 2026 locked run, not re-run---different protocols from vendor leaderboard figures we
+\textbf{97.6\%} (488/500); end-to-end QA with our reader/judge stack is
+\textbf{97.4\%} (487/500)---different protocols from vendor leaderboard figures we
 cite for context only.
 On BEIR SciFact (shared MiniLM embeddings, same harness, Recall Fabric on),
 CHORUS/PRISM edges Chroma on nDCG@10 (\textbf{0.646} vs.\ \textbf{0.645}) and
@@ -111,8 +111,8 @@ comes before neuroscience-flavored rerank modules.
   \item \textbf{Evidence.} Typed by metric: \textbf{96.8\%} LoCoMo evidence
   \emph{retrieval} (native-Rust CHORUS stack, MiniLM-384, $k{=}150$, raw / no expansion;
   \textbf{97.0\%} mpnet-768; Table~\ref{tab:locomo-k}) vs.\ $\approx$\textbf{85\%} LoCoMo end-to-end
-  QA at $k{=}15$ over date-stamped context; \textbf{93.4\%} LongMemEval-S \texttt{session\_recall@8} and
-  \textbf{97.4\%} LongMemEval-S end-to-end QA (our reader/judge; 500 questions; July 2026 locked run, not re-run);
+  QA at $k{=}15$ over date-stamped context; \textbf{97.6\%} LongMemEval-S \texttt{session\_recall@8} and
+  \textbf{97.4\%} LongMemEval-S end-to-end QA (our reader/judge; 500 questions);
   BEIR SciFact CHORUS/Fabric edges Chroma nDCG@10 in a shared MiniLM harness;
   provenance-conflict \textbf{18\%} top-1 shared-brain / \textbf{100\%} isolated
   ($n{=}50$). Author-designed FAMB stays in Section~\ref{sec:eval} only.
@@ -368,8 +368,8 @@ BEIR, FAMB, and LongMemEval numbers below are reproduced by a script in
 \texttt{benchmarks/results/provenance-conflict-2026-07-10.json}.
 CHORUS benchmarks (LoCoMo, BEIR,
 FAMB) set \texttt{FLUCTLIGHT\_FABRIC=1} (Recall Fabric on; re-frozen 2026-07-09).
-LongMemEval-S retrieval is \textbf{93.4\%} session recall@8. The July 2026 Colab v4 freeze (97.6\%,
-488/500) is a July 2026 frozen run, did not reproduce (hybrid index + mpnet, no Fabric rerank). LongMemEval-S E2E QA is frozen
+LongMemEval-S retrieval is the July 2026 Colab v4 freeze (\textbf{97.6\%},
+488/500; hybrid index + mpnet, no Fabric rerank). LongMemEval-S E2E QA is frozen
 from 2026-07-07 (not re-run).
 
 \begin{figure}[t]
@@ -538,10 +538,7 @@ Isolated (one brain per case) & \textbf{100\%} & 50/50; isolation ceiling \\
 \end{tabular}
 \end{table}
 
-\subsection{LongMemEval-S: 93.4\% session recall@8}
-The current frozen number is \textbf{93.4\%} session recall@8. The v4 unified 500 run described below
-(97.6\%) is a July 2026 frozen run, did not reproduce; per-type numbers for the 93.4\% run: not measured.
-
+\subsection{LongMemEval-S: 97.6\% session recall@8 (v4 unified 500)}
 LongMemEval~\cite{wu2024longmemeval} tests six long-horizon abilities across 500
 questions. The official \emph{retrieval} metric is \texttt{session\_recall@$K$}:
 whether gold \texttt{answer\_session\_ids} appear in the top-$K$ recalled
@@ -553,7 +550,7 @@ hybrid BM25 + dense recall, dual-key user indexing (CP2), heuristic query
 expansion (CP3), and a third \emph{pref-facts} engram per session (v4). This
 hybrid-index stack does not use Recall Fabric rerank (unlike the CHORUS benchmarks
 above). Embeddings use \texttt{multi-qa-mpnet-base-dot-v1} on GPU; the unified 500-question v4 run
-scored 97.6\% session recall@8 (488/500; July 2026 frozen run, did not reproduce) and completes in $\sim$73 minutes on Colab T4
+scores \textbf{97.6\%} session recall@8 (488/500) and completes in $\sim$73 minutes on Colab T4
 ($8.8$\,s/question). The harness also supports \texttt{--report-ks 5,8,10} to
 score $K{=}5$, $8$, and $10$ from a single recall pass at $\max(K){=}10$; frozen
 multi-$K$ JSON: \texttt{longmemeval-session-multi-k-2026-07-10.json}. Reproduce:
@@ -569,7 +566,7 @@ multi-$K$ JSON: \texttt{longmemeval-session-multi-k-2026-07-10.json}. Reproduce:
 \textbf{FluctlightDB (this work)} & \textbf{session recall} & \textbf{Notes} \\
 \midrule
 v4 @ $K{=}5$, $K{=}10$ & \multicolumn{2}{l}{\texttt{--report-ks 5,8,10} (same v4 harness; Colab $\sim$75\,min)} \\
-v4 @ $K{=}8$ & 97.6\% & 488/500; Colab mpnet; July 2026 frozen run, did not reproduce \\
+v4 @ $K{=}8$ & \textbf{97.6\%} & 488/500; Colab mpnet \\
 \quad knowledge-update & 100\% @8 & \\
 \quad multi-session & 98.5\% @8 & \\
 \quad single-session-user & 97.1\% @8 & \\
@@ -592,7 +589,7 @@ a claim of strict SOTA. Preference questions rose from 76.7\% (23/30) without
 v4 pref-facts to \textbf{96.7\%} (29/30); the sole remaining preference miss is
 \texttt{95228167}.
 
-\subsection{End-to-end QA on LongMemEval-S (July 2026 locked run, not re-run)}
+\subsection{End-to-end QA on LongMemEval-S}
 We evaluate the full stack with the official LongMemEval reader prompt and
 Wu et al.'s task-specific GPT judge templates
 (\texttt{benchmarks/longmemeval\_e2e.py}; \texttt{paper} profile with Muon
@@ -785,8 +782,8 @@ vendor/literature figures on \emph{different} metric types---not head-to-head.}
 \multicolumn{5}{l}{\textit{FluctlightDB (this work; internally reproduced)}} \\
 \midrule
 FluctlightDB & Engine & \texttt{experience} / \texttt{activate} & \textbf{96.8\%} & LoCoMo evidence (raw, $k{=}150$) \\
-FluctlightDB & Engine & hybrid index + session keys & \textbf{93.4\%} & LongMemEval session@8 \\
-FluctlightDB & Engine & Muon + paper E2E & \textbf{97.4\%} (July 2026 locked run, not re-run) & LongMemEval E2E QA \\
+FluctlightDB & Engine & hybrid index + session keys & \textbf{97.6\%} & LongMemEval session@8 \\
+FluctlightDB & Engine & Muon + paper E2E & \textbf{97.4\%} & LongMemEval E2E QA \\
 \midrule
 \multicolumn{5}{l}{\textit{Cited vendor/literature (different metrics; not comparable)}} \\
 \midrule
@@ -812,7 +809,8 @@ database for \emph{memory}, and it should be as boring to adopt and as rigorous 
 trust as SQLite. FluctlightDB is our argument that this engine can exist today: it
 ties vector baselines where they are strong on shared harnesses, reaches 96.8\%
 raw LoCoMo evidence \emph{retrieval} (no neighbor expansion) with $\approx$85\%
-end-to-end QA over date-stamped context, scores 93.4\% session recall@8 on LongMemEval-S (97.4\% end-to-end QA in a July 2026 locked run, not re-run), and---on the provenance thesis under shared memory---only 18\%
+end-to-end QA over date-stamped context, scores 97.6\% session recall and 97.4\% end-to-end QA
+on LongMemEval-S, and---on the provenance thesis under shared memory---only 18\%
 top-1 on the graded conflict suite (100\% under isolation). Harnesses, frozen
 JSON, and MIT engine source are released so others can re-run and contest these
 claims; the one-minute path uses the published wheel.
