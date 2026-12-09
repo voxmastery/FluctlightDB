@@ -11,14 +11,14 @@
 
 ### Known dependency advisories (tracked, not ignored)
 
-CI `cargo audit` currently reports (as of July 2026):
+CI `cargo audit` currently reports (as of December 2026):
 
 | Crate | Issue | Mitigation |
 |-------|-------|------------|
 | `bincode` 1.3 | Unmaintained (RUSTSEC-2025-0141) | **Accepted** — on-disk wire format; explicit `deny.toml` ignore + migration tracked |
-| `memmap2` 0.9.10 | Unsound (RUSTSEC-2026-0186) | **Accepted** — transitive via `fast-hnsw`; explicit `deny.toml` ignore until upstream bump |
+| `chrono` 0.4 | Unmaintained (RUSTSEC-2026-0543) | **Accepted** — transitive via `openraft` 0.9 (`distributed` feature, off by default); no fixed version exists; explicit `deny.toml` ignore |
 
-**Resolved:** `pyo3` upgraded to **0.29** in `fluctlight-py` (RUSTSEC-2025-0020, RUSTSEC-2026-0177).
+**Resolved:** `pyo3` upgraded to **0.29** in `fluctlight-py` (RUSTSEC-2025-0020, RUSTSEC-2026-0177). `rusqlite` 0.41 / `libsqlite3-sys` 0.39, `serde_json` 1.0.157, `rustix` 1.1.6 and `memmap2` 0.9.12 (RUSTSEC-2026-0186) via lockfile/dependency bumps (December 2026).
 
 The supply-chain job runs `cargo deny check` with **documented** `deny.toml` ignores for the two advisories above (not silent suppression).
 
