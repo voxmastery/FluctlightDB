@@ -1,0 +1,1920 @@
+{
+  "benchmark": "recall_latency_vs_store_size",
+  "call": "activate(cue, limit=8)",
+  "cue_strip_punct": true,
+  "cues_per_size": 200,
+  "git_head": "f8ef9d609ff39b4770b257aaf64d7feb74a08b7a",
+  "host": {
+    "platform": "Linux-6.18.44-fc-v1422-x86_64-with-glibc2.39",
+    "cpus": 4,
+    "python": "3.13.18"
+  },
+  "time": "2026-12-09T07:50:50Z",
+  "results": [
+    {
+      "dataset": "locomo",
+      "size": 500,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 12.28654400006235,
+      "p95_ms": 17.636139650130644,
+      "mean_ms": 12.320304545019098,
+      "min_ms": 1.9948730000578507,
+      "max_ms": 20.246636000138096,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 10.113065131999974,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0021585,
+          "p95": 0.004660299999999997,
+          "mean": 0.0027050449999999997,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 374.5,
+          "p95": 451.2499999999999,
+          "mean": 372.21,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 1.735652,
+          "p95": 2.5691007999999997,
+          "mean": 1.7712778850000002,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 374.5,
+          "p95": 451.2499999999999,
+          "mean": 372.21,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.0440235,
+          "p95": 0.07899464999999997,
+          "mean": 0.048110835,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.0441205,
+          "p95": 0.07134219999999997,
+          "mean": 0.047920295,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.0053925,
+          "p95": 0.008509749999999998,
+          "mean": 0.00683717,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.036629999999999996,
+          "p95": 0.5204284999999998,
+          "mean": 0.14376984,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 9.8031185,
+          "p95": 14.051523249999997,
+          "mean": 9.81407718,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 374.5,
+          "p95": 451.2499999999999,
+          "mean": 372.21,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 374.5,
+          "p95": 451.2499999999999,
+          "mean": 372.21,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 88.5,
+          "p95": 545.8499999999997,
+          "mean": 174.83,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.129835,
+          "p95": 0.27720314999999973,
+          "mean": 0.140889875,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 10.265640000000001,
+          "p95": 14.6742096,
+          "mean": 10.20879546,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.005049,
+          "p95": 0.009232399999999998,
+          "mean": 0.005506315,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.00027,
+          "p95": 0.0005684999999999999,
+          "mean": 0.0003117,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.00156,
+          "p95": 0.002573049999999998,
+          "mean": 0.0016641849999999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0021755,
+          "p95": 0.00302735,
+          "mean": 0.00220279,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.0005405,
+          "p95": 0.0009672999999999999,
+          "mean": 0.0006737350000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.0017615,
+          "p95": 0.00240915,
+          "mean": 0.0017758399999999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0030255000000000004,
+          "p95": 0.004194399999999994,
+          "mean": 0.004322745,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.0258125,
+          "p95": 0.04847444999999993,
+          "mean": 0.029924125,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.223099,
+          "p95": 0.47719829999999985,
+          "mean": 0.25169578000000004,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 12.259594,
+          "p95": 17.609019299999996,
+          "mean": 12.282327205,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.030892999855956838,
+          "p95": 0.048531199889378124,
+          "mean": 0.03797734001909846,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 500,
+        "synapses": 7079,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "locomo",
+      "size": 1000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 11.156283000218536,
+      "p95_ms": 17.475572099851878,
+      "mean_ms": 11.62697263999462,
+      "min_ms": 2.983808999942994,
+      "max_ms": 22.10432799984119,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 26.28690117799988,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0014015,
+          "p95": 0.0031233999999999984,
+          "mean": 0.0052816799999999995,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 458.975,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 1.561157,
+          "p95": 2.81393105,
+          "mean": 1.70146107,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 458.975,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.0347255,
+          "p95": 0.06407594999999999,
+          "mean": 0.039016485,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.060886,
+          "p95": 0.10075095,
+          "mean": 0.06841704,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.004358000000000001,
+          "p95": 0.007819549999999996,
+          "mean": 0.00472082,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.2061645,
+          "p95": 1.5821923499999981,
+          "mean": 0.44945468,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 8.6152875,
+          "p95": 13.781690849999995,
+          "mean": 8.95766264,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 458.975,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 458.975,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 256.0,
+          "p95": 2369.3499999999995,
+          "mean": 636.98,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.1298235,
+          "p95": 0.26236584999999996,
+          "mean": 0.139536005,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 9.366417,
+          "p95": 15.175505799999996,
+          "mean": 9.667466615,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.004706,
+          "p95": 0.010074449999999999,
+          "mean": 0.00537126,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.0002405,
+          "p95": 0.00046405,
+          "mean": 0.00026233,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.001264,
+          "p95": 0.0025173500000000002,
+          "mean": 0.001545745,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0013425,
+          "p95": 0.002533749999999998,
+          "mean": 0.0017912,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.0004385,
+          "p95": 0.0007882499999999999,
+          "mean": 0.00048194,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.0012885000000000001,
+          "p95": 0.002106349999999999,
+          "mean": 0.0014093600000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0020495,
+          "p95": 0.0034980999999999996,
+          "mean": 0.0027135500000000003,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.018542,
+          "p95": 0.03520684999999996,
+          "mean": 0.02294525,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.16686499999999999,
+          "p95": 0.28100064999999985,
+          "mean": 0.18771892999999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 11.1315375,
+          "p95": 17.44282039999999,
+          "mean": 11.59965408,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.02183399998478386,
+          "p95": 0.03939765006022747,
+          "mean": 0.027318559994619403,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 1000,
+        "synapses": 14282,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "locomo",
+      "size": 2000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 15.109381499996744,
+      "p95_ms": 21.15651209990119,
+      "mean_ms": 14.88449549499137,
+      "min_ms": 3.444868000315182,
+      "max_ms": 27.906427000289113,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 58.311386371000026,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0019329999999999998,
+          "p95": 0.004445199999999999,
+          "mean": 0.002171505,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 494.265,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 2.4188585,
+          "p95": 4.270162299999999,
+          "mean": 2.514946765,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 494.265,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.043178,
+          "p95": 0.0786727,
+          "mean": 0.051959559999999995,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.17410599999999998,
+          "p95": 0.33936475,
+          "mean": 0.193194065,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.005900000000000001,
+          "p95": 0.011308749999999992,
+          "mean": 0.00689744,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.387354,
+          "p95": 2.018641599999998,
+          "mean": 0.566963295,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 11.179748,
+          "p95": 14.709322149999995,
+          "mean": 11.012427984999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 494.265,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 494.265,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 414.0,
+          "p95": 2055.0,
+          "mean": 583.03,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.163247,
+          "p95": 0.3880164999999999,
+          "mean": 0.200583305,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 12.097153,
+          "p95": 16.8029223,
+          "mean": 12.043952755,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.0055485,
+          "p95": 0.010275949999999999,
+          "mean": 0.006860235,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.00027749999999999997,
+          "p95": 0.0005241,
+          "mean": 0.00031842000000000003,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.0017174999999999998,
+          "p95": 0.003315699999999999,
+          "mean": 0.0018710999999999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0019364999999999999,
+          "p95": 0.00306815,
+          "mean": 0.001970805,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.0008265,
+          "p95": 0.0012871499999999997,
+          "mean": 0.000876965,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.0017720000000000001,
+          "p95": 0.0024563999999999996,
+          "mean": 0.001796575,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.002874,
+          "p95": 0.00394135,
+          "mean": 0.0033454549999999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.023869500000000002,
+          "p95": 0.08173919999999994,
+          "mean": 0.032011569999999996,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.219058,
+          "p95": 0.4295755499999997,
+          "mean": 0.23914334499999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 15.085178,
+          "p95": 21.121874949999995,
+          "mean": 14.850739715,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.030040500194568942,
+          "p95": 0.04663934997569574,
+          "mean": 0.033755779991369875,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 2000,
+        "synapses": 28635,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "locomo",
+      "size": 5000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 16.673622000098476,
+      "p95_ms": 25.929939449838447,
+      "mean_ms": 17.26569481501201,
+      "min_ms": 7.100178000200685,
+      "max_ms": 32.409628000095836,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 162.4781374019999,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0016615,
+          "p95": 0.0038208499999999993,
+          "mean": 0.001866335,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 506.065,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 3.4123305,
+          "p95": 6.43260735,
+          "mean": 3.62004814,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 506.065,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.041735999999999995,
+          "p95": 0.08305349999999996,
+          "mean": 0.05036302,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.4009835,
+          "p95": 0.5861179499999999,
+          "mean": 0.43555247,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.006807,
+          "p95": 0.011245449999999997,
+          "mean": 0.007429585,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 1.2687685,
+          "p95": 7.945778599999996,
+          "mean": 2.296430995,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 9.986269499999999,
+          "p95": 13.656238799999999,
+          "mean": 10.35096162,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 506.065,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 506.065,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 1340.0,
+          "p95": 6362.599999999991,
+          "mean": 2172.91,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.1662815,
+          "p95": 0.33626334999999913,
+          "mean": 0.182166885,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 12.616696999999998,
+          "p95": 20.34780769999996,
+          "mean": 13.34416248,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.005664,
+          "p95": 0.0107388,
+          "mean": 0.006699125,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.0002435,
+          "p95": 0.00047079999999999973,
+          "mean": 0.000277265,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.001604,
+          "p95": 0.003092499999999999,
+          "mean": 0.00190475,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.001045,
+          "p95": 0.0027106499999999998,
+          "mean": 0.004395960000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.000603,
+          "p95": 0.0010067499999999996,
+          "mean": 0.00073186,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.001734,
+          "p95": 0.0025696999999999994,
+          "mean": 0.00203079,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0025595,
+          "p95": 0.0037577499999999985,
+          "mean": 0.00270833,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.015356000000000002,
+          "p95": 0.04320035,
+          "mean": 0.022067294999999997,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.193762,
+          "p95": 0.3703203999999998,
+          "mean": 0.223624395,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 16.6373875,
+          "p95": 25.90277874999999,
+          "mean": 17.23339681,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.027794999969843914,
+          "p95": 0.05507144976058949,
+          "mean": 0.03229800501201167,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 5000,
+        "synapses": 74327,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "locomo",
+      "size": 10000,
+      "available": false,
+      "turns_in_dataset": 5882
+    },
+    {
+      "dataset": "longmemeval",
+      "size": 500,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 28.181149999909394,
+      "p95_ms": 40.22569130004283,
+      "mean_ms": 26.183981715012123,
+      "min_ms": 3.43686299993351,
+      "max_ms": 56.08374499979618,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 26.84163800999977,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0018549999999999999,
+          "p95": 0.00428455,
+          "mean": 0.0022285250000000003,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 370.0,
+          "p95": 452.04999999999995,
+          "mean": 313.625,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 1.6117605,
+          "p95": 2.8462553999999995,
+          "mean": 1.690591725,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 370.0,
+          "p95": 452.04999999999995,
+          "mean": 313.625,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.048656000000000005,
+          "p95": 0.08988509999999995,
+          "mean": 0.054167105,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.0425325,
+          "p95": 0.06410354999999995,
+          "mean": 0.04585683,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.00592,
+          "p95": 0.00864319999999999,
+          "mean": 0.006242,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.0188755,
+          "p95": 0.3995893999999996,
+          "mean": 0.11588491,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 25.783865499999997,
+          "p95": 37.465878249999996,
+          "mean": 23.77430358,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 370.0,
+          "p95": 452.04999999999995,
+          "mean": 313.625,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 370.0,
+          "p95": 452.04999999999995,
+          "mean": 313.625,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 77.5,
+          "p95": 516.0999999999999,
+          "mean": 183.52,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.12189649999999999,
+          "p95": 0.24701939999999975,
+          "mean": 0.12415349,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 26.0715805,
+          "p95": 37.71817459999999,
+          "mean": 24.125788615,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.0076419999999999995,
+          "p95": 0.013656899999999993,
+          "mean": 0.009715975,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.00024,
+          "p95": 0.0005143999999999999,
+          "mean": 0.000302925,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.0019104999999999999,
+          "p95": 0.0031497999999999995,
+          "mean": 0.002044045,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0015655,
+          "p95": 0.00288055,
+          "mean": 0.0018733349999999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.0006525000000000001,
+          "p95": 0.0010410499999999995,
+          "mean": 0.00075585,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.0018605,
+          "p95": 0.003501249999999997,
+          "mean": 0.002436615,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.002584,
+          "p95": 0.0038708999999999996,
+          "mean": 0.003333435,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.0250185,
+          "p95": 0.055160299999999995,
+          "mean": 0.02861787,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.24839450000000002,
+          "p95": 0.5320830499999999,
+          "mean": 0.2799876,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 28.157798,
+          "p95": 40.192540799999975,
+          "mean": 26.15127903,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.027448000173652787,
+          "p95": 0.048797649754539096,
+          "mean": 0.03270268501212352,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 497,
+        "synapses": 7525,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "longmemeval",
+      "size": 1000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 49.84868650012686,
+      "p95_ms": 74.56399665020399,
+      "mean_ms": 48.84893779499862,
+      "min_ms": 9.363369999846327,
+      "max_ms": 89.82609200029401,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 90.57880287299986,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0019285,
+          "p95": 0.004835849999999998,
+          "mean": 0.002713195,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 451.31,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 2.6535855,
+          "p95": 4.8779827,
+          "mean": 2.79558877,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 451.31,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.0566095,
+          "p95": 0.11719579999999997,
+          "mean": 0.068165745,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.0921755,
+          "p95": 0.27167004999999994,
+          "mean": 0.133104105,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.006588,
+          "p95": 0.01318219999999998,
+          "mean": 0.01473675,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.14650849999999999,
+          "p95": 0.9765746999999965,
+          "mean": 0.27666417,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 46.361609,
+          "p95": 69.95576989999999,
+          "mean": 44.854829245,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 451.31,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 451.31,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 189.0,
+          "p95": 728.5999999999995,
+          "mean": 278.855,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.2061725,
+          "p95": 0.7830834499999985,
+          "mean": 0.255904195,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 46.840395,
+          "p95": 70.86376114999999,
+          "mean": 45.610490145,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.0106585,
+          "p95": 0.021112849999999978,
+          "mean": 0.022870244999999997,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.00030250000000000003,
+          "p95": 0.0004842499999999999,
+          "mean": 0.000333005,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.001817,
+          "p95": 0.0032590500000000003,
+          "mean": 0.002419275,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0014305,
+          "p95": 0.00268465,
+          "mean": 0.001686,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.000732,
+          "p95": 0.0011745499999999997,
+          "mean": 0.00080881,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.001912,
+          "p95": 0.00276125,
+          "mean": 0.002647955,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0027365000000000002,
+          "p95": 0.004219149999999999,
+          "mean": 0.00467642,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.027144500000000002,
+          "p95": 0.05088499999999997,
+          "mean": 0.032056925,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.26632849999999997,
+          "p95": 0.8099100999999999,
+          "mean": 0.32246314,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 49.822632,
+          "p95": 74.49841909999999,
+          "mean": 48.80205651,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.028400999886031286,
+          "p95": 0.05375214975350063,
+          "mean": 0.04688128499861934,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 992,
+        "synapses": 15669,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "longmemeval",
+      "size": 2000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 48.43903250002768,
+      "p95_ms": 67.87149129972931,
+      "mean_ms": 48.8109009699906,
+      "min_ms": 18.32634499987762,
+      "max_ms": 82.84819100026652,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 212.46379746399998,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0019839999999999997,
+          "p95": 0.00438105,
+          "mean": 0.002390565,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 498.96,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 3.951244,
+          "p95": 7.15875785,
+          "mean": 4.22322799,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 498.96,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.0620675,
+          "p95": 0.14455539999999992,
+          "mean": 0.07383225,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.1703955,
+          "p95": 0.2706153499999999,
+          "mean": 0.18286723,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.0068354999999999996,
+          "p95": 0.012174349999999943,
+          "mean": 0.007941034999999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 0.3749675,
+          "p95": 3.6765836,
+          "mean": 1.02549208,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 42.0562325,
+          "p95": 59.3380985,
+          "mean": 42.591064005,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 498.96,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 498.96,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 390.0,
+          "p95": 2740.1499999999996,
+          "mean": 992.05,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.21095999999999998,
+          "p95": 0.3749122999999999,
+          "mean": 0.23542319,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 43.773765499999996,
+          "p95": 60.27357319999998,
+          "mean": 44.12385012,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.010198,
+          "p95": 0.02098229999999991,
+          "mean": 0.01652893,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.0002785,
+          "p95": 0.0004884499999999999,
+          "mean": 0.00032085500000000004,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.0018305,
+          "p95": 0.003498099999999996,
+          "mean": 0.002171205,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.001353,
+          "p95": 0.0024895999999999985,
+          "mean": 0.0016648799999999999,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.000694,
+          "p95": 0.00107435,
+          "mean": 0.0008305700000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.001876,
+          "p95": 0.0029158499999999998,
+          "mean": 0.003340965,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.002749,
+          "p95": 0.0041475999999999996,
+          "mean": 0.0037412400000000003,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.044428999999999996,
+          "p95": 0.15921204999999977,
+          "mean": 0.067303205,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.2957295,
+          "p95": 0.5545657499999996,
+          "mean": 0.326347125,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 48.407759,
+          "p95": 67.83601999999999,
+          "mean": 48.77408552,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.0285619997370965,
+          "p95": 0.053043899756729435,
+          "mean": 0.0368154499905982,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 1986,
+        "synapses": 30920,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "longmemeval",
+      "size": 5000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 44.006043500075975,
+      "p95_ms": 61.38879310028642,
+      "mean_ms": 44.58062916999779,
+      "min_ms": 24.046282000199426,
+      "max_ms": 70.70220700006757,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 445.92832995200024,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.0018080000000000001,
+          "p95": 0.0034955499999999957,
+          "mean": 0.0022398699999999997,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 511.88,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 6.160187499999999,
+          "p95": 11.15920875,
+          "mean": 6.33276952,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 511.88,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.057024000000000005,
+          "p95": 0.10177484999999997,
+          "mean": 0.061486954999999996,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.32336200000000004,
+          "p95": 0.38831889999999997,
+          "mean": 0.33070869,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.0069770000000000006,
+          "p95": 0.014367649999999994,
+          "mean": 0.008049625,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 1.3131555000000001,
+          "p95": 5.043856299999996,
+          "mean": 1.2981690000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 36.596509,
+          "p95": 49.268015249999976,
+          "mean": 35.949236649999996,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 511.88,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 511.88,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 1295.5,
+          "p95": 5971.899999999998,
+          "mean": 1531.925,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.189803,
+          "p95": 0.26319814999999996,
+          "mean": 0.198887265,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 37.921881,
+          "p95": 53.43955095,
+          "mean": 37.854139169999996,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.0089385,
+          "p95": 0.01444679999999999,
+          "mean": 0.009613895,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.000249,
+          "p95": 0.00045749999999999984,
+          "mean": 0.000280185,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.0019515000000000001,
+          "p95": 0.0027231,
+          "mean": 0.0020657,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.000883,
+          "p95": 0.0019593999999999996,
+          "mean": 0.0011226,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.000545,
+          "p95": 0.0008136999999999998,
+          "mean": 0.00061473,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.001726,
+          "p95": 0.0024281499999999987,
+          "mean": 0.004091785,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0023845,
+          "p95": 0.0035963999999999996,
+          "mean": 0.004469965,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.07379,
+          "p95": 0.141952,
+          "mean": 0.071040205,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.266919,
+          "p95": 0.37196524999999997,
+          "mean": 0.270422915,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 43.9813975,
+          "p95": 61.35400415,
+          "mean": 44.554451015000005,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.02421800003276431,
+          "p95": 0.035267749962096674,
+          "mean": 0.02617815499779198,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 4944,
+        "synapses": 70496,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    },
+    {
+      "dataset": "longmemeval",
+      "size": 10000,
+      "available": true,
+      "n_cues": 200,
+      "distinct_cues": 200,
+      "cue_strip_punct": true,
+      "limit": 8,
+      "median_ms": 60.30316650048917,
+      "p95_ms": 91.36352169994097,
+      "mean_ms": 62.444083400005184,
+      "min_ms": 24.428079999779584,
+      "max_ms": 113.43364099957398,
+      "median_recalls_returned": 8.0,
+      "ingest_s": 898.5752547529996,
+      "stage_timers": {
+        "cache_lookup": {
+          "median": 0.001852,
+          "p95": 0.0040757499999999995,
+          "mean": 0.0029336699999999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "n_candidates_raw": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 512.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "fts_candidate_fetch": {
+          "median": 11.9151035,
+          "p95": 24.879212249999988,
+          "mean": 13.095008190000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "has_recall_index": {
+          "median": 1.0,
+          "p95": 1.0,
+          "mean": 1.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "n_candidates": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 512.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.tokenize_dg": {
+          "median": 0.0641985,
+          "p95": 0.11797279999999999,
+          "mean": 0.069037995,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.engram_filter_scan": {
+          "median": 0.7683035,
+          "p95": 0.9551857,
+          "mean": 0.782175985,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.semantic_and_seed": {
+          "median": 0.0113405,
+          "p95": 0.02146934999999998,
+          "mean": 0.013119965,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.graph_spread": {
+          "median": 2.8234035,
+          "p95": 18.339406499999992,
+          "mean": 6.22167398,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.score_candidates": {
+          "median": 39.7467175,
+          "p95": 59.866577549999995,
+          "mean": 41.566486455,
+          "n": 200,
+          "unit": "ms"
+        },
+        "hyb.n_scored": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 512.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_engram_refs": {
+          "median": 512.0,
+          "p95": 512.0,
+          "mean": 512.0,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.n_active_neurons": {
+          "median": 3608.5,
+          "p95": 13403.699999999997,
+          "mean": 5333.85,
+          "n": 200,
+          "unit": "count"
+        },
+        "hyb.sort_truncate": {
+          "median": 0.215886,
+          "p95": 0.3392970499999999,
+          "mean": 0.23462546499999998,
+          "n": 200,
+          "unit": "ms"
+        },
+        "activate_from_hybrid_total": {
+          "median": 47.7079925,
+          "p95": 72.49870944999996,
+          "mean": 48.895889669999995,
+          "n": 200,
+          "unit": "ms"
+        },
+        "cortex_field_boost": {
+          "median": 0.0105505,
+          "p95": 0.01998565,
+          "mean": 0.01153767,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ca3_attractor": {
+          "median": 0.0002565,
+          "p95": 0.00046544999999999985,
+          "mean": 0.00028422,
+          "n": 200,
+          "unit": "ms"
+        },
+        "fabric_chorus": {
+          "median": 0.0018185,
+          "p95": 0.0032720999999999996,
+          "mean": 0.002079055,
+          "n": 200,
+          "unit": "ms"
+        },
+        "neuromod_lif_pfc_attention": {
+          "median": 0.0009695,
+          "p95": 0.001961399999999998,
+          "mean": 0.001061825,
+          "n": 200,
+          "unit": "ms"
+        },
+        "final_sort_agent_filter": {
+          "median": 0.0006035000000000001,
+          "p95": 0.0009276999999999997,
+          "mean": 0.0006710900000000001,
+          "n": 200,
+          "unit": "ms"
+        },
+        "ledger_truth": {
+          "median": 0.001878,
+          "p95": 0.002862549999999999,
+          "mean": 0.008210265,
+          "n": 200,
+          "unit": "ms"
+        },
+        "exact_query": {
+          "median": 0.0026769999999999997,
+          "p95": 0.0040681,
+          "mean": 0.007408845,
+          "n": 200,
+          "unit": "ms"
+        },
+        "annotate_cache_put": {
+          "median": 0.047100500000000003,
+          "p95": 0.14838524999999983,
+          "mean": 0.063000685,
+          "n": 200,
+          "unit": "ms"
+        },
+        "py_result_build": {
+          "median": 0.28624649999999996,
+          "p95": 0.41691739999999994,
+          "mean": 0.325070295,
+          "n": 200,
+          "unit": "ms"
+        },
+        "rust_total": {
+          "median": 60.2719885,
+          "p95": 91.33475945,
+          "mean": 62.414624780000004,
+          "n": 200,
+          "unit": "ms"
+        },
+        "python_boundary": {
+          "median": 0.027136000079256206,
+          "p95": 0.04060880001379665,
+          "mean": 0.02945862000518373,
+          "n": 200,
+          "unit": "ms"
+        }
+      },
+      "status": {
+        "engrams": 9883,
+        "synapses": 136485,
+        "stage": "infant"
+      },
+      "env": {
+        "FLUCTLIGHT_CANDIDATE_CAP": "512",
+        "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+        "FLUCTLIGHT_FAST_INGEST": "1",
+        "FLUCTLIGHT_STAGE_TIMERS": "1"
+      }
+    }
+  ]
+}

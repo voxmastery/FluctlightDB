@@ -1,0 +1,30 @@
+{
+  "benchmark": "locomo_activate_evidence_recall",
+  "protocol": "honest-raw-no-expansion; activate(question, limit=50); no embeddings; one brain per conversation",
+  "git_head": "45eb626920f4cb9851e313e84aa4343d3dd7761e",
+  "conversations": 10,
+  "questions": 1982,
+  "gold_spans": 2815,
+  "recall_at_k_mean_per_question": {
+    "5": 0.39969399828194774,
+    "10": 0.47188523992456755,
+    "20": 0.5315753082294369,
+    "50": 0.639394892118046
+  },
+  "recall_at_k_pooled_spans": {
+    "5": 0.32007104795737124,
+    "10": 0.38543516873889877,
+    "20": 0.4468916518650089,
+    "50": 0.5595026642984015
+  },
+  "latency_ms": {
+    "median": 9.657724999669881,
+    "p95": 14.830346000053396
+  },
+  "wall_s": 106.66836428642273,
+  "env": {
+    "FLUCTLIGHT_CANDIDATE_CAP": "512",
+    "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+    "FLUCTLIGHT_FAST_INGEST": "1"
+  }
+}

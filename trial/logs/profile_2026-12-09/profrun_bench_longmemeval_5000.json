@@ -1,0 +1,27 @@
+{
+  "dataset": "longmemeval",
+  "size": 5000,
+  "available": true,
+  "n_cues": 600,
+  "distinct_cues": 200,
+  "cue_strip_punct": false,
+  "limit": 8,
+  "median_ms": 316.33745999988605,
+  "p95_ms": 406.82204190020457,
+  "mean_ms": 325.80327138332905,
+  "min_ms": 261.77419000032387,
+  "max_ms": 486.0011820001091,
+  "median_recalls_returned": 8.0,
+  "ingest_s": 440.61684658500053,
+  "stage_timers": "not measured",
+  "status": {
+    "engrams": 4944,
+    "synapses": 53466,
+    "stage": "infant"
+  },
+  "env": {
+    "FLUCTLIGHT_CANDIDATE_CAP": "512",
+    "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+    "FLUCTLIGHT_FAST_INGEST": "1"
+  }
+}

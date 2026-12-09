@@ -1,0 +1,27 @@
+{
+  "dataset": "locomo",
+  "size": 5000,
+  "available": true,
+  "n_cues": 600,
+  "distinct_cues": 200,
+  "cue_strip_punct": false,
+  "limit": 8,
+  "median_ms": 80.6042955000521,
+  "p95_ms": 109.01288064956134,
+  "mean_ms": 83.6256396783286,
+  "min_ms": 65.69038499947055,
+  "max_ms": 133.00156900004367,
+  "median_recalls_returned": 8.0,
+  "ingest_s": 128.8886637810001,
+  "stage_timers": "not measured",
+  "status": {
+    "engrams": 5000,
+    "synapses": 52884,
+    "stage": "infant"
+  },
+  "env": {
+    "FLUCTLIGHT_CANDIDATE_CAP": "512",
+    "FLUCTLIGHT_CORTEX_WEIGHT": "0.35",
+    "FLUCTLIGHT_FAST_INGEST": "1"
+  }
+}
