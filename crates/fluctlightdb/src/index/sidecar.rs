@@ -111,15 +111,17 @@ impl SidecarIndex {
     }
 
     pub fn fts_search(&self, cue: &str, limit: usize) -> Result<Vec<Uuid>> {
-        let conn = self.conn.lock().map_err(lock_err)?;
-        let query = cue
-            .split_whitespace()
-            .filter(|t| t.len() > 2)
-            .collect::<Vec<_>>()
-            .join(" OR ");
+        let query = fts5_match_query(cue);
         if query.is_empty() {
             return Ok(Vec::new());
         }
+        self.fts_match(&query, limit)
+    }
+
+    /// Run a raw FTS5 `MATCH` expression. Errors (including MATCH syntax errors) are
+    /// returned, never swallowed.
+    fn fts_match(&self, query: &str, limit: usize) -> Result<Vec<Uuid>> {
+        let conn = self.conn.lock().map_err(lock_err)?;
         let sql =
             "SELECT engram_id FROM engram_fts WHERE engram_fts MATCH ?1 ORDER BY rank LIMIT ?2";
         let mut stmt = conn.prepare(sql)?;
@@ -128,7 +130,12 @@ impl SidecarIndex {
             Ok(id)
         })?;
         let mut out = Vec::new();
-        for id_str in rows.flatten() {
+        // FTS5 reports MATCH syntax errors while stepping, not at prepare time, so a row
+        // error must propagate. This loop used to be `rows.flatten()`, which dropped the
+        // error and returned an empty candidate list for any cue containing `?`, `'`, `,`
+        // and the like; the caller then scored every engram in the store.
+        for row in rows {
+            let id_str = row?;
             if let Ok(id) = Uuid::parse_str(&id_str) {
                 out.push(id);
             }
@@ -237,6 +244,30 @@ fn lock_err<T: std::fmt::Display>(e: T) -> Error {
     Error::Store(format!("sidecar lock poisoned: {e}"))
 }
 
+/// Build an FTS5 `MATCH` expression from free text.
+///
+/// Each whitespace token is split on every non-alphanumeric character (the same
+/// boundaries the `unicode61` tokenizer uses), terms of two bytes or fewer are dropped
+/// as before, duplicates are removed, and every term is emitted as a double-quoted FTS5
+/// string joined with `OR`. Quoting means no cue text can be read as FTS5 syntax:
+/// punctuation (`? ' , " * : ( ) - ^ +`) never reaches the parser and bare words such
+/// as `AND`, `OR`, `NOT` or `NEAR` are matched as words, not operators.
+pub(crate) fn fts5_match_query(cue: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut terms: Vec<String> = Vec::new();
+    for piece in cue.split(|c: char| !c.is_alphanumeric()) {
+        if piece.len() <= 2 {
+            continue;
+        }
+        if seen.insert(piece.to_lowercase()) {
+            // Pieces are alphanumeric only, so there is no `"` to escape; double any
+            // anyway so the quoting stays correct if the split rule ever changes.
+            terms.push(format!("\"{}\"", piece.replace('"', "\"\"")));
+        }
+    }
+    terms.join(" OR ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +313,83 @@ mod tests {
         idx.upsert(id, "alpha beta gamma delta", Some(&vec))
             .unwrap();
         assert_eq!(idx.hnsw.lock().unwrap().len(), before);
+    }
+
+    #[test]
+    fn fts5_match_query_quotes_every_term() {
+        assert_eq!(
+            fts5_match_query("Caroline support group?"),
+            r#""Caroline" OR "support" OR "group""#
+        );
+        assert_eq!(
+            fts5_match_query("What's Melanie's plan"),
+            r#""What" OR "Melanie" OR "plan""#
+        );
+        assert_eq!(
+            fts5_match_query("trip (Paris) - \"museum\": art*, NOT boring"),
+            r#""trip" OR "Paris" OR "museum" OR "art" OR "NOT" OR "boring""#
+        );
+        assert_eq!(fts5_match_query("a? b, c' ...!"), "");
+        assert_eq!(fts5_match_query("group GROUP group?"), r#""group""#);
+        assert_eq!(
+            fts5_match_query("café über straße"),
+            r#""café" OR "über" OR "straße""#
+        );
+    }
+
+    #[test]
+    fn fts_search_handles_fts5_special_characters() {
+        let dir = tempdir().unwrap();
+        let idx = SidecarIndex::open(&dir.path().join("recall_index.sqlite")).unwrap();
+        let target = Uuid::new_v4();
+        idx.upsert(
+            target,
+            "Caroline went to the LGBTQ support group on Tuesday",
+            None,
+        )
+        .unwrap();
+        idx.upsert(
+            Uuid::new_v4(),
+            "Melanie painted a sunrise over the lake",
+            None,
+        )
+        .unwrap();
+
+        let cues = [
+            "When did Caroline go to the support group?",
+            "Caroline's support group",
+            "Caroline, support, group",
+            "\"Caroline\" \"support group\"",
+            "support* group*",
+            "Caroline: support group",
+            "(Caroline) (support group)",
+            "Caroline - support - group",
+            "-Caroline support",
+            "support AND group NOT",
+            "NEAR(support group)",
+            "^Caroline +support",
+            "\"unbalanced quote Caroline",
+        ];
+        for cue in cues {
+            let hits = idx
+                .fts_search(cue, 10)
+                .unwrap_or_else(|e| panic!("cue {cue:?} errored: {e}"));
+            assert_eq!(
+                hits.first(),
+                Some(&target),
+                "cue {cue:?} missed the target: {hits:?}"
+            );
+        }
+        // Nothing indexable: empty, not an error.
+        assert!(idx.fts_search("? ' , \" * : ( ) -", 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn fts_match_syntax_errors_are_returned_not_swallowed() {
+        let dir = tempdir().unwrap();
+        let idx = SidecarIndex::open(&dir.path().join("recall_index.sqlite")).unwrap();
+        idx.upsert(Uuid::new_v4(), "support group", None).unwrap();
+        // The pre-fix query shape for "support group?" — an FTS5 syntax error.
+        assert!(idx.fts_match("support OR group?", 10).is_err());
     }
 }
