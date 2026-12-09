@@ -5,7 +5,7 @@ FluctlightDB ships two Python packages:
 | PyPI name | Source | Audience |
 |-----------|--------|----------|
 | **`fluctlightdb`** | `sdks/python/` | All agent developers (HTTP client, stdlib only) |
-| **`fluctlightdb-native`** | `crates/fluctlight-py/` | Optional in-process recall (prebuilt wheels) |
+| **`fluctlightdb-native`** | `crates/fluctlight-py/` | Embedded engine, required for `connect_*` (prebuilt wheels; install via `[native]`) |
 
 ## One-time PyPI setup
 
@@ -81,6 +81,6 @@ twine upload --repository testpypi sdks/python/dist/*
 ## User-facing install (after publish)
 
 ```bash
-pip install fluctlightdb
-pip install "fluctlightdb[native]"   # optional speed
+pip install "fluctlightdb[native]"   # embedded engine (connect_embedded / connect_project)
+pip install fluctlightdb             # HTTP client only (FluctlightClient against a running server)
 ```

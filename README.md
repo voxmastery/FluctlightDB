@@ -37,7 +37,7 @@ brain.checkpoint()
 
 **Modes:** `connect_embedded()` (production single-agent) · `connect_agent()` · `connect_chorus()` (bulk IR/LoCoMo) · `connect_index()` (vector-fast baseline) · `connect_project()` (multi-tool monorepo).
 
-**Integrations:** [INTEGRATIONS.md](docs/INTEGRATIONS.md) · MCP: `pip install "fluctlightdb[mcp]"`
+**Integrations:** [INTEGRATIONS.md](docs/INTEGRATIONS.md) · MCP: `pip install "fluctlightdb[mcp,native]"`
 
 ## Benchmarks (frozen July 2026)
 
@@ -186,7 +186,7 @@ docker run -p 8792:8792 \
 
 ## Contributing
 
-**Using Fluctlight in an agent?** `pip install fluctlightdb` — no Rust required.
+**Using Fluctlight in an agent?** `pip install "fluctlightdb[native]"` — prebuilt wheels, no Rust required on supported platforms. (Plain `pip install fluctlightdb` is the HTTP client only.)
 
 **Changing the engine?** [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [MAINTAINER.md](MAINTAINER.md)
 
