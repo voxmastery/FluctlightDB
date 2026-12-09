@@ -12,7 +12,7 @@ Be **best on LongMemEval-S retrieval** for paper, GitHub outsiders, and product 
 ## Non-goals
 
 - Paper/README claim rewrites before freeze numbers exist
-- Selling **97.6% session_recall@8** as a unique engine moat (BM25 also reaches 488/500)
+- Selling **97.6% session_recall@8** (July 2026 frozen run, did not reproduce) as a unique engine moat (BM25 also reaches 488/500)
 - LoCoMo, E2E judge QA, or Fabric-only score paths that are not default `activate`
 - Expanding or redefining the hard-slice set after freeze (cherry-picking)
 
@@ -24,7 +24,7 @@ Be **best on LongMemEval-S retrieval** for paper, GitHub outsiders, and product 
 | **Hard-slice moat (B)** | On frozen \(H\) = questions where **BM25@8 misses**, Fluctlight@8 (and ideally @5) **beats BM25** by a clear margin | Proves hybrid/dense is not theater when lexical fails |
 | **Typed record (C)** | Preference **30/30** session_recall@8 (also report @5) | Real gap vs lexical (~86.7% @8 on preference); closes current 29/30 |
 
-**Ceiling (kept, not sold as moat):** Full-500 session_recall@8 ≈ **97.6%** remains the saturated reproducibility number. Always publish a **BM25 column** beside it once the baseline freeze exists.
+**Ceiling (kept, not sold as moat):** Full-500 session_recall@8 ≈ **97.6%** was the July 2026 frozen run, did not reproduce; current frozen number is **93.4%**. Always publish a **BM25 column** beside it once the baseline freeze exists.
 
 ### Claim gates (no public “#1” until true)
 
@@ -37,7 +37,7 @@ Be **best on LongMemEval-S retrieval** for paper, GitHub outsiders, and product 
 
 ## Context (current reality)
 
-- Freeze: Colab v4 mpnet, **488/500 = 97.6% @8**; preference **29/30** (miss `95228167`); temporal weakest typed bucket (~95.5% @8).
+- Freeze: Colab v4 mpnet, **488/500 = 97.6% @8** (July 2026 frozen run, did not reproduce); preference **29/30** (miss `95228167`); temporal weakest typed bucket (~95.5% @8).
 - Outsider: plain **BM25 also 488/500 @8** — aggregate @8 is saturated.
 - Preference: mpnet path **96.7%** vs lexical **~86.7%** (n=30) — real but not enough alone for world #1.
 - Peer record to beat: **gbrain 97.6% @5** (hybrid + text-embedding-3-large); YourMemory 95.8% @5.
@@ -124,7 +124,7 @@ per-question ingest (session granularity, v4 keys)
 - LoCoMo raw uplift (separate trophy)
 - E2E LLJ QA race with TiMem/PlugMem
 - Shared-brain provenance narrative (honesty, not this retrieval trophy)
-- Abstract rewrite demoting 97.6%@8 before @5 + \(H\) + pref gates pass
+- Abstract rewrite demoting 97.6%@8 (July 2026 frozen run, did not reproduce) before @5 + \(H\) + pref gates pass
 
 ## Success checklist
 

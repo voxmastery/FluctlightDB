@@ -46,8 +46,8 @@ Source: [`benchmarks/results/paper-2026-07-09.json`](benchmarks/results/paper-20
 | Benchmark | Metric | Result | Lane |
 |-----------|--------|--------|------|
 | **LoCoMo** (1,982 gold spans) | **Honest** evidence recall (no expansion) | **96.8% @150** mean per-question · **72.6% @5** (pooled span recall 2627/2823 = 93.1%) | first-principles invented stack, native Rust engine (`locomo_engine_maxsim.py`) |
-| **LongMemEval-S** | session_recall@8 | **97.6%** (488/500) | hybrid index + mpnet (no Fabric) |
-| **LongMemEval E2E** (locked) | Overall QA | **97.4%** | Muon + paper profile |
+| **LongMemEval-S** | session_recall@8 | **93.4%** | hybrid index + mpnet (no Fabric). The earlier 97.6% (488/500) was a July 2026 frozen run, did not reproduce |
+| **LongMemEval E2E** (locked) | Overall QA | not measured (97.4% is the July 2026 locked run, not re-run) | Muon + paper profile |
 | **BEIR SciFact** | nDCG@10 / R@10 | **0.646 / 0.792** vs Chroma 0.645 / 0.783 | CHORUS/PRISM + Fabric |
 | **FAMB** | Macro | **100%** | agent + CHORUS (internal regression) |
 

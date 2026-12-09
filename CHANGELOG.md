@@ -400,7 +400,7 @@ Commits before `v0.4.0` cover Rust core, CHORUS/PRISM benchmarks, arxiv preprint
 **Benchmark milestones (not tied 1:1 to semver tags):**
 
 - LoCoMo evidence recall (honest raw, no expansion): **96.8% @150 (MiniLM) / 97.0% (mpnet)**, @5=72.6%/75.1% tight-k — native Rust CHORUS invented stack, July 2026. (The earlier **99.0%** (retracted) was ±3 neighbor-expansion inflation, withdrawn. Evidence recall ≠ QA accuracy; E2E ≈85% @k=15.)
-- LongMemEval session@8 **97.6%**, E2E **97.4%** — July 2026 paper freeze
+- LongMemEval session@8 **97.6%** (July 2026 frozen run, did not reproduce; current frozen number is 93.4% recall@8), E2E **97.4%** — July 2026 paper freeze
 - BEIR SciFact nDCG@10 **0.645** — July 2026
 
 [0.5.6]: https://github.com/voxmastery/FluctlightDB/compare/v0.5.5...v0.5.6
