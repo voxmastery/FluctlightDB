@@ -1,5 +1,7 @@
 # FluctlightDB
 
+<!-- mcp-name: io.github.voxmastery/fluctlightdb -->
+
 **The memory engine for AI agents** — not a vector database with an agent SDK bolted on.
 
 [![PyPI](https://pypi.org/project/fluctlightdb/)](https://pypi.org/project/fluctlightdb/) · [GitHub](https://github.com/voxmastery/FluctlightDB)
