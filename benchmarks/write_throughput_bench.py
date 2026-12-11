@@ -160,6 +160,8 @@ def main() -> int:
     rejected: list[int] = []
     stages: list[dict] = []
     window_loads: list = []
+    window_status: list = []
+    slow_writes: list = []
     progress = args.json_out.with_name(args.json_out.name + ".progress.jsonl")
     progress.write_text("")
     t0 = time.perf_counter()
@@ -172,8 +174,16 @@ def main() -> int:
             rejected.append(i)
         if staged:
             stages.append({k: int(v) for k, v in take().items() if k.startswith("w.")})
+            if per_write[-1] > 200:
+                slow_writes.append({"write": i, "ms": round(per_write[-1], 3),
+                                    "stages_ms": {k: round(v / 1e6, 3) for k, v in stages[-1].items()}})
         if (i + 1) % args.window == 0:
             window_loads.append(loadavg())
+            try:
+                st = b.status()
+                window_status.append({k: st.get(k) for k in ("engrams", "synapses", "stage")})
+            except Exception as e:  # informational only
+                window_status.append({"error": str(e)})
             with progress.open("a") as pf:
                 seg = per_write[-args.window:]
                 pf.write(json.dumps({"writes_done": i + 1, "elapsed_s": round(time.perf_counter() - t0, 3),
@@ -199,7 +209,8 @@ def main() -> int:
         seg = per_write[w0:w0 + args.window]
         row = {"writes": f"{w0}-{w0 + len(seg)}", **stats(seg),
                "gate_rejected": sum(1 for x in rejected if w0 <= x < w0 + len(seg)),
-               "load_at_end": window_loads[w0 // args.window] if w0 // args.window < len(window_loads) else loadavg()}
+               "load_at_end": window_loads[w0 // args.window] if w0 // args.window < len(window_loads) else loadavg(),
+               "status_at_end": window_status[w0 // args.window] if w0 // args.window < len(window_status) else None}
         if staged:
             keys = sorted({k for s in stages[w0:w0 + len(seg)] for k in s})
             row["stage_median_ms"] = {
@@ -210,6 +221,8 @@ def main() -> int:
                 for k in keys}
         windows.append(row)
     out["windows"] = windows
+    if staged:
+        out["slow_writes_over_200ms"] = slow_writes
     out["uptime_after_fill"] = uptime()
 
     t = time.perf_counter()
