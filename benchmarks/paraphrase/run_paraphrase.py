@@ -153,12 +153,19 @@ def main():
     ap.add_argument("--cues", default=str(HERE / "cues_v1.json"))
     ap.add_argument("--system", choices=["fl_default", "fl_vectors", "mem0"])
     ap.add_argument("--raw-dir", required=True)
+    ap.add_argument("--control-original", action="store_true",
+                    help="harness control: query with the ORIGINAL LoCoMo question instead of the paraphrase")
     ap.add_argument("--summarize", metavar="OUT_JSON")
     a = ap.parse_args()
     raw_dir = Path(a.raw_dir); raw_dir.mkdir(parents=True, exist_ok=True)
     if a.summarize:
         return summarize(a, raw_dir)
     doc, turns = load(a.locomo, a.cues)
+    tag = a.system
+    if a.control_original:
+        for c in doc["cues"]:
+            c["cue"] = c["original_question"]
+        tag = a.system + "__control_original"
     up_before = uptime()
     t0 = time.perf_counter()
     if a.system == "mem0":
@@ -167,12 +174,12 @@ def main():
         ranked, ver, timing = run_fl(doc, turns, a.system == "fl_vectors")
     wall = time.perf_counter() - t0
     hits, rows = score(doc["cues"], ranked)
-    out = {"system": a.system, "hit_at_5": hits, "n": len(rows), "hit_at_5_rate": round(hits / len(rows), 4),
+    out = {"system": tag, "hit_at_5": hits, "n": len(rows), "hit_at_5_rate": round(hits / len(rows), 4),
            "versions": ver, "timing": timing, "wall_s": round(wall, 1),
            "uptime_before": up_before, "uptime_after": uptime(),
            "python": platform.python_version(), "rows": rows}
-    (raw_dir / f"{a.system}.json").write_text(json.dumps(out, indent=1) + "\n")
-    print(f"{a.system}: hit@5 {hits}/{len(rows)}  wall {wall:.1f}s")
+    (raw_dir / f"{tag}.json").write_text(json.dumps(out, indent=1) + "\n")
+    print(f"{tag}: hit@5 {hits}/{len(rows)}  wall {wall:.1f}s")
 
 
 def summarize(a, raw_dir):
