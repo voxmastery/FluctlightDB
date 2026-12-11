@@ -1,5 +1,6 @@
 //! Separation-gated ingest — DG confusion risk blocks near-duplicate chat claims.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use crate::hippocampus::Hippocampus;
@@ -42,6 +43,38 @@ pub fn overlap_window() -> usize {
         .unwrap_or(512)
 }
 
+/// `word.to_lowercase()`, borrowed when lowercasing would not change it.
+///
+/// Borrowing requires every char to lowercase to exactly itself, which is what
+/// `str::to_lowercase` then produces (its one context-sensitive rule, final sigma, only
+/// applies to 'Σ', which does not map to itself and so always takes the owned path).
+fn lowercase_word(word: &str) -> Cow<'_, str> {
+    let unchanged = word.chars().all(|c| {
+        let mut l = c.to_lowercase();
+        l.next() == Some(c) && l.next().is_none()
+    });
+    if unchanged {
+        Cow::Borrowed(word)
+    } else {
+        Cow::Owned(word.to_lowercase())
+    }
+}
+
+/// (|probe ∩ words|, |probe ∪ words|) where `words` is the set of lowercased
+/// whitespace-separated words of `content`; `None` when `content` has no words.
+///
+/// The same counts as building `HashSet<String>` of `content` and calling
+/// `intersection`/`union`, without allocating a String for words that are already
+/// lowercase (see `lowercase_word`). The gate runs this for up to 512 peers per write.
+fn word_overlap(probe: &HashSet<String>, content: &str) -> Option<(usize, usize)> {
+    let words: HashSet<Cow<'_, str>> = content.split_whitespace().map(lowercase_word).collect();
+    if words.is_empty() {
+        return None;
+    }
+    let inter = words.iter().filter(|w| probe.contains(w.as_ref())).count();
+    Some((inter, probe.len() + words.len() - inter))
+}
+
 pub fn assess(
     hippocampus: &Hippocampus,
     episode: &Episode,
@@ -82,17 +115,11 @@ pub fn assess(
     let mut best_sep = 1.0f32;
     let mut best_peer = None;
     for e in peers {
-        let existing: HashSet<String> = e
-            .episode
-            .content
-            .split_whitespace()
-            .map(|s| s.to_lowercase())
-            .collect();
-        if existing.is_empty() {
+        let Some((inter_n, union_n)) = word_overlap(&probe, &e.episode.content) else {
             continue;
-        }
-        let inter = probe.intersection(&existing).count() as f32;
-        let union = probe.union(&existing).count() as f32;
+        };
+        let inter = inter_n as f32;
+        let union = union_n as f32;
         let jaccard = if union > 0.0 { inter / union } else { 0.0 };
         if jaccard > best_overlap {
             best_overlap = jaccard;
@@ -132,5 +159,68 @@ pub fn assess(
             ))
         },
         best_peer,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The former per-peer computation: `HashSet<String>` + `intersection` / `union`.
+    fn word_overlap_reference(probe: &HashSet<String>, content: &str) -> Option<(usize, usize)> {
+        let existing: HashSet<String> =
+            content.split_whitespace().map(|s| s.to_lowercase()).collect();
+        if existing.is_empty() {
+            return None;
+        }
+        Some((
+            probe.intersection(&existing).count(),
+            probe.union(&existing).count(),
+        ))
+    }
+
+    #[test]
+    fn lowercase_word_equals_to_lowercase() {
+        for w in [
+            "", "a", "A", "alice", "Alice", "ALICE", "Alice:", "don't", "Straße", "STRASSE",
+            "ΟΔΟΣ", "Σ", "σ", "ς", "ǅ", "ǆ", "İstanbul", "i̇", "ﬃ", "Ω", "ω", "K", "123",
+            "😀", "café", "CAFÉ", "Ǳ", "ẞ",
+        ] {
+            assert_eq!(lowercase_word(w), w.to_lowercase(), "{w:?}");
+        }
+    }
+
+    #[test]
+    fn word_overlap_matches_hashset_reference() {
+        let vocab = [
+            "Alice", "alice", "ALICE", "bob", "Bob:", "park", "Park.", "the", "The", "ΟΔΟΣ",
+            "οδος", "Straße", "straße", "İ", "i̇", "dog", "café", "CAFÉ", "😀", "a",
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        for case in 0..5_000 {
+            let mut sentence = |max: u64| -> String {
+                (0..next(max))
+                    .map(|_| vocab[next(vocab.len() as u64) as usize])
+                    .collect::<Vec<_>>()
+                    .join(if case % 3 == 0 { "  \t" } else { " " })
+            };
+            let probe_text = sentence(10);
+            let content = sentence(12);
+            let probe: HashSet<String> = probe_text
+                .split_whitespace()
+                .map(|s| s.to_lowercase())
+                .collect();
+            assert_eq!(
+                word_overlap(&probe, &content),
+                word_overlap_reference(&probe, &content),
+                "case {case}: {probe_text:?} / {content:?}"
+            );
+        }
     }
 }
