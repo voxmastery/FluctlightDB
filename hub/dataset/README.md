@@ -31,11 +31,13 @@ Official frozen metrics for the FluctlightDB research paper (July 2026).
 | Benchmark | Metric | Score |
 |-----------|--------|------:|
 | LoCoMo | Evidence recall @150 | **96.8%** MiniLM-384 / **97.0%** mpnet-768 (native Rust, no expansion; @5=72.6%/75.1%) |
-| LongMemEval-S | session_recall@8 | **97.6%** (488/500) |
+| LongMemEval-S | session_recall@8 | **93.4%** (earlier 97.6%: July 2026 frozen run, did not reproduce) |
 | BEIR SciFact | nDCG@10 / R@10 | **0.646 / 0.792** (CHORUS/PRISM + Fabric) |
 | FAMB | Macro | **98%** index / **97%** agent |
 
-### LongMemEval-S by type (session@8)
+### LongMemEval-S by type (session@8): July 2026 frozen run, did not reproduce
+
+These per-type scores come from the earlier 97.6% run. Per-type scores for the 93.4% run: not measured.
 
 | Type | Score |
 |------|------:|

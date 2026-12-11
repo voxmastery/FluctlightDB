@@ -32,6 +32,6 @@ Add the QA accuracy line to README badges after a successful run.
 
 ## Retrieval-only (already certified)
 
-Session@8 **97.6%** on full 500 — `benchmarks/results/longmemeval-muon-final-2026-07-06.json`
+Session@8 **93.4%** (current frozen number). The earlier **97.6%** on full 500 (`benchmarks/results/longmemeval-muon-final-2026-07-06.json`) was a July 2026 frozen run, did not reproduce.
 
 E2E QA targets TiMem-class **76–90%** depending on reader profile and API budget.

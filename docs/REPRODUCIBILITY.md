@@ -99,7 +99,7 @@ LongMemEval E2E is **excluded** (locked maintainer run; OpenAI cost).
 | Benchmark | Frozen artifact | Open harness | Maintainer self-reported | Independent third-party reproduction |
 |-----------|-----------------|--------------|--------------------------|-------------------------------------|
 | LoCoMo evidence recall @150 (honest raw, no expansion) | `locomo-invented-stack-engine-2026-07-13.json` (MiniLM), `locomo-mpnet-engine-2026-07-15.json` (mpnet) | `benchmarks/locomo_engine_maxsim.py` | Yes — **96.8% @150 (MiniLM) / 97.0% (mpnet)**, @5=72.6%/75.1% tight-k | **None published** |
-| LongMemEval-S session@8 | `paper-2026-07-09.json` | Colab + local scripts | Yes — **97.6%** | **None published** |
+| LongMemEval-S session@8 | `paper-2026-07-09.json` | Colab + local scripts | Yes — **93.4%** (earlier 97.6% in `paper-2026-07-09.json`: July 2026 frozen run, did not reproduce) | **None published** |
 | LongMemEval E2E QA | `e2e-cert-paper-v2-2026-07-07.json` | `benchmarks/e2e_certify.sh` (OpenAI) | Yes — **97.4%** | **None** — run locked |
 | BEIR SciFact nDCG@10 / R@10 | `paper-2026-07-09.json` | `benchmarks/beir_bench.py` | Yes — **0.646 / 0.792** (Fabric on) | **None published** |
 | FAMB macro | `paper-2026-07-09.json` | `benchmarks/famb_bench.py` | Yes — **100%** | **None published** |

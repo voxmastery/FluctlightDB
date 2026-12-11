@@ -146,7 +146,7 @@ Two mechanisms tested and **rejected** for honesty/quality:
 - `expand_session_neighbors(±3)` — inflates to 99.0% (retracted) by crediting neighbours never retrieved. A trivial BM25 baseline also scores ~99% under it, so it distinguishes no engine. **Not reported as a headline.**
 - CA3 pattern-completion via PRF/Rocchio query feedback — drifts on multi-topic dialogue (−1 to −2 pts). Genuine completion needs LLM-based HyDE (model access not assumed here).
 
-Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs a stronger retrieval embedder (bge/e5/gte-large or mpnet, per LongMemEval's 97.6%). That is the next lever, not more chunking or fusion tricks.
+Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs a stronger retrieval embedder (bge/e5/gte-large or mpnet, per LongMemEval's mpnet run; its 97.6% was a July 2026 frozen run, did not reproduce). That is the next lever, not more chunking or fusion tricks.
 
 > Mem0/Zep often report **LLM-as-judge end-to-end QA** on LoCoMo (~92% / ~75%) — not the same metric as evidence recall. Compare only when the metric column matches.
 >
@@ -172,7 +172,7 @@ Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs 
 | **Metrics** | Official **session_recall@K** (gold `answer_session_ids` in top-K); end-to-end QA with LLM judge is separate |
 | **Used by** | Mem0, Zep, multiple 2024–2025 memory papers |
 | **Paper** | Wu et al., *LongMemEval: Benchmarking Long-Term Memory in LLM Agents*, ICLR 2025 |
-| **Status** | **Eval complete** — **97.6%** session recall@8 unified v4 full 500 (frozen `benchmarks/results/paper-2026-07-04.json`) |
+| **Status** | **93.4%** session recall@8 (current frozen number). The earlier **97.6%** unified v4 full 500 (`benchmarks/results/paper-2026-07-04.json`) was a July 2026 frozen run, did not reproduce |
 | **In-repo** | `benchmarks/longmemeval_bench.py`, `benchmarks/longmemeval_colab.ipynb`, `docs/LONGMEMEVAL_ROADMAP.md` |
 
 **FluctlightDB results (July 2026, LongMemEval-S v2, session granularity):**
@@ -180,7 +180,7 @@ Path to 98%+: the opendomain/multihop gap is semantic, not lexical — it needs 
 | Config | session@8 | sec/q | Notes |
 |--------|----------:|------:|-------|
 | session + dual-key + query-expand (MiniLM) | 73.3% | ~372 | preference slice only |
-| **session + dual-key + query-expand + pref-facts (mpnet, Colab GPU v2)** | **97.6%** | **8.8** | unified 500 questions 488/500 |
+| **session + dual-key + query-expand + pref-facts (mpnet, Colab GPU v2)** | **97.6%** (July 2026 frozen run, did not reproduce) | **8.8** | unified 500 questions 488/500 |
 | ↳ preference slice | **96.7%** | — | 29/30 session@8 |
 
 ```bash
@@ -325,5 +325,5 @@ pip install chromadb pytrec-eval-terrier fluctlightdb[native]
 | Date | Change |
 |---|---|
 | 2026-07-09 | FAMB: measured CHORUS provenance/persistence suites; freeze protocol table |
-| 2026-07 | LongMemEval-S: **97.6%** session@8 unified v4 (488/500); preference **96.7%** (29/30); frozen in `paper-2026-07-04.json` |
+| 2026-07 | LongMemEval-S: **97.6%** session@8 unified v4 (488/500; July 2026 frozen run, did not reproduce; current frozen number is 93.4%); preference **96.7%** (29/30); frozen in `paper-2026-07-04.json` |
 | 2025-06 | Initial BENCHMARKS.md: BEIR harness in-repo, FAMB, Tier-1 citation table, connect vs connect_index |
