@@ -14,7 +14,7 @@ from pathlib import Path
 D1_KEYS = ["n_turns", "n_questions", "write_total_s", "write_s_per_1k", "recall_ms_p50",
            "recall_ms_p95", "recall_ms_mean", "recall_at_5_any_evidence", "error_count", "pass",
            "python_net_call_total", "model_modules_loaded", "load_before_write",
-           "load_after_write", "load_before_recall", "load_after_recall"]
+           "load_before_recall"]
 
 
 def main() -> None:
@@ -85,6 +85,11 @@ def main() -> None:
                       f"{m.get('recall_ms_p95')} | {m.get('recall_at_5_any_evidence')} | {m['error_count']} | "
                       f"{m['python_net_call_total']} | {m['model_modules_loaded'] or 'none'} | "
                       f"{m['load_before_write']} |")
+    capped = [r["n_requested"] for r in d1_runs
+              if r["instrumented"].get("n_turns", r["n_requested"]) < r["n_requested"]]
+    if capped:
+        md += ["", f"N requested {capped} exceeded the dataset: LoCoMo-10 has "
+               f"{d1_runs[-1]['instrumented'].get('n_turns')} turns in total, so that row is the full dataset."]
     md += ["", "Competitors:", ""]
     for k, v in competitors.items():
         md.append(f"- {k}: {v['status']} ({v['reason']})")
