@@ -357,9 +357,16 @@ fn score_candidates_vector_cue(
                 0.0
             };
             let completion = semantic * w_sem + overlap * w_overlap + graph_norm * w_graph;
-            (i, completion, overlap)
+            // A candidate with no vector similarity (no stored vector, or below the floor)
+            // keeps the text-only cutoff of the default blend, so a mixed store does not
+            // lose its lexical matches. It still ranks by 'completion', i.e. after every
+            // candidate the cosine-dominant blend already kept, so the top results of a
+            // vector recall are unchanged and these only fill free slots.
+            let text_only = semantic == 0.0 && overlap * 0.45 + graph_norm * 0.35 > 0.05;
+            (i, completion, overlap, text_only)
         })
-        .filter(|(_, completion, _)| *completion > 0.05)
+        .filter(|(_, completion, _, text_only)| *completion > 0.05 || *text_only)
+        .map(|(i, completion, overlap, _)| (i, completion, overlap))
         .collect();
     crate::stage_timer::record("hyb.n_scored", scored.len() as u64);
     // `total_cmp`: a NaN from a malformed stored vector must not panic the sort.
@@ -593,6 +600,49 @@ pub(crate) mod tests {
             "cue-vector blend: cosine wins"
         );
     }
+    /// Mixed store: text-only candidates (no vector similarity) that the default blend
+    /// would keep must not vanish when another candidate switches the recall to the
+    /// cosine-dominant blend, and must rank below every vector hit.
+    #[test]
+    fn vector_cue_keeps_text_only_matches_in_mixed_store() {
+        let life = Uuid::new_v4();
+        let mk = |content: &str, neurons: Vec<NeuronId>| Engram {
+            id: Uuid::new_v4(),
+            life_id: life,
+            neurons,
+            ec_neurons: vec![],
+            dg_neurons: vec![],
+            separation_index: 0.5,
+            episode: crate::types::Episode::new(content, "t", 0.5),
+            salience: 0.5,
+            encoded_at_tick: 0,
+            encoded_at_stage: 0,
+            replay_count: 0,
+            is_core: false,
+        };
+        let cue: Vec<NeuronId> = (0..4u64)
+            .map(|i| NeuronId::from_seeds_with(0, &["cue", &i.to_string()]))
+            .collect();
+        let text_only = mk("text only match", vec![cue[0]]); // overlap 0.25
+        let vec_hit = mk(
+            "vector match",
+            vec![NeuronId::from_seeds_with(0, &["solo", "y"])],
+        );
+        let activation: HashMap<NeuronId, f32> = HashMap::new();
+        let sims: HashMap<Uuid, f32> = [(vec_hit.id, 0.6)].into_iter().collect();
+        let refs = [&text_only, &vec_hit];
+        let default = score_candidates(&refs, &cue, &activation, &HashMap::new(), 5, false, false);
+        assert_eq!(default.len(), 1, "default blend keeps the text-only match");
+        let out = score_candidates(&refs, &cue, &activation, &sims, 5, false, true);
+        assert_eq!(
+            out.len(),
+            2,
+            "text-only match must survive the vector blend"
+        );
+        assert_eq!(out[0].engram_id, vec_hit.id, "vector hit ranks first");
+        assert_eq!(out[1].engram_id, text_only.id);
+    }
+
     use crate::semantic::SemanticField;
     use crate::types::Episode;
 
