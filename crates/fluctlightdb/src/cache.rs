@@ -31,11 +31,17 @@ impl ActivationCache {
         }
     }
 
-    pub fn get(&self, cue: &str, agent_id: Option<&str>, top_k: usize) -> Option<ActivationResult> {
+    pub fn get(
+        &self,
+        cue: &str,
+        cue_vector: Option<&[f32]>,
+        agent_id: Option<&str>,
+        top_k: usize,
+    ) -> Option<ActivationResult> {
         if !cache_enabled() {
             return None;
         }
-        let key = cache_key(cue, agent_id, top_k);
+        let key = cache_key(cue, cue_vector, agent_id, top_k);
         self.entries.get(&key).and_then(|e| {
             if e.inserted.elapsed() < self.ttl {
                 Some(e.result.clone())
@@ -48,6 +54,7 @@ impl ActivationCache {
     pub fn put(
         &mut self,
         cue: &str,
+        cue_vector: Option<&[f32]>,
         agent_id: Option<&str>,
         top_k: usize,
         result: ActivationResult,
@@ -63,7 +70,7 @@ impl ActivationCache {
                 self.entries.remove(&k);
             }
         }
-        let key = cache_key(cue, agent_id, top_k);
+        let key = cache_key(cue, cue_vector, agent_id, top_k);
         self.entries.insert(
             key,
             CacheEntry {
@@ -82,12 +89,21 @@ impl ActivationCache {
     }
 }
 
-fn cache_key(cue: &str, agent_id: Option<&str>, top_k: usize) -> u64 {
+/// The cue vector is part of the key: the same cue text with and without a
+/// `semantic_vector` (or with two different vectors) ranks differently, and keying on the
+/// text alone returned the no-vector result for a vector recall made within the TTL.
+fn cache_key(cue: &str, cue_vector: Option<&[f32]>, agent_id: Option<&str>, top_k: usize) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     let mut h = DefaultHasher::new();
     cue.hash(&mut h);
     agent_id.hash(&mut h);
     top_k.hash(&mut h);
+    if let Some(v) = cue_vector {
+        v.len().hash(&mut h);
+        for x in v {
+            x.to_bits().hash(&mut h);
+        }
+    }
     h.finish()
 }
 
@@ -110,4 +126,22 @@ fn cache_ttl() -> Duration {
         .and_then(|v| v.parse().ok())
         .unwrap_or(DEFAULT_TTL.as_secs());
     Duration::from_secs(secs.max(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cue_vector_is_part_of_the_key() {
+        let plain = cache_key("where is it", None, None, 5);
+        let a = cache_key("where is it", Some(&[0.1, 0.2]), None, 5);
+        let b = cache_key("where is it", Some(&[0.1, 0.3]), None, 5);
+        assert_ne!(
+            plain, a,
+            "a vector recall must not share the plain recall's entry"
+        );
+        assert_ne!(a, b, "two different vectors must not share an entry");
+        assert_eq!(a, cache_key("where is it", Some(&[0.1, 0.2]), None, 5));
+    }
 }

@@ -38,6 +38,19 @@ fn semantic_seed_limit(cap: usize) -> usize {
         .unwrap_or_else(|| SEMANTIC_SEED_LIMIT.max(cap).min(512))
 }
 
+/// Stores with at most this many semantic vectors get an exact cosine top-k for the
+/// semantic candidate lane instead of the approximate HNSW search. One scan is
+/// O(n · dim): 6k x 768 floats is a few ms. Override with
+/// `FLUCTLIGHT_EXACT_VECTOR_SCAN_MAX` (0 = always HNSW).
+pub const EXACT_VECTOR_SCAN_MAX: usize = 50_000;
+
+fn exact_vector_scan_max() -> usize {
+    std::env::var("FLUCTLIGHT_EXACT_VECTOR_SCAN_MAX")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(EXACT_VECTOR_SCAN_MAX)
+}
+
 #[allow(clippy::large_enum_variant)]
 enum IndexBackend {
     Sidecar(SidecarIndex),
@@ -215,6 +228,14 @@ impl RecallIndex {
             IndexBackend::Sidecar(s) => {
                 let lex = s.fts_search(cue, lex_limit)?;
                 let sem = match cue_vector {
+                    // Exact scan over the in-memory vectors while the store is small enough
+                    // for it to cost a few ms. The HNSW graph is approximate: on 400-700
+                    // engram LoCoMo stores it never returned some engrams, not even for a
+                    // query equal to the engram's own vector, so a paraphrase whose gold
+                    // turn was the 2nd-nearest neighbour could not enter the pool.
+                    Some(vec) if semantic.engram_vectors.len() <= exact_vector_scan_max() => {
+                        semantic_top_k(semantic, vec, sem_limit)
+                    }
                     Some(vec) => s.semantic_search(vec, sem_limit)?,
                     None => Vec::new(),
                 };

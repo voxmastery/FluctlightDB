@@ -1,0 +1,141 @@
+{
+ "benchmark": "M1 paraphrase hit@5 (cues_v1) after the vector-recall fix",
+ "date": "2026-12-11",
+ "cues_sha256": "d1f00b2f04beb1d4254746ce97d5503d7c5a74ebe49577852c4a19c08c8d8932",
+ "embedder": "sentence-transformers/multi-qa-mpnet-base-dot-v1 (sentence-transformers 6.3.0, torch 2.15.0+cpu), vectors computed once: emb_mpnet.npz sha256 da9ff86e733b1e249bc8bfd0e36ae5da4061b3735d1e697c2814b815ac7e9a28",
+ "builds": {
+  "before": "venv m1-before: fluctlightdb-native wheel built from perf/write-throughput 48384f9a (artifacts/perf-write-throughput/wheels-after) + sdks/python",
+  "after": "venv m1-fix: fluctlightdb-native wheel built from this branch's engine source + sdks/python"
+ },
+ "protocol": "benchmarks/paraphrase/run_paraphrase.py --vec-cache: one store per conversation, every turn, hit = gold turn in top 5; same 50 cues, same vectors for every system",
+ "engine_commits": {
+  "94c7e66e": "fix(recall): key the activation cache on the cue vector",
+  "48021c7f": "fix(recall): exact cosine candidate lane for vector recall up to 50k vectors",
+  "9751f81d": "fix(recall): cosine-weighted scoring when activate() gets a cue vector"
+ },
+ "after_wheel_check": "wheel rebuilt from 9751f81d: fluctlightdb_native.abi3.so sha256 8acf9c35377473160839587f887c6e817468b68f4d4b2463729312c68d37133e, identical to the measured m1-fix install",
+ "systems_r1": {
+  "cosine": {"hit_at_5": 26, "n": 50, "query_ms_median": 0.047, "query_ms_p95": 0.912, "query_ms_mean": null, "ingest_s_total": null, "load_avg_before": "1.55, 1.97, 1.89", "load_avg_after": "1.55, 1.97, 1.89", "venv": "m1-fix"},
+  "cosine__control_original": {"hit_at_5": 20, "n": 50, "query_ms_median": 0.06, "query_ms_p95": 0.953, "query_ms_mean": null, "ingest_s_total": null, "load_avg_before": "1.55, 1.97, 1.89", "load_avg_after": "1.55, 1.97, 1.89", "venv": "m1-fix"},
+  "fl_default__after": {"hit_at_5": 0, "n": 50, "query_ms_median": 1.501, "query_ms_p95": 3.259, "query_ms_mean": 1.51, "ingest_s_total": 13.18, "load_avg_before": "1.83, 1.81, 1.84", "load_avg_after": "2.00, 1.86, 1.86", "venv": "m1-fix"},
+  "fl_default__before": {"hit_at_5": 0, "n": 50, "query_ms_median": 1.354, "query_ms_p95": 2.694, "query_ms_mean": 1.47, "ingest_s_total": 13.23, "load_avg_before": "1.62, 1.77, 1.83", "load_avg_after": "1.83, 1.81, 1.84", "venv": "m1-before"},
+  "fl_default__control_original__after": {"hit_at_5": 15, "n": 50, "query_ms_median": 2.335, "query_ms_p95": 3.546, "query_ms_mean": 2.48, "ingest_s_total": 12.99, "load_avg_before": "2.08, 1.88, 1.86", "load_avg_after": "1.98, 1.87, 1.86", "venv": "m1-fix"},
+  "fl_default__control_original__before": {"hit_at_5": 13, "n": 50, "query_ms_median": 2.432, "query_ms_p95": 3.849, "query_ms_mean": 2.57, "ingest_s_total": 13.18, "load_avg_before": "2.00, 1.86, 1.86", "load_avg_after": "2.08, 1.88, 1.86", "venv": "m1-before"},
+  "fl_vectors__after": {"hit_at_5": 24, "n": 50, "query_ms_median": 6.758, "query_ms_p95": 8.095, "query_ms_mean": 6.81, "ingest_s_total": 39.82, "load_avg_before": "1.77, 1.97, 1.90", "load_avg_after": "1.49, 1.88, 1.87", "venv": "m1-fix"},
+  "fl_vectors__before": {"hit_at_5": 0, "n": 50, "query_ms_median": 7.729, "query_ms_p95": 9.47, "query_ms_mean": 7.9, "ingest_s_total": 39.27, "load_avg_before": "1.55, 1.97, 1.89", "load_avg_after": "1.77, 1.97, 1.90", "venv": "m1-before"},
+  "fl_vectors__control_original__after": {"hit_at_5": 23, "n": 50, "query_ms_median": 8.147, "query_ms_p95": 11.644, "query_ms_mean": 8.49, "ingest_s_total": 40.97, "load_avg_before": "1.33, 1.78, 1.84", "load_avg_after": "1.62, 1.77, 1.83", "venv": "m1-fix"},
+  "fl_vectors__control_original__before": {"hit_at_5": 15, "n": 50, "query_ms_median": 8.664, "query_ms_p95": 11.621, "query_ms_mean": 8.79, "ingest_s_total": 38.68, "load_avg_before": "1.49, 1.88, 1.87", "load_avg_after": "1.33, 1.78, 1.84", "venv": "m1-before"}
+ },
+ "repeats": {
+  "fl_default__after": {"runs": 3, "hit_at_5": [0, 0, 0], "query_ms_median": [1.501, 1.428, 1.368], "load_avg_before": ["1.83, 1.81, 1.84", "1.66, 1.79, 1.83", "1.43, 1.70, 1.80"]},
+  "fl_default__before": {"runs": 3, "hit_at_5": [0, 0, 0], "query_ms_median": [1.354, 1.421, 1.36], "load_avg_before": ["1.62, 1.77, 1.83", "1.75, 1.82, 1.85", "1.55, 1.75, 1.82"]},
+  "fl_default__control_original__after": {"runs": 8, "hit_at_5": [15, 15, 13, 14, 12, 13, 14, 15], "query_ms_median": [2.335, 2.404, 2.286, 2.454, 2.57, 2.501, 2.571, 2.442], "load_avg_before": ["2.08, 1.88, 1.86", "1.51, 1.75, 1.82", "1.33, 1.67, 1.79", "1.16, 1.58, 1.75", "1.10, 1.53, 1.73", "1.21, 1.52, 1.72", "1.66, 1.63, 1.75", "1.40, 1.56, 1.72"]},
+  "fl_default__control_original__before": {"runs": 8, "hit_at_5": [13, 12, 13, 15, 15, 14, 12, 12], "query_ms_median": [2.432, 2.584, 2.447, 2.312, 2.41, 2.388, 2.479, 2.5], "load_avg_before": ["2.00, 1.86, 1.86", "1.59, 1.78, 1.83", "1.47, 1.72, 1.81", "1.20, 1.61, 1.77", "1.13, 1.56, 1.74", "1.15, 1.52, 1.72", "1.85, 1.66, 1.76", "1.52, 1.59, 1.74"]},
+  "fl_vectors__after": {"runs": 3, "hit_at_5": [24, 24, 24], "query_ms_median": [6.758, 7.792, 7.037], "load_avg_before": ["1.77, 1.97, 1.90", "1.45, 1.52, 1.69", "2.31, 1.96, 1.84"]},
+  "fl_vectors__before": {"runs": 3, "hit_at_5": [0, 0, 0], "query_ms_median": [7.729, 8.468, 8.282], "load_avg_before": ["1.55, 1.97, 1.89", "1.53, 1.58, 1.72", "3.18, 1.99, 1.84"]},
+  "fl_vectors__control_original__after": {"runs": 3, "hit_at_5": [23, 22, 21], "query_ms_median": [8.147, 9.449, 8.296], "load_avg_before": ["1.33, 1.78, 1.84", "2.19, 1.68, 1.73", "2.49, 2.01, 1.86"]},
+  "fl_vectors__control_original__before": {"runs": 3, "hit_at_5": [15, 11, 12], "query_ms_median": [8.664, 10.631, 9.994], "load_avg_before": ["1.49, 1.88, 1.87", "1.27, 1.50, 1.69", "2.31, 1.91, 1.82"]}
+ },
+ "diagnosis_probe": {
+  "harness": "temporary in-crate Rust probe (not committed): same store construction as the Python harness (connect_embedded env, experience(turn, ctx api, salience 0.5, vector), sleep()), 50 paraphrase cues with vectors",
+  "before": {"hit_at_5": 0, "gold_in_candidate_pool": 47, "gold_in_semantic_lane": 47, "semantic_lane_misses": [{"id": "p04", "gold_cosine_rank": 2, "hnsw_self_query_top5_contains_gold": false}, {"id": "p33", "gold_cosine_rank": 2, "hnsw_self_query_top5_contains_gold": false}, {"id": "p39", "gold_cosine_rank": 9, "hnsw_self_query_top5_contains_gold": false}], "semantic_lane_rank_equals_cosine_rank": 45, "semantic_lane_rank_differs": [["p34", 237, 235], ["p37", 11, 10]], "gold_final_rank_median_k512": 156, "top1_graph_boost": {"median": 8.13, "min": 2.0, "max": 16.0}, "top1_lexical_overlap_median": 0.154, "top1_cosine_median": 0.426, "gold_cosine_median": 0.505, "gold_graph_boost_median": 2.0, "top1_final_score": {"median": 3.59, "min": 0.84, "max": 6.94}, "candidate_pool_size": {"min": 369, "max": 512}, "separation_gate_rejected_turns": ["conv-42 D16:15", "conv-43 D24:20", "conv-47 D17:37", "conv-48 D13:27"], "gold_turns_rejected": 0, "note": "score = overlap*0.45 + graph_boost*0.35 + cosine*0.20; graph_boost derived from the raw hybrid score"},
+  "after": {"hit_at_5": 24, "gold_in_candidate_pool": 50, "cosine_top5_but_missed": [{"id": "p16", "gold_cosine_rank": 5, "fluctlight_rank": 9}, {"id": "p40", "gold_cosine_rank": 5, "fluctlight_rank": 7}], "final_rank_equals_raw_hybrid_rank": true},
+  "brute_force_cosine_top5": 26,
+  "n": 50
+ },
+ "no_regression": {
+  "recall_latency_bench": {
+   "latency_lme_5000_after": {"store": 5000, "engrams": 5146, "recall_calls": 200, "recall_ms_median": 14.219, "recall_ms_p95": 22.351, "load_before_recall": [1.72, 2.54, 2.34]},
+   "latency_lme_5000_before": {"store": 5000, "engrams": 5146, "recall_calls": 200, "recall_ms_median": 14.389, "recall_ms_p95": 22.561, "load_before_recall": [1.98, 2.84, 2.41]},
+   "latency_locomo_5500_after": {"store": 5500, "engrams": 5696, "recall_calls": 200, "recall_ms_median": 4.688, "recall_ms_p95": 7.231, "load_before_recall": [2.98, 3.26, 2.49]},
+   "latency_locomo_5500_after_r2": {"store": 5500, "engrams": 5696, "recall_calls": 200, "recall_ms_median": 4.71, "recall_ms_p95": 7.956, "load_before_recall": [2.27, 2.66, 2.45]},
+   "latency_locomo_5500_before": {"store": 5500, "engrams": 5696, "recall_calls": 200, "recall_ms_median": 4.247, "recall_ms_p95": 6.911, "load_before_recall": [3.46, 3.37, 2.51]},
+   "latency_locomo_5500_before_r2": {"store": 5500, "engrams": 5696, "recall_calls": 200, "recall_ms_median": 4.651, "recall_ms_p95": 7.846, "load_before_recall": [1.83, 2.53, 2.42]}
+  },
+  "activate_accuracy_locomo": {
+   "accuracy_locomo_after_r1": {"limit8_recall_at": {"1": 25.98, "5": 40.59, "8": 44.75}, "limit150_recall_at": {"5": 39.47, "10": 45.78, "20": 52.74, "50": 61.55, "150": 76.9}, "load_before": [2.2, 2.54, 2.35], "wall_s": 40.3},
+   "accuracy_locomo_after_r2": {"limit8_recall_at": {"1": 25.39, "5": 39.72, "8": 44.27}, "limit150_recall_at": {"5": 39.49, "10": 45.24, "20": 51.38, "50": 61.83, "150": 77.12}, "load_before": [1.88, 2.41, 2.32], "wall_s": 38.4},
+   "accuracy_locomo_before_r1": {"limit8_recall_at": {"1": 26.29, "5": 39.8, "8": 43.85}, "limit150_recall_at": {"5": 39.91, "10": 45.59, "20": 51.97, "50": 61.65, "150": 76.88}, "load_before": [2.06, 2.6, 2.36], "wall_s": 39.2},
+   "accuracy_locomo_before_r2": {"limit8_recall_at": {"1": 25.31, "5": 39.27, "8": 43.17}, "limit150_recall_at": {"5": 38.55, "10": 45.44, "20": 52.01, "50": 61.51, "150": 76.87}, "load_before": [2.63, 2.6, 2.38], "wall_s": 38.7}
+  },
+  "write_throughput_locomo_5882": {
+   "write_locomo_5882_after": {"total_s": 26.582, "median_ms": 3.529, "p95_ms": 9.587, "writes": 5882, "load_before": [2.19, 2.4, 2.32]},
+   "write_locomo_5882_after_r2": {"total_s": 24.79, "median_ms": 3.545, "p95_ms": 8.269, "writes": 5882, "load_before": [3.03, 2.6, 2.39]},
+   "write_locomo_5882_after_r3": {"total_s": 20.959, "median_ms": 3.295, "p95_ms": 5.701, "writes": 5882, "load_before": [4.31, 3.01, 2.55]},
+   "write_locomo_5882_before": {"total_s": 20.744, "median_ms": 3.243, "p95_ms": 5.762, "writes": 5882, "load_before": [1.94, 2.38, 2.32]},
+   "write_locomo_5882_before_r2": {"total_s": 28.505, "median_ms": 3.865, "p95_ms": 9.368, "writes": 5882, "load_before": [3.34, 2.7, 2.44]},
+   "write_locomo_5882_before_r3": {"total_s": 20.325, "median_ms": 3.269, "p95_ms": 4.872, "writes": 5882, "load_before": [3.37, 2.88, 2.52]}
+  }
+ },
+ "vector_latency_full_locomo_store": {
+  "vlat_after_r1": {"vector": {"median_ms": 17.138, "p95_ms": 25.057, "queries": 150, "shared_store_gold_in_top5": 14, "load_avg_before": "5.24, 4.05, 3.02"}, "no_vector": {"median_ms": 5.399, "p95_ms": 8.488, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.30, 4.08, 3.04"}, "store_turns": 5882, "ingest_s": 72.68},
+  "vlat_after_r2": {"vector": {"median_ms": 16.854, "p95_ms": 24.195, "queries": 150, "shared_store_gold_in_top5": 14, "load_avg_before": "3.59, 4.15, 3.23"}, "no_vector": {"median_ms": 4.949, "p95_ms": 6.866, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "3.54, 4.13, 3.23"}, "store_turns": 5882, "ingest_s": 62.97},
+  "vlat_after_r3": {"vector": {"median_ms": 16.336, "p95_ms": 21.24, "queries": 150, "shared_store_gold_in_top5": 13, "load_avg_before": "3.63, 4.18, 3.38"}, "no_vector": {"median_ms": 5.001, "p95_ms": 7.095, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "3.50, 4.15, 3.37"}, "store_turns": 5882, "ingest_s": 61.54},
+  "vlat_before_r1": {"vector": {"median_ms": 17.111, "p95_ms": 23.952, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.74, 3.72, 2.83"}, "no_vector": {"median_ms": 5.093, "p95_ms": 7.604, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.60, 3.72, 2.84"}, "store_turns": 5882, "ingest_s": 76.66},
+  "vlat_before_r2": {"vector": {"median_ms": 18.033, "p95_ms": 23.675, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.64, 4.56, 3.29"}, "no_vector": {"median_ms": 5.244, "p95_ms": 7.608, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.35, 4.52, 3.28"}, "store_turns": 5882, "ingest_s": 74.12},
+  "vlat_before_r3": {"vector": {"median_ms": 18.294, "p95_ms": 23.51, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.65, 4.54, 3.43"}, "no_vector": {"median_ms": 5.246, "p95_ms": 7.454, "queries": 150, "shared_store_gold_in_top5": 0, "load_avg_before": "5.44, 4.51, 3.43"}, "store_turns": 5882, "ingest_s": 64.38}
+ },
+ "tests": {
+  "cargo_test_p_fluctlightdb": {"test_binaries": 53, "passed": 495, "failed": 0, "ignored": 10, "lib_unit": "337 passed, 0 failed, 1 ignored"},
+  "semantic_vector_recall_rs": {"after": "4 passed", "pre_fix_engine_48384f9a": "3 failed (the vector tests), 1 passed (no-vector test)"},
+  "python_sdk_unittest": "35 run, OK, 5 skipped (with the SDK's mcp<2 extra)"
+ },
+ "not_measured": {
+  "mem0_oss": "M1 baseline local run (add(infer=False) per turn, on-disk Qdrant) was still on conversation 1 of 10 when its budget ran out, so it cannot finish within the 10-minute limit; not retried",
+  "chorus_locomo_guard": "needs the chroma ONNX all-MiniLM-L6-v2 model and /tmp/locomo/cache/tok16.pkl, neither on this machine; its path (ChorusField::recall_maxsim) is not touched by this diff",
+  "longmemeval_vector_accuracy": "no LongMemEval paraphrase set; M1 scope is the LoCoMo cue set"
+ },
+ "per_cue_columns": ["gold_cosine_rank_bruteforce", "fl_vectors_before_rank", "fl_vectors_after_rank", "probe_before_rank_k512", "probe_after_rank_k512", "fl_default_after_rank", "fl_default_control_original_after_rank"],
+ "per_cue": {
+  "p00": [1, null, 1, 123, 1, null, 1],
+  "p01": [3, null, 2, 65, 2, null, 4],
+  "p02": [5, null, 5, 11, 5, null, null],
+  "p03": [20, null, null, 251, 34, null, null],
+  "p04": [2, null, 5, null, 5, null, null],
+  "p05": [73, null, null, 268, 94, null, null],
+  "p06": [30, null, null, 255, 53, null, null],
+  "p07": [1, null, 1, 114, 1, null, 2],
+  "p08": [219, null, null, 293, 257, null, null],
+  "p09": [3, null, 4, 171, 4, null, null],
+  "p10": [1, null, 3, 203, 3, null, null],
+  "p11": [2, null, 1, 102, 1, null, null],
+  "p12": [2, null, 2, 214, 2, null, null],
+  "p13": [1, null, 2, 122, 2, null, null],
+  "p14": [2, null, 1, 188, 2, null, 1],
+  "p15": [4, null, 4, 12, 4, null, 5],
+  "p16": [5, null, null, 321, 9, null, null],
+  "p17": [241, null, null, 320, 265, null, null],
+  "p18": [2, null, 2, 34, 2, null, null],
+  "p19": [1, null, 2, 351, 2, null, 2],
+  "p20": [47, null, null, 118, 36, null, null],
+  "p21": [14, null, null, 337, 30, null, null],
+  "p22": [2, null, 2, 196, 2, null, 2],
+  "p23": [1, null, 1, 125, 1, null, 1],
+  "p24": [10, null, null, 290, 28, null, null],
+  "p25": [5, null, 5, 66, 5, null, null],
+  "p26": [26, null, null, 166, 26, null, 1],
+  "p27": [5, null, 5, 350, 5, null, null],
+  "p28": [20, null, null, 25, 12, null, null],
+  "p29": [112, null, null, 63, 102, null, 1],
+  "p30": [8, null, null, 20, 7, null, null],
+  "p31": [17, null, null, 94, 14, null, null],
+  "p32": [1, null, 2, 194, 2, null, null],
+  "p33": [2, null, 2, null, 2, null, null],
+  "p34": [237, null, null, 182, 240, null, null],
+  "p35": [2, null, 3, 34, 3, null, null],
+  "p36": [89, null, null, 26, 69, null, null],
+  "p37": [11, null, null, 144, 14, null, 4],
+  "p38": [7, null, null, 227, 11, null, 1],
+  "p39": [9, null, null, null, 15, null, null],
+  "p40": [5, null, null, 26, 7, null, null],
+  "p41": [36, null, null, 234, 41, null, null],
+  "p42": [35, null, null, 288, 53, null, 1],
+  "p43": [2, null, 4, 208, 4, null, null],
+  "p44": [24, null, null, 18, 12, null, 1],
+  "p45": [14, null, null, 156, 15, null, 5],
+  "p46": [1, null, 2, 302, 5, null, null],
+  "p47": [28, null, null, 146, 37, null, null],
+  "p48": [2, null, 2, 147, 2, null, null],
+  "p49": [29, null, null, 38, 20, null, null]
+ }
+}

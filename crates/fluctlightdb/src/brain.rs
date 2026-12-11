@@ -910,14 +910,14 @@ impl FluctlightBrain {
         let top_k = top_k.clamp(1, crate::index::MAX_CANDIDATE_CAP);
         crate::stage_timer::reset();
         let mut lap = crate::stage_timer::start();
-        // Activation cache keys on (cue, agent, top_k) only; a connectome changes recall for the same cue, so connectome brains bypass it in v1 (follow-up: fingerprint the key).
+        // Activation cache keys on (cue, cue vector, agent, top_k); a connectome changes recall for the same cue, so connectome brains bypass it in v1 (follow-up: fingerprint the key).
         let use_cache = self.connectome.is_none();
         if use_cache {
             if let Some(cached) = self
                 .activation_cache
                 .lock()
                 .unwrap()
-                .get(cue, agent_id, top_k)
+                .get(cue, cue_vector, agent_id, top_k)
             {
                 lap.lap("cache_hit");
                 return cached;
@@ -1164,10 +1164,13 @@ impl FluctlightBrain {
         lap.lap("exact_query");
         annotate_recall_trust(&mut result.recalls);
         if use_cache {
-            self.activation_cache
-                .lock()
-                .unwrap()
-                .put(cue, agent_id, top_k, result.clone());
+            self.activation_cache.lock().unwrap().put(
+                cue,
+                cue_vector,
+                agent_id,
+                top_k,
+                result.clone(),
+            );
         }
         lap.lap("annotate_cache_put");
         result
@@ -2558,6 +2561,92 @@ mod tests {
             );
             assert!(c.len() <= 8, "cue {cue:?} exceeded the cap: {}", c.len());
         }
+    }
+
+    /// Sidecar brain whose engrams all carry a 16-dim vector; engram `i` has the vector
+    /// `unit(i % 16) + 0.01 * i` so cosine order against any unit cue is well defined.
+    fn sidecar_brain_with_vectors(
+        n: usize,
+    ) -> (tempfile::TempDir, FluctlightBrain, Vec<uuid::Uuid>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vecs.brain");
+        std::fs::create_dir_all(&path).unwrap();
+        let mut brain = FluctlightBrain::new();
+        brain.attach_store_path(path);
+        let mut ids = Vec::new();
+        for i in 0..n {
+            let mut v = vec![0.01 * i as f32; 16];
+            v[i % 16] += 1.0;
+            let mut ep = Episode::new(
+                format!("note {i}: walrus{i} harbour{i} lantern{i}"),
+                "vecs",
+                0.5,
+            );
+            ep.semantic_vector = Some(v);
+            let r = brain.experience(ep).unwrap();
+            assert!(!r.gate_rejected);
+            ids.push(r.engram_id);
+        }
+        assert!(brain.has_sidecar_index());
+        (dir, brain, ids)
+    }
+
+    /// Without a cue vector the candidate list is the lexical lane only: it does not depend
+    /// on the vectors stored with the engrams (the no-vector recall path is unchanged).
+    #[test]
+    fn no_cue_vector_candidates_ignore_stored_vectors() {
+        let (_dir, brain, ids) = sidecar_brain_with_vectors(40);
+        let idx = brain.recall_index.as_ref().unwrap();
+        for cue in [
+            "walrus7 lantern9",
+            "where is harbour12?",
+            "nothing matches here",
+        ] {
+            let with_field = idx
+                .hybrid_candidates(cue, None, &brain.semantic, 8)
+                .unwrap();
+            let empty_field = idx
+                .hybrid_candidates(cue, None, &crate::semantic::SemanticField::default(), 8)
+                .unwrap();
+            assert_eq!(with_field, empty_field, "cue {cue:?}");
+        }
+        let c = idx
+            .hybrid_candidates("walrus7 lantern9", None, &brain.semantic, 8)
+            .unwrap();
+        assert!(
+            c.contains(&ids[7]) && c.contains(&ids[9]) && c.len() == 2,
+            "{c:?}"
+        );
+    }
+
+    /// With a cue vector and no lexical match, the semantic lane is the exact cosine top-k
+    /// in rank order (exact scan below `EXACT_VECTOR_SCAN_MAX` vectors, not HNSW).
+    #[test]
+    fn cue_vector_semantic_lane_is_exact_cosine_rank() {
+        let (_dir, brain, ids) = sidecar_brain_with_vectors(64);
+        let idx = brain.recall_index.as_ref().unwrap();
+        let mut cue = vec![0.0f32; 16];
+        cue[5] = 1.0;
+        let got = idx
+            .hybrid_candidates("zzqx", Some(&cue), &brain.semantic, 4)
+            .unwrap();
+        // Engrams 5, 21, 37, 53 point along axis 5; the 0.01*i offset lowers cosine as i grows.
+        assert_eq!(got, vec![ids[5], ids[21], ids[37], ids[53]]);
+    }
+
+    /// The vector lane reaches an engram whose text shares nothing with the cue, through
+    /// `recall_candidates` (what `activate_scoped` uses), and it ranks first.
+    #[test]
+    fn cue_vector_recalls_zero_overlap_engram() {
+        let (_dir, brain, ids) = sidecar_brain_with_vectors(64);
+        let mut cue = vec![0.0f32; 16];
+        cue[3] = 1.0;
+        let pool = brain
+            .recall_candidates("completely unrelated words", Some(&cue), 8)
+            .unwrap();
+        assert!(pool.contains(&ids[3]));
+        let r = brain.activate_scoped("completely unrelated words", Some(&cue), None, 5);
+        assert_eq!(r.recalls.first().map(|x| x.engram_id), Some(ids[3]));
     }
 
     /// The scoring loop in `activate_from_hybrid` was rewritten for speed (prepared cue
