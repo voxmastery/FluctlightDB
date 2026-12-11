@@ -1,0 +1,54 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.voxmastery/fluctlightdb",
+  "title": "FluctlightDB",
+  "description": "Local embedded agent memory: remember, cue-driven recall, conflict resolution, agent handoffs.",
+  "version": "0.5.22",
+  "websiteUrl": "https://github.com/voxmastery/FluctlightDB/blob/main/docs/MULTI_AGENT.md",
+  "repository": {
+    "url": "https://github.com/voxmastery/FluctlightDB",
+    "source": "github",
+    "subfolder": "sdks/python"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "fluctlightdb",
+      "version": "0.5.22",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "fluctlightdb[native,mcp]==0.5.22",
+          "description": "Pull in the native Rust engine and the MCP SDK (the [native,mcp] extras)."
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Subcommand that starts the stdio MCP server."
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FLUCTLIGHT_BRAIN_PATH",
+          "description": "Directory of the agent brain used by the memory_* tools. Needed unless the server runs inside a repo set up with `fluctlight-project init`, where it defaults to .fluctlight/agents/<FLUCTLIGHT_AGENT>.",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "FLUCTLIGHT_AGENT",
+          "description": "Agent spoke name in a `fluctlight-project init` repo (e.g. claude, codex, cursor). memory_* tools fall back to 'cursor'; fluctlight_* project tools fall back to 'auto'.",
+          "format": "string",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}
