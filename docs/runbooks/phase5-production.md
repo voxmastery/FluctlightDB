@@ -43,6 +43,24 @@ production.
 
 Never downgrade after a writer has emitted a format unsupported by the old binary.
 
+### Upgrading across a Raft wire-protocol change (cold restart)
+
+The rolling steps above only work while old and new binaries speak the same Raft protocol.
+The openraft 0.9 → 0.10 upgrade changes it: the control-plane transport moves from ALPN
+`fluctlight-raft/1` to `fluctlight-raft/2`, and nodes on different versions refuse each
+other's TLS handshake. Upgrading followers one at a time would leave the cluster without a
+quorum after the second node. For this upgrade, and any future ALPN bump:
+
+1. Confirm quorum health and take a restore-tested backup of every node's data directory.
+2. Stop **every** node.
+3. Install the new pinned binary on every node.
+4. Start all nodes; wait for a leader and for every node to reach the committed watermark.
+5. Run read/write/recall and key-revocation canaries before undraining traffic.
+
+The on-disk control store needs no migration (a store written by the openraft 0.9 build
+opens under 0.10), but treat the upgrade as forward-only: roll back by restoring the backup,
+not by starting the old binary on data the new one has written.
+
 ## Alerts and immediate actions
 
 | Signal | Page threshold | First action |

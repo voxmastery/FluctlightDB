@@ -13,6 +13,8 @@ cortex-sim = []
 distributed = [
     "dep:hmac",
     "dep:openraft",
+    "dep:openraft-rt-tokio",
+    "dep:futures-util",
     "dep:rand",
     "dep:rustls",
     "dep:tokio-rustls",
@@ -34,7 +36,9 @@ tower = { version = "0.5", features = ["limit", "load-shed", "timeout", "util"] 
 tower-http = { version = "0.6", features = ["request-id", "trace"] }
 tracing = "0.1"
 hmac = { version = "0.12", optional = true }
-openraft = { version = "=0.9.24", features = ["serde", "storage-v2"], optional = true }
+openraft = { version = "0.10.2", default-features = false, features = ["serde", "tokio-rt"], optional = true }
+openraft-rt-tokio = { version = "0.10.2", optional = true }
+futures-util = { version = "0.3", optional = true }
 rand = { version = "0.8", optional = true }
 rustls = { version = "0.23", optional = true }
 tokio-rustls = { version = "0.26", optional = true }
