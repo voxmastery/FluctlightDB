@@ -271,7 +271,7 @@ fn delete_fts_rows(conn: &Connection, id_str: &str) -> Result<()> {
 ///
 /// A sidecar written before the mirror existed, or touched by an older binary that does
 /// not maintain it, is detected by comparing row count, rowid sum and max rowid of both
-/// tables; any single insert or delete the mirror missed changes at least one of them.
+/// tables, then (when those agree) the exact (rowid, engram_id) pairs.
 /// On mismatch the mirror is rebuilt from the FTS table (one scan, at open only).
 fn sync_fts_rows(conn: &Connection) -> Result<()> {
     let fingerprint = |sql: &str| -> Result<(i64, i64, i64)> {
@@ -283,7 +283,16 @@ fn sync_fts_rows(conn: &Connection) -> Result<()> {
     let rows = fingerprint(
         "SELECT count(*), coalesce(sum(fts_rowid), 0), coalesce(max(fts_rowid), 0) FROM engram_fts_rows",
     )?;
-    if fts != rows {
+    // Equal count/sum/max can still hide a stale pair: an older binary that deletes the
+    // highest FTS row and inserts another reuses that rowid. With equal counts, every
+    // FTS (rowid, engram_id) pair being present in the mirror proves the two are equal.
+    let pairs_differ = fts == rows
+        && conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM (SELECT rowid, engram_id FROM engram_fts              EXCEPT SELECT fts_rowid, engram_id FROM engram_fts_rows))",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?;
+    if fts != rows || pairs_differ {
         conn.execute_batch(
             "BEGIN; DELETE FROM engram_fts_rows; \
              INSERT INTO engram_fts_rows(fts_rowid, engram_id) SELECT rowid, engram_id FROM engram_fts; \
@@ -383,6 +392,54 @@ mod tests {
     fn reference_remove(conn: &Connection, id: &str) {
         conn.execute("DELETE FROM engram_fts WHERE engram_id = ?1", params![id])
             .unwrap();
+    }
+
+    #[test]
+    fn stale_mirror_with_reused_rowid_is_rebuilt_on_open() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("stale.sqlite");
+        let (a, b, c) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
+        {
+            let idx = SidecarIndex::open(&path).unwrap();
+            idx.upsert(a, "alpha apple", None).unwrap();
+            idx.upsert(b, "bravo banana", None).unwrap();
+        }
+        {
+            // An older binary: delete the highest FTS row and insert another one, which
+            // reuses that rowid; it does not maintain the mirror.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute(
+                "DELETE FROM engram_fts WHERE engram_id = ?1",
+                params![b.to_string()],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO engram_fts(content, engram_id) VALUES ('charlie cherry', ?1)",
+                params![c.to_string()],
+            )
+            .unwrap();
+        }
+        let idx = SidecarIndex::open(&path).unwrap();
+        let conn = idx.conn.lock().unwrap();
+        let want: Vec<(i64, String)> = fts_dump(&conn)
+            .iter()
+            .map(|(r, _, id)| (*r, id.clone()))
+            .collect();
+        assert_eq!(mirror_dump(&conn), want, "mirror must be rebuilt");
+        drop(conn);
+        idx.upsert(c, "charlie cherry", None).unwrap();
+        let conn = idx.conn.lock().unwrap();
+        assert_eq!(
+            fts_dump(&conn)
+                .iter()
+                .filter(|(_, _, id)| *id == c.to_string())
+                .count(),
+            1,
+            "re-upserting C must not duplicate its FTS row"
+        );
+        drop(conn);
+        idx.remove(b).unwrap();
+        assert_eq!(idx.fts_search("charlie cherry", 5).unwrap(), vec![c]);
     }
 
     #[test]
