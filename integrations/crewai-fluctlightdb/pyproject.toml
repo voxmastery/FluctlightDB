@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crewai-fluctlightdb"
+version = "0.1.0"
+description = "FluctlightDB storage backend for CrewAI unified memory (StorageBackend protocol)."
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Ganesh S" }]
+keywords = ["crewai", "memory", "agent-memory", "fluctlightdb", "storage-backend"]
+dependencies = [
+  # StorageBackend with async methods, EmbeddingDimensionMismatchError and
+  # set_memory_storage_factory: tested against 1.15.51.
+  "crewai>=1.15.51,<2",
+  "fluctlightdb[native]>=0.5.22",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.urls]
+Homepage = "https://github.com/voxmastery/FluctlightDB/tree/main/integrations/crewai-fluctlightdb"
+Repository = "https://github.com/voxmastery/FluctlightDB"
+Issues = "https://github.com/voxmastery/FluctlightDB/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
