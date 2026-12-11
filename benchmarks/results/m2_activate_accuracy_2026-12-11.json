@@ -1,0 +1,182 @@
+{
+ "milestone": "M2 - accuracy of the timed activate(cue, limit=k) path",
+ "date": "2026-12-11",
+ "harness": "benchmarks/activate_accuracy_bench.py",
+ "builds": {"before": "f8ef9d60 (main, wheel wheels-before-f8ef9d60)", "after": "9f3901f0 (branch recall code, wheel wheels-final-9f3901f0)"},
+ "store_construction": "connect_embedded(path) + one experience(text) per turn, exactly as benchmarks/recall_latency_bench.py: no embeddings, no context/doc ids, default embedded config. Results mapped to source turns by exact content match.",
+ "order": "locomo before r1, after r1, before r2, after r2; lme before r1, after r1; then (separate script) lme before r2, after r2 - back to back, same data and order",
+ "locomo": {
+  "store_mode": "one store per conversation (as locomo_engine_maxsim.py / locomo_honest.py), fresh store per pass",
+  "scoring": "questions with evidence; recall@k = mean fraction of gold dia_ids among the top-k results (raw, no neighbour expansion) - same convention as the frozen 72.6% @5 / 96.8% @150, which come from a DIFFERENT retrieval path (MiniLM token vectors + chorus_recall_maxsim) and are not comparable as a regression baseline for activate()",
+  "runs": {
+   "before_r1": {
+    "label": "before@f8ef9d60",
+    "started_at": "2026-12-11T06:45:31+0000",
+    "wall_s": 139.8,
+    "loadavg_before": [1.7, 2.4, 2.95],
+    "loadavg_after": [1.94, 2.24, 2.81],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-before/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/locomo_before_r1.json",
+    "limit8_recall_at_k_pct": {"1": 25.6, "5": 39.35, "8": 43.19},
+    "limit150_recall_at_k_pct": {"5": 39.47, "10": 45.1, "20": 51.79, "50": 61.38, "150": 76.34},
+    "results_returned_max": {"limit8": 8, "limit150": 150},
+    "results_returned_min": {"limit8": 8, "limit150": 34},
+    "questions_with_fewer_results_than_limit": {"limit8": 0, "limit150": 3},
+    "unmapped_results": {"limit8": 0, "limit150": 0},
+    "ambiguous_content_results": {"limit8": 0, "limit150": 3}
+   },
+   "before_r2": {
+    "label": "before@f8ef9d60",
+    "started_at": "2026-12-11T06:49:48+0000",
+    "wall_s": 136.8,
+    "loadavg_before": [1.84, 2.12, 2.7],
+    "loadavg_after": [1.82, 2.03, 2.59],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-before/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/locomo_before_r2.json",
+    "limit8_recall_at_k_pct": {"1": 25.42, "5": 40.06, "8": 43.79},
+    "limit150_recall_at_k_pct": {"5": 40.2, "10": 45.65, "20": 51.94, "50": 61.98, "150": 77.18},
+    "results_returned_max": {"limit8": 8, "limit150": 150},
+    "results_returned_min": {"limit8": 8, "limit150": 34},
+    "questions_with_fewer_results_than_limit": {"limit8": 0, "limit150": 3},
+    "unmapped_results": {"limit8": 0, "limit150": 0},
+    "ambiguous_content_results": {"limit8": 0, "limit150": 3}
+   },
+   "after_r1": {
+    "label": "after@9f3901f0",
+    "started_at": "2026-12-11T06:47:51+0000",
+    "wall_s": 117.2,
+    "loadavg_before": [1.94, 2.24, 2.81],
+    "loadavg_after": [1.84, 2.12, 2.7],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-after/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/locomo_after_r1.json",
+    "limit8_recall_at_k_pct": {"1": 25.32, "5": 39.79, "8": 43.67},
+    "limit150_recall_at_k_pct": {"5": 39.28, "10": 45.06, "20": 51.69, "50": 61.7, "150": 77.16},
+    "results_returned_max": {"limit8": 8, "limit150": 150},
+    "results_returned_min": {"limit8": 8, "limit150": 14},
+    "questions_with_fewer_results_than_limit": {"limit8": 0, "limit150": 6},
+    "unmapped_results": {"limit8": 0, "limit150": 0},
+    "ambiguous_content_results": {"limit8": 0, "limit150": 23}
+   },
+   "after_r2": {
+    "label": "after@9f3901f0",
+    "started_at": "2026-12-11T06:52:05+0000",
+    "wall_s": 116.0,
+    "loadavg_before": [1.82, 2.03, 2.59],
+    "loadavg_after": [1.75, 1.94, 2.49],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-after/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/locomo_after_r2.json",
+    "limit8_recall_at_k_pct": {"1": 26.15, "5": 39.7, "8": 43.06},
+    "limit150_recall_at_k_pct": {"5": 40.48, "10": 46.31, "20": 52.64, "50": 62.85, "150": 77.65},
+    "results_returned_max": {"limit8": 8, "limit150": 150},
+    "results_returned_min": {"limit8": 8, "limit150": 14},
+    "questions_with_fewer_results_than_limit": {"limit8": 0, "limit150": 6},
+    "unmapped_results": {"limit8": 0, "limit150": 0},
+    "ambiguous_content_results": {"limit8": 0, "limit150": 4}
+   }
+  },
+  "questions": 1982,
+  "result_differences": {
+   "before_r1_vs_after_r1": {
+    "limit8": {"questions": 1982, "top1_differs": 474, "top8_set_differs": 1706},
+    "limit150": {"questions": 1982, "top1_differs": 430, "top8_set_differs": 1701}
+   },
+   "before_r2_vs_after_r2": {
+    "limit8": {"questions": 1982, "top1_differs": 432, "top8_set_differs": 1657},
+    "limit150": {"questions": 1982, "top1_differs": 430, "top8_set_differs": 1663}
+   },
+   "before_r1_vs_before_r2_same_build": {
+    "limit8": {"questions": 1982, "top1_differs": 463, "top8_set_differs": 1694},
+    "limit150": {"questions": 1982, "top1_differs": 453, "top8_set_differs": 1684}
+   },
+   "after_r1_vs_after_r2_same_build": {
+    "limit8": {"questions": 1982, "top1_differs": 426, "top8_set_differs": 1678},
+    "limit150": {"questions": 1982, "top1_differs": 420, "top8_set_differs": 1647}
+   }
+  }
+ },
+ "longmemeval_s": {
+  "store_mode": "one store per question (its ~500 haystack turns)",
+  "scoring": "recall_any@8: hit if any answer_session_id is among the top-8 results' source sessions (longmemeval_bench.session_in_recalls convention); abstention (_abs) questions skipped. The frozen LongMemEval-S recall@8 93.4% comes from a different pipeline and is not comparable.",
+  "runs": {
+   "before_r1": {
+    "label": "before@f8ef9d60",
+    "started_at": "2026-12-11T06:54:02+0000",
+    "wall_s": 1164.6,
+    "loadavg_before": [1.75, 1.94, 2.49],
+    "loadavg_after": [1.94, 2.03, 2.15],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-before/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/lme_before_r1.json",
+    "questions_scored": 60,
+    "abstention_skipped": 0,
+    "recall_any_at_8_pct": 90.0,
+    "hits": "54/60",
+    "hits_only_via_ambiguous_content": 0,
+    "unmapped_results": 0,
+    "ambiguous_content_results": 0,
+    "write_s_total": 1152.2
+   },
+   "before_r2": {
+    "label": "before@f8ef9d60",
+    "started_at": "2026-12-11T13:01:36+0530",
+    "wall_s": 1052.1,
+    "loadavg_before": [1.76, 1.92, 1.98],
+    "loadavg_after": [2.1, 2.13, 2.07],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-before/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/lme_before_r2.json",
+    "questions_scored": 60,
+    "abstention_skipped": 0,
+    "recall_any_at_8_pct": 86.67,
+    "hits": "52/60",
+    "hits_only_via_ambiguous_content": 0,
+    "unmapped_results": 0,
+    "ambiguous_content_results": 0,
+    "write_s_total": 1045.3
+   },
+   "after_r1": {
+    "label": "after@9f3901f0",
+    "started_at": "2026-12-11T07:13:31+0000",
+    "wall_s": 1072.4,
+    "loadavg_before": [1.94, 2.03, 2.14],
+    "loadavg_after": [2.07, 1.98, 2.01],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-after/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/lme_after_r1.json",
+    "questions_scored": 60,
+    "abstention_skipped": 0,
+    "recall_any_at_8_pct": 88.33,
+    "hits": "53/60",
+    "hits_only_via_ambiguous_content": 0,
+    "unmapped_results": 0,
+    "ambiguous_content_results": 0,
+    "write_s_total": 1061.0
+   },
+   "after_r2": {
+    "label": "after@9f3901f0",
+    "started_at": "2026-12-11T13:19:09+0530",
+    "wall_s": 1049.6,
+    "loadavg_before": [2.1, 2.13, 2.07],
+    "loadavg_after": [1.96, 2.02, 2.01],
+    "native_module": "/workspace/fluctlight-milestones/venvs/m2-after/lib/python3.13/site-packages/fluctlightdb_native/__init__.py",
+    "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/accuracy/lme_after_r2.json",
+    "questions_scored": 60,
+    "abstention_skipped": 0,
+    "recall_any_at_8_pct": 88.33,
+    "hits": "53/60",
+    "hits_only_via_ambiguous_content": 0,
+    "unmapped_results": 0,
+    "ambiguous_content_results": 0,
+    "write_s_total": 1044.2
+   }
+  },
+  "subset": "first 60 questions in file order (NOT the full 500)",
+  "question_types_in_subset": {
+   "single-session-user": 60
+  },
+  "result_differences": {
+   "before_r1_vs_after_r1": {"questions": 60, "top1_differs": 11, "top8_set_differs": 40, "hit_first_miss_second": 1, "miss_first_hit_second": 0},
+   "before_r2_vs_after_r2": {"questions": 60, "top1_differs": 6, "top8_set_differs": 40, "hit_first_miss_second": 0, "miss_first_hit_second": 1},
+   "before_r1_vs_before_r2_same_build": {"questions": 60, "top1_differs": 7, "top8_set_differs": 40, "hit_first_miss_second": 2, "miss_first_hit_second": 0},
+   "after_r1_vs_after_r2_same_build": {"questions": 60, "top1_differs": 5, "top8_set_differs": 44, "hit_first_miss_second": 0, "miss_first_hit_second": 0}
+  },
+  "not_measured": "full 500-question LongMemEval-S through activate(): not measured (one ~500-turn store per question at ~20 s each is ~2.8 h per build)."
+ }
+}

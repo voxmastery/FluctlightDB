@@ -387,17 +387,24 @@ impl FluctlightBrain {
     /// Encode lived experience — DG separate + CA3 wire + store engram.
     pub fn experience(&mut self, episode: Episode) -> Result<ExperienceReport> {
         let assigned_engram_id = Uuid::new_v4();
+        // Write-path stage timers (FLUCTLIGHT_STAGE_TIMERS=1): one write's stages per buffer.
+        crate::stage_timer::reset();
+        let mut lap = crate::stage_timer::start();
         if wal::wal_enabled() {
             self.wal_append(WalEntry::Experience {
                 episode: episode.clone(),
                 assigned_engram_id: Some(assigned_engram_id),
             })?;
         }
+        lap.lap("w.wal_append");
         let report = self.experience_internal_assigned(episode, true, Some(assigned_engram_id))?;
+        lap.lap("w.internal");
         self.agent_on_experience(report.engram_id);
+        lap.lap("w.agent_on_experience");
         if !report.gate_rejected && !report.deduplicated {
             self.cortex.eligibility.tag(report.engram_id);
         }
+        lap.lap("w.eligibility_tag");
         Ok(report)
     }
 
@@ -505,6 +512,7 @@ impl FluctlightBrain {
             }
             return Ok(ExperienceReport::ok(engram_id, separation, false));
         }
+        let mut wl = crate::stage_timer::start();
         let gate = self.neuromodulators.plasticity_gate(salience);
         if episode.salience_hint > 0.5 {
             self.neuromodulators.on_surprise(episode.salience_hint);
@@ -519,6 +527,7 @@ impl FluctlightBrain {
             .clamp(0.0, 1.0);
         self.neuromodulators
             .prediction_error(expected_activation, salience);
+        wl.lap("w.i.fact_boost_pe");
 
         let verified = episode
             .provenance
@@ -556,6 +565,7 @@ impl FluctlightBrain {
             }
         }
 
+        wl.lap("w.i.separation_gate");
         let tick = self.development.metrics.ticks;
         let budget = WiringBudget::for_stage(self.development.stage);
         let (mut engram, separation) = separate_and_encode(
@@ -569,6 +579,7 @@ impl FluctlightBrain {
             assigned_engram_id.unwrap_or_else(Uuid::new_v4),
             codec,
         );
+        wl.lap("w.i.separate_and_encode");
 
         // ACh novelty/familiarity signal (Hasselmo 2006):
         // High separation_index → truly novel pattern → DG orthogonalised it heavily →
@@ -608,12 +619,15 @@ impl FluctlightBrain {
             self.graph.synapse_count(),
             self.development.stage.max_synapses(),
         );
+        wl.lap("w.i.semantic");
         if pressure >= PRESSURE_COMPACT_THRESHOLD && hotpath_compact_allowed() {
             let _ = self.compact_internal(false);
         }
+        wl.lap("w.i.pressure_compact");
         let engram_id = engram.id;
         self.amygdala.tag(engram_id, salience);
         self.hippocampus.encode(engram);
+        wl.lap("w.i.hippocampus_encode");
         // An engram written mid-migration was encoded under the still-legacy codec. Queue it
         // before draining: the codec flip waits for an empty queue, so it is guaranteed
         // re-keyed before cues switch codecs — otherwise it would be stranded under a codec
@@ -625,6 +639,7 @@ impl FluctlightBrain {
         // Bleed the re-key queue a little on every write so an active brain migrates itself
         // without an operator noticing. Sleep drains it in much larger batches.
         crate::derive::drain(self, 4);
+        wl.lap("w.i.derive_drain");
 
         let content_for_index = self
             .hippocampus
@@ -636,16 +651,20 @@ impl FluctlightBrain {
             .semantic_vector
             .clone()
             .or_else(|| self.semantic.engram_vectors.get(&engram_id).cloned());
+        wl.lap("w.i.index_prep");
         self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
+        wl.lap("w.i.index_engram");
         self.activation_cache.lock().unwrap().invalidate();
 
         let active =
             crate::activation::active_set_from_engram(self.hippocampus.engrams.last().unwrap());
         self.graph.co_activate(&active, gate);
+        wl.lap("w.i.co_activate");
 
         self.push_separation(separation.clone());
         self.development.on_experience(salience);
         self.prefrontal.unlocked = self.development.pfc_unlocked();
+        wl.lap("w.i.development");
 
         self.fabric_on_experience(
             engram_id,
@@ -654,10 +673,12 @@ impl FluctlightBrain {
             tick,
             vector_for_index.as_deref(),
         );
+        wl.lap("w.i.fabric_on_experience");
 
         if checkpoint {
             self.maybe_checkpoint()?;
         }
+        wl.lap("w.i.maybe_checkpoint");
         Ok(ExperienceReport::ok(engram_id, separation, false))
     }
 
@@ -837,6 +858,48 @@ impl FluctlightBrain {
         )
     }
 
+    /// Candidate engram ids for hybrid activation.
+    ///
+    /// - No recall index: `None` (every engram is scored, as before).
+    /// - Index query succeeded with hits: the hits, bounded by `candidate_cap`.
+    /// - Index query succeeded with no hits (no cue term matches any stored text, or the
+    ///   cue has no indexable term): `None`, so every engram is scored exactly as before
+    ///   this change. This is a lexical miss, not a failure.
+    /// - Index query failed (SQLite/FTS5 error, poisoned lock): the error is logged and the
+    ///   `candidate_cap` most recently encoded engrams are used, so a broken index can never
+    ///   turn recall into an unbounded full-store scan.
+    pub(crate) fn recall_candidates(
+        &self,
+        cue: &str,
+        cue_vector: Option<&[f32]>,
+        candidate_cap: usize,
+    ) -> Option<HashSet<uuid::Uuid>> {
+        let idx = self.recall_index.as_ref()?;
+        match idx.hybrid_candidates(cue, cue_vector, &self.semantic, candidate_cap) {
+            Ok(ids) if ids.is_empty() => {
+                crate::stage_timer::record("n_candidate_no_hits", 1);
+                None
+            }
+            Ok(ids) => {
+                crate::stage_timer::record("n_candidates_raw", ids.len() as u64);
+                Some(cap_candidates(ids, candidate_cap))
+            }
+            Err(e) => {
+                crate::stage_timer::record("n_candidate_errors", 1);
+                tracing::warn!(
+                    error = %e,
+                    cap = candidate_cap,
+                    "recall index candidate query failed; falling back to the most recent engrams"
+                );
+                Some(recent_candidate_ids(
+                    &self.hippocampus,
+                    self.life.life_id,
+                    candidate_cap,
+                ))
+            }
+        }
+    }
+
     pub fn activate_scoped(
         &self,
         cue: &str,
@@ -845,6 +908,8 @@ impl FluctlightBrain {
         top_k: usize,
     ) -> ActivationResult {
         let top_k = top_k.clamp(1, crate::index::MAX_CANDIDATE_CAP);
+        crate::stage_timer::reset();
+        let mut lap = crate::stage_timer::start();
         // Activation cache keys on (cue, agent, top_k) only; a connectome changes recall for the same cue, so connectome brains bypass it in v1 (follow-up: fingerprint the key).
         let use_cache = self.connectome.is_none();
         if use_cache {
@@ -854,29 +919,30 @@ impl FluctlightBrain {
                 .unwrap()
                 .get(cue, agent_id, top_k)
             {
+                lap.lap("cache_hit");
                 return cached;
             }
         }
+        lap.lap("cache_lookup");
 
         let candidate_cap = top_k.max(default_candidate_cap());
         // Hybrid BM25+dense sidecar when present (LongMemEval / connect_index).
         // When absent, scan all hippocampal engrams — do not substitute Fabric Photon
         // prefilter (that path is for CHORUS rerank, not hybrid activate).
-        let candidate_set: Option<HashSet<uuid::Uuid>> = self
-            .recall_index
-            .as_ref()
-            .and_then(|idx| {
-                idx.hybrid_candidates(cue, cue_vector, &self.semantic, candidate_cap)
-                    .ok()
-            })
-            .and_then(|ids| {
-                let capped = cap_candidates(ids, candidate_cap);
-                if capped.is_empty() {
-                    None
-                } else {
-                    Some(capped)
-                }
-            });
+        //
+        // Index errors used to be dropped here (`.ok()`), turning into `None`, which made
+        // `activate_from_hybrid` score every engram in the store. Any cue with `?`, `'` or
+        // `,` produced an FTS5 MATCH syntax error, so question-style recall grew linearly
+        // with store size. Cue terms are now quoted (`sidecar::fts5_match_query`), and a
+        // real index error is logged and falls back to the `candidate_cap` most recent
+        // engrams. See `recall_candidates` for the full contract.
+        let candidate_set = self.recall_candidates(cue, cue_vector, candidate_cap);
+
+        lap.lap("fts_candidate_fetch");
+        crate::stage_timer::record("has_recall_index", self.recall_index.is_some() as u64);
+        if let Some(c) = candidate_set.as_ref() {
+            crate::stage_timer::record("n_candidates", c.len() as u64);
+        }
 
         let projected: Vec<crate::id::NeuronId> = match &self.connectome {
             Some(c) => c.project_tokens(&crate::tokenize::tokenize(cue)),
@@ -896,6 +962,7 @@ impl FluctlightBrain {
             self.life.neuron_codec,
             &projected,
         );
+        lap.lap("activate_from_hybrid_total");
         let cortex_boost = self.cortex.fact_boost(cue) + self.cortex.semantic_boost(cue_vector);
         let field_boost = cue_vector
             .map(|v| self.semantic.centroid_boost(v))
@@ -910,6 +977,7 @@ impl FluctlightBrain {
                 recall.activation += 0.15;
             }
         }
+        lap.lap("cortex_field_boost");
         // CA3 Hopfield attractor: pattern-completion recall pathway (Marr 1971; Hopfield 1982).
         // Active when in retrieval mode (ACh < 0.6): low ACh opens CA3 recurrent collaterals,
         // allowing a partial query cue to "relax" to the nearest stored engram attractor state.
@@ -956,9 +1024,11 @@ impl FluctlightBrain {
             }
         }
 
+        lap.lap("ca3_attractor");
         // Recall Fabric (opt-in): blend composed scores into hybrid activation. Off by default.
         self.fabric_on_activate(cue, cue_vector, &mut result.recalls);
         self.merge_chorus_recalls(cue, cue_vector, &mut result.recalls, top_k);
+        lap.lap("fabric_chorus");
 
         // ── Neuromodulator-gated recall scoring (Schultz 1997; Hasselmo 2006) ─────────────
         // DA (dopamine) amplifies ALL recall scores proportionally — high DA means the
@@ -1063,6 +1133,7 @@ impl FluctlightBrain {
             }
         }
 
+        lap.lap("neuromod_lif_pfc_attention");
         result
             .recalls
             .sort_by(|a, b| b.activation.partial_cmp(&a.activation).unwrap());
@@ -1071,7 +1142,9 @@ impl FluctlightBrain {
                 .recalls
                 .retain(|r| r.episode.agent_id.as_deref() == Some(aid));
         }
+        lap.lap("final_sort_agent_filter");
         prefer_ledger_truth_on_balance_cue(cue, &self.hippocampus, &mut result.recalls);
+        lap.lap("ledger_truth");
 
         // Exact query override (generalised from ledger-truth).
         // When the user asks for precise/deterministic data (IDs, amounts, phone numbers,
@@ -1088,6 +1161,7 @@ impl FluctlightBrain {
             );
         }
 
+        lap.lap("exact_query");
         annotate_recall_trust(&mut result.recalls);
         if use_cache {
             self.activation_cache
@@ -1095,6 +1169,7 @@ impl FluctlightBrain {
                 .unwrap()
                 .put(cue, agent_id, top_k, result.clone());
         }
+        lap.lap("annotate_cache_put");
         result
     }
 
@@ -2147,6 +2222,25 @@ fn lif_score_boost(activation: f32) -> f32 {
     0.0
 }
 
+/// Bounded fallback candidate set: the last `cap` engrams of `life_id` in hippocampal
+/// storage order (engrams are appended as they are encoded). Used when the recall index
+/// returns nothing or fails, so recall never degrades into a full-store scan. Walking
+/// from the back keeps this O(cap) for a single-life store.
+fn recent_candidate_ids(
+    hippocampus: &crate::hippocampus::Hippocampus,
+    life_id: uuid::Uuid,
+    cap: usize,
+) -> HashSet<uuid::Uuid> {
+    hippocampus
+        .engrams
+        .iter()
+        .rev()
+        .filter(|e| e.life_id == life_id)
+        .take(cap)
+        .map(|e| e.id)
+        .collect()
+}
+
 fn prefer_ledger_truth_on_balance_cue(
     cue: &str,
     hippocampus: &crate::hippocampus::Hippocampus,
@@ -2409,7 +2503,219 @@ pub struct BrainStatus {
 }
 
 #[cfg(test)]
+#[path = "brain_write_fingerprint.rs"]
+mod write_fingerprint;
+
+#[cfg(test)]
 mod tests {
+
+    fn sidecar_brain_with(n: usize) -> (tempfile::TempDir, FluctlightBrain, Vec<uuid::Uuid>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cands.brain");
+        std::fs::create_dir_all(&path).unwrap();
+        let mut brain = FluctlightBrain::new();
+        brain.attach_store_path(path);
+        let mut ids = Vec::new();
+        for i in 0..n {
+            let r = brain
+                .experience(Episode {
+                    content: format!("note {i}: walrus{i} harbour{i} lantern{i}"),
+                    context: "cands".into(),
+                    outcome: None,
+                    salience_hint: 0.5,
+                    semantic_vector: None,
+                    agent_id: None,
+                    tenant_id: None,
+                    rag: None,
+                    provenance: None,
+                })
+                .unwrap();
+            ids.push(r.engram_id);
+        }
+        assert!(brain.has_sidecar_index());
+        (dir, brain, ids)
+    }
+
+    #[test]
+    fn punctuated_cue_gets_index_candidates() {
+        let (_dir, brain, ids) = sidecar_brain_with(30);
+        for cue in [
+            "where is walrus7?",
+            "walrus7's harbour7",
+            "walrus7, harbour7",
+            "\"walrus7\"",
+            "walrus7*",
+            "walrus7: lantern7",
+            "(walrus7)",
+            "walrus7 - lantern7",
+        ] {
+            let c = brain
+                .recall_candidates(cue, None, 8)
+                .expect("sidecar present");
+            assert!(
+                c.contains(&ids[7]),
+                "cue {cue:?} lost the matching engram: {c:?}"
+            );
+            assert!(c.len() <= 8, "cue {cue:?} exceeded the cap: {}", c.len());
+        }
+    }
+
+    /// The scoring loop in `activate_from_hybrid` was rewritten for speed (prepared cue
+    /// counts, a cheap neuron hasher, episode clones only for the top_k). This pins it to
+    /// the previous implementation, re-stated here, bit for bit.
+    #[test]
+    fn hybrid_scoring_matches_previous_implementation() {
+        use crate::activation::spread;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("score.brain");
+        std::fs::create_dir_all(&path).unwrap();
+        let mut brain = FluctlightBrain::new();
+        brain.attach_store_path(path);
+        let words = [
+            "Caroline",
+            "Melanie",
+            "support",
+            "group",
+            "painting",
+            "sunrise",
+            "lake",
+            "camping",
+            "adoption",
+            "pottery",
+            "Paris",
+            "museum",
+            "career",
+            "counseling",
+            "kids",
+            "beach",
+        ];
+        for i in 0..120usize {
+            let content = format!(
+                "turn {i}: {} told {} about the {} and the {} ({}), again {}?",
+                words[i % 16],
+                words[(i * 7 + 3) % 16],
+                words[(i * 5 + 1) % 16],
+                words[(i * 3 + 2) % 16],
+                words[(i * 11 + 5) % 16],
+                words[i % 16],
+            );
+            brain
+                .experience(Episode {
+                    content,
+                    context: "score".into(),
+                    outcome: None,
+                    salience_hint: 0.5,
+                    semantic_vector: None,
+                    agent_id: None,
+                    tenant_id: None,
+                    rag: None,
+                    provenance: None,
+                })
+                .unwrap();
+        }
+        let life = brain.life.life_id;
+        let codec = brain.life.neuron_codec;
+        let hops = crate::activation::activation_max_hops();
+        let myel = brain.development.stage.myelination();
+        let some_ids: HashSet<uuid::Uuid> = brain
+            .hippocampus
+            .engrams
+            .iter()
+            .step_by(3)
+            .map(|e| e.id)
+            .collect();
+        let mut nonempty = 0;
+        for cue in [
+            "When did Caroline go to the support group?",
+            "What's Melanie's pottery about, and the lake?",
+            "camping beach kids",
+            "zzzz",
+        ] {
+            for cands in [None, Some(&some_ids)] {
+                let cue_neurons = crate::dentate::cue_to_dg_neurons(cue, life, codec);
+                let refs: Vec<&crate::engram::Engram> = match cands {
+                    Some(ids) => brain
+                        .hippocampus
+                        .engrams_for_life(life)
+                        .filter(|e| ids.contains(&e.id))
+                        .collect(),
+                    None => brain.hippocampus.engrams_for_life(life).collect(),
+                };
+                // `spread` itself is left as is (it iterates a std HashMap, so its float
+                // sums can differ by an ulp between calls); score one spread both ways.
+                let mut activation: std::collections::HashMap<crate::id::NeuronId, f32> =
+                    cue_neurons.iter().map(|n| (*n, 1.0)).collect();
+                spread(&mut activation, &brain.graph, hops, 0.6 * myel.max(0.1));
+                let sims: std::collections::HashMap<uuid::Uuid, f32> = refs
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| i % 4 == 0)
+                    .map(|(i, e)| (e.id, (i % 10) as f32 / 10.0))
+                    .collect();
+                nonempty += crate::activation::tests::assert_scoring_matches_reference(
+                    &refs,
+                    &cue_neurons,
+                    &activation,
+                    &sims,
+                );
+            }
+        }
+        assert!(
+            nonempty > 10,
+            "test data produced too few recalls: {nonempty}"
+        );
+    }
+
+    #[test]
+    fn no_index_hits_scores_every_engram_not_the_recent_fallback() {
+        // A lexical miss is not an index failure: the most-recent fallback must not fire
+        // for it. Recall keeps the pre-index behaviour (score every engram).
+        let (_dir, brain, _ids) = sidecar_brain_with(30);
+        for cue in ["qqqq zzzz?", "? ' , \" * : ( ) -", "", "ab? cd,"] {
+            assert!(
+                brain.recall_candidates(cue, None, 8).is_none(),
+                "cue {cue:?}: no index hits must not use the recent-engram fallback"
+            );
+        }
+    }
+
+    #[test]
+    fn normal_punctuated_cues_never_use_the_recent_fallback() {
+        // walrus3 is one of the oldest engrams; the 8-newest fallback would not contain it.
+        let (_dir, brain, ids) = sidecar_brain_with(30);
+        for cue in [
+            "Where did walrus3 go?",
+            "What's walrus3's harbour3?",
+            "walrus3, (lantern3): \"harbour3\" - walrus3*",
+        ] {
+            let c = brain.recall_candidates(cue, None, 8).expect("index hits");
+            assert!(c.contains(&ids[3]), "cue {cue:?} lost walrus3: {c:?}");
+        }
+    }
+
+    #[test]
+    fn index_error_falls_back_to_capped_recent_not_full_scan() {
+        let (_dir, brain, ids) = sidecar_brain_with(30);
+        brain
+            .recall_index
+            .as_ref()
+            .unwrap()
+            .break_lexical_for_test();
+        for cap in [8usize, 3] {
+            for cue in ["where is walrus7?", "walrus7 harbour7", "qqqq"] {
+                let c = brain
+                    .recall_candidates(cue, None, cap)
+                    .expect("sidecar present");
+                assert_eq!(c.len(), cap, "cue {cue:?} must stay capped at {cap}");
+                let newest: HashSet<uuid::Uuid> = ids[30 - cap..].iter().copied().collect();
+                assert_eq!(c, newest, "fallback should be the {cap} newest engrams");
+            }
+        }
+        // activate still answers (bounded) instead of failing or scanning everything.
+        let r = brain.activate_scoped("where is walrus29?", None, None, 5);
+        assert!(r.recalls.len() <= 5);
+    }
+
     use super::*;
     use crate::types::Episode;
 

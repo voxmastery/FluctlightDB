@@ -84,6 +84,32 @@ fn flct1_u64s(values: &[u64]) -> u64 {
     fmix64(h)
 }
 
+/// Hasher for maps keyed by [`NeuronId`]. A neuron id is already a 64-bit hash of its
+/// token, so SipHash (the std default) only adds cost on the recall hot path; this mixes
+/// the id with one multiply. Iteration order of such maps is not relied on anywhere.
+#[derive(Default, Clone, Copy)]
+pub struct NeuronIdHasher(u64);
+
+impl std::hash::Hasher for NeuronIdHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    fn write_u64(&mut self, x: u64) {
+        self.0 = (self.0 ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// `HashMap` keyed by [`NeuronId`] using [`NeuronIdHasher`].
+pub type NeuronMap<V> =
+    std::collections::HashMap<NeuronId, V, std::hash::BuildHasherDefault<NeuronIdHasher>>;
+
 /// Sparse neuron identity — hash of a semantic token, not a vector dimension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 pub struct NeuronId(pub u64);

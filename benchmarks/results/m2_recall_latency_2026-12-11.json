@@ -1,0 +1,175 @@
+{
+ "milestone": "M2 recall latency at scale",
+ "date": "2026-12-11",
+ "harness": "benchmarks/recall_latency_bench.py",
+ "protocol": "fill N real turns via experience(), 200 timed writes, then activate(cue, limit=8) on 200 distinct dataset questions that all contain punctuation; median/p95 over the 200 recall calls; os.getloadavg() (1/5/15 min) before and after the recall loop; each pair run back to back on the same 8-core box, which is shared with other agents.",
+ "builds": {
+  "before": {"commit": "f8ef9d60", "what": "main, without the fix", "wheel": "wheels-before-f8ef9d60"},
+  "fixonly": {"commit": "5f7d6d4e", "what": "FTS5 cue quoting + bounded fallback only on index error (PR #19 code, reviewed)", "wheel": "wheels-fixonly-5f7d6d4e"},
+  "after": {"commit": "9f3901f0", "what": "fix + candidate scoring without per-candidate hash sets/clones (crates/ unchanged from 9f3901f0 to branch head)", "wheel": "wheels-final-9f3901f0"}
+ },
+ "matrices": {
+  "matrix": "before / fix-only / after, run back to back per cell (2026-12-11 08:30-09:05 IST). Its fix-only column is INVALID (the fix-only wheel was a cached after build) and is excluded; only before vs after is used from it.",
+  "matrix2": "genuine fix-only build (5f7d6d4e) vs after, back to back per cell (11:17-11:31 IST). The LME 5000 pair was lost in a machine restore and re-run back to back after the restore (run_matrix2_lme5000_redo.sh, 2026-12-11 06:29-06:43 UTC = 11:59-12:13 IST); the re-run had a higher load average (another tenant's process used >1 core), see the row. The pre-restore fix-only LME 5000 run left only a log line (matrix2/run.log: median 29.591 ms, p95 36.679 ms, load 2.06/1.49/1.41); its JSON was lost, so the re-run numbers are the result here.",
+  "lme_10000": "not measured: the before build's 10k LongMemEval-S fill crawled (writes slowed sharply past ~9.7k turns, ~1 turn per 15-20 min at the end); the matrix was stopped and the 10k LME cells for all builds were skipped. 10k LME is not an M2 target.",
+  "unverified_observation": "A human saw 'matrix2 LME 5000 after = 10.734 ms median / 18.155 p95' in run.log before the restore; that line and file were lost, so it is not a result here."
+ },
+ "latency_ms": [
+  {
+   "dataset": "locomo",
+   "memories": 1000,
+   "cue_set_sha256": "4d7b2967a3876972fa3a995b8c9312284a107bf5a414906bcffe252e741b75cd",
+   "data_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+   "before_vs_after": {
+    "before": {"recall_ms_median": 11.073, "recall_ms_p95": 13.277, "loadavg_before_recall": [2.35, 4.19, 9.03], "loadavg_after_recall": [2.35, 4.19, 9.03], "stored_engrams": 1200, "started_at": "2026-12-11T08:30:44+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_1000_before.json"},
+    "after": {"recall_ms_median": 2.128, "recall_ms_p95": 3.243, "loadavg_before_recall": [2.25, 4.02, 8.84], "loadavg_after_recall": [2.25, 4.02, 8.84], "stored_engrams": 1200, "started_at": "2026-12-11T08:31:14+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_1000_after.json"},
+    "median_ratio_first_over_after": 5.2
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": {"recall_ms_median": 5.792, "recall_ms_p95": 6.904, "loadavg_before_recall": [1.76, 1.49, 1.46], "loadavg_after_recall": [1.69, 1.48, 1.46], "stored_engrams": 1200, "started_at": "2026-12-11T11:17:31+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_1000_fixonly.json"},
+    "after": {"recall_ms_median": 2.125, "recall_ms_p95": 2.83, "loadavg_before_recall": [1.67, 1.48, 1.46], "loadavg_after_recall": [1.67, 1.48, 1.46], "stored_engrams": 1200, "started_at": "2026-12-11T11:17:45+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_1000_after.json"},
+    "median_ratio_first_over_after": 2.73
+   },
+   "result_set_differences": {
+    "before_vs_after": {"cues": 200, "top1_differs": 44, "top8_set_differs": 160},
+    "fixonly_vs_after": {"cues": 200, "top1_differs": 51, "top8_set_differs": 177},
+    "after_vs_after_rerun_same_build": {"cues": 200, "top1_differs": 46, "top8_set_differs": 176}
+   }
+  },
+  {
+   "dataset": "locomo",
+   "memories": 5500,
+   "cue_set_sha256": "4d7b2967a3876972fa3a995b8c9312284a107bf5a414906bcffe252e741b75cd",
+   "data_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+   "before_vs_after": {
+    "before": {"recall_ms_median": 51.1, "recall_ms_p95": 62.791, "loadavg_before_recall": [2.74, 3.79, 8.38], "loadavg_after_recall": [2.63, 3.73, 8.31], "stored_engrams": 5696, "started_at": "2026-12-11T08:31:27+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_5500_before.json"},
+    "after": {"recall_ms_median": 3.434, "recall_ms_p95": 5.302, "loadavg_before_recall": [2.44, 3.29, 7.46], "loadavg_after_recall": [2.44, 3.29, 7.46], "stored_engrams": 5696, "started_at": "2026-12-11T08:34:06+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_5500_after.json"},
+    "median_ratio_first_over_after": 14.88
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": {"recall_ms_median": 6.807, "recall_ms_p95": 9.33, "loadavg_before_recall": [1.27, 1.39, 1.43], "loadavg_after_recall": [1.27, 1.39, 1.43], "stored_engrams": 5696, "started_at": "2026-12-11T11:17:59+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_5500_fixonly.json"},
+    "after": {"recall_ms_median": 3.353, "recall_ms_p95": 5.135, "loadavg_before_recall": [1.14, 1.33, 1.4], "loadavg_after_recall": [1.14, 1.33, 1.4], "stored_engrams": 5696, "started_at": "2026-12-11T11:19:14+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_5500_after.json"},
+    "median_ratio_first_over_after": 2.03
+   },
+   "result_set_differences": {
+    "before_vs_after": {"cues": 200, "top1_differs": 49, "top8_set_differs": 176},
+    "fixonly_vs_after": {"cues": 200, "top1_differs": 45, "top8_set_differs": 182},
+    "after_vs_after_rerun_same_build": {"cues": 200, "top1_differs": 45, "top8_set_differs": 179}
+   },
+   "target_median_ms": 10.0,
+   "target_met": {
+    "before_vs_after.after": true,
+    "fixonly_vs_after_attribution.fixonly": true,
+    "fixonly_vs_after_attribution.after": true
+   }
+  },
+  {
+   "dataset": "locomo",
+   "memories": 10000,
+   "note": "cycled real turns x2 to reach 10000+200",
+   "cue_set_sha256": "4d7b2967a3876972fa3a995b8c9312284a107bf5a414906bcffe252e741b75cd",
+   "data_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+   "before_vs_after": {
+    "before": {"recall_ms_median": 94.059, "recall_ms_p95": 108.552, "loadavg_before_recall": [2.75, 3.12, 6.79], "loadavg_after_recall": [2.74, 3.1, 6.73], "stored_engrams": 10193, "started_at": "2026-12-11T08:35:20+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_10000_before.json"},
+    "after": {"recall_ms_median": 4.844, "recall_ms_p95": 7.779, "loadavg_before_recall": [3.49, 3.18, 5.77], "loadavg_after_recall": [3.49, 3.18, 5.77], "stored_engrams": 10193, "started_at": "2026-12-11T08:41:58+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/locomo_10000_after.json"},
+    "median_ratio_first_over_after": 19.42
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": {"recall_ms_median": 7.738, "recall_ms_p95": 11.05, "loadavg_before_recall": [1.21, 1.29, 1.38], "loadavg_after_recall": [1.21, 1.29, 1.38], "stored_engrams": 10193, "started_at": "2026-12-11T11:20:28+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_10000_fixonly.json"},
+    "after": {"recall_ms_median": 4.578, "recall_ms_p95": 7.461, "loadavg_before_recall": [1.35, 1.31, 1.36], "loadavg_after_recall": [1.48, 1.33, 1.37], "stored_engrams": 10193, "started_at": "2026-12-11T11:22:50+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/locomo_10000_after.json"},
+    "median_ratio_first_over_after": 1.69
+   },
+   "result_set_differences": {
+    "before_vs_after": {"cues": 200, "top1_differs": 46, "top8_set_differs": 166},
+    "fixonly_vs_after": {"cues": 200, "top1_differs": 46, "top8_set_differs": 152},
+    "after_vs_after_rerun_same_build": {"cues": 200, "top1_differs": 35, "top8_set_differs": 155}
+   }
+  },
+  {
+   "dataset": "lme",
+   "memories": 1000,
+   "cue_set_sha256": "938b225475b0db6106c193ed6aca6bce6c0ad78411df186a422a869996c2ccb8",
+   "data_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+   "before_vs_after": {
+    "before": {"recall_ms_median": 46.364, "recall_ms_p95": 54.168, "loadavg_before_recall": [3.08, 3.12, 5.6], "loadavg_after_recall": [2.99, 3.1, 5.56], "stored_engrams": 1192, "started_at": "2026-12-11T08:44:24+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/lme_1000_before.json"},
+    "after": {"recall_ms_median": 6.97, "recall_ms_p95": 12.852, "loadavg_before_recall": [3.03, 3.02, 5.24], "loadavg_after_recall": [3.03, 3.02, 5.24], "stored_engrams": 1192, "started_at": "2026-12-11T08:46:26+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/lme_1000_after.json"},
+    "median_ratio_first_over_after": 6.65
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": {"recall_ms_median": 25.242, "recall_ms_p95": 30.05, "loadavg_before_recall": [1.21, 1.28, 1.35], "loadavg_after_recall": [1.19, 1.28, 1.35], "stored_engrams": 1192, "started_at": "2026-12-11T11:25:14+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/lme_1000_fixonly.json"},
+    "after": {"recall_ms_median": 6.92, "recall_ms_p95": 12.974, "loadavg_before_recall": [1.22, 1.27, 1.35], "loadavg_after_recall": [1.22, 1.27, 1.35], "stored_engrams": 1192, "started_at": "2026-12-11T11:26:13+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/lme_1000_after.json"},
+    "median_ratio_first_over_after": 3.65
+   },
+   "result_set_differences": {
+    "before_vs_after": {"cues": 200, "top1_differs": 59, "top8_set_differs": 166},
+    "fixonly_vs_after": {"cues": 200, "top1_differs": 49, "top8_set_differs": 134},
+    "after_vs_after_rerun_same_build": {"cues": 200, "top1_differs": 49, "top8_set_differs": 165}
+   }
+  },
+  {
+   "dataset": "lme",
+   "memories": 5000,
+   "cue_set_sha256": "938b225475b0db6106c193ed6aca6bce6c0ad78411df186a422a869996c2ccb8",
+   "data_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+   "before_vs_after": {
+    "before": {"recall_ms_median": 199.376, "recall_ms_p95": 239.542, "loadavg_before_recall": [1.95, 2.36, 4.39], "loadavg_after_recall": [2.12, 2.35, 4.29], "stored_engrams": 5146, "started_at": "2026-12-11T08:47:21+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/lme_5000_before.json"},
+    "after": {"recall_ms_median": 11.19, "recall_ms_p95": 17.919, "loadavg_before_recall": [3.03, 19.02, 14.47], "loadavg_after_recall": [2.87, 18.72, 14.4], "stored_engrams": 5146, "started_at": "2026-12-11T08:57:30+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix/lme_5000_after.json"},
+    "median_ratio_first_over_after": 17.82
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": {"recall_ms_median": 41.73, "recall_ms_p95": 59.922, "loadavg_before_recall": [4.1, 4.43, 3.63], "loadavg_after_recall": [4.01, 4.41, 3.62], "stored_engrams": 5146, "started_at": "2026-12-11T06:30:01+0000", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/lme_5000_fixonly.json"},
+    "after": {"recall_ms_median": 14.137, "recall_ms_p95": 25.474, "loadavg_before_recall": [2.85, 2.98, 3.22], "loadavg_after_recall": [2.78, 2.96, 3.21], "stored_engrams": 5146, "started_at": "2026-12-11T06:37:03+0000", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/matrix2/lme_5000_after.json"},
+    "median_ratio_first_over_after": 2.95
+   },
+   "result_set_differences": {
+    "before_vs_after": {"cues": 200, "top1_differs": 52, "top8_set_differs": 183},
+    "fixonly_vs_after": {"cues": 200, "top1_differs": 60, "top8_set_differs": 177},
+    "after_vs_after_rerun_same_build": {"cues": 200, "top1_differs": 53, "top8_set_differs": 163}
+   },
+   "target_median_ms": 25.0,
+   "target_met": {
+    "before_vs_after.after": true,
+    "fixonly_vs_after_attribution.fixonly": false,
+    "fixonly_vs_after_attribution.after": true
+   }
+  },
+  {
+   "dataset": "lme",
+   "memories": 10000,
+   "before_vs_after": {
+    "before": "not measured",
+    "after": "not measured"
+   },
+   "fixonly_vs_after_attribution": {
+    "fixonly": "not measured",
+    "after": "not measured"
+   },
+   "result_set_differences": {
+    "before_vs_after": "not measured",
+    "fixonly_vs_after": "not measured",
+    "after_vs_after_rerun_same_build": "not measured"
+   },
+   "not_measured_reason": "not measured: the before build's 10k LongMemEval-S fill crawled (writes slowed sharply past ~9.7k turns, ~1 turn per 15-20 min at the end); the matrix was stopped and the 10k LME cells for all builds were skipped. 10k LME is not an M2 target."
+  }
+ ],
+ "stage_timers_lme_5000": {
+  "after": {
+   "recall_ms_median_with_timers_on": 10.674,
+   "loadavg_before_recall": [1.25, 1.38, 1.43],
+   "stage_median_ms_or_count": {
+    "fts_candidate_fetch": 4.189,
+    "hyb.engram_filter_scan": 0.105,
+    "hyb.graph_spread": 0.012,
+    "hyb.score_sort_truncate": 6.188,
+    "activate_from_hybrid_total": 6.345,
+    "py_result_build": 0.146,
+    "rust_total": 10.667,
+    "n_candidates": 512.0,
+    "hyb.n_neuron_lookups": 2143030.0
+   },
+   "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-m2-recall-latency/stages/lme_5000_after_stages.json"
+  },
+  "fixonly": "not measured: the only fix-only stage file came from the invalid cached build (stages/lme_5000_fixonly_stages.INVALID-cached-after-build.json)"
+ },
+ "accuracy": "This summary makes NO accuracy claim for the timed activate(cue, limit=8) path. The LoCoMo guard run earlier (benchmarks/locomo_engine_maxsim.py, chorus_recall_maxsim with MiniLM token vectors: 72.58% @5 / 96.8% @150 before and after) exercises a different code path and does not cover activate(). See m2_activate_accuracy_2026-12-11.json for the activate-path measurement."
+}

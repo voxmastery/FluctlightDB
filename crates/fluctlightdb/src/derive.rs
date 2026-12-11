@@ -58,20 +58,51 @@ pub fn content_dg(engram: &Engram, codec: u8) -> Vec<NeuronId> {
 
 /// Jaccard over two neuron sets. Shared by the gate and the compactor so both score
 /// similarity the same way.
+///
+/// Set semantics (duplicates count once). Computed by a sorted merge instead of building
+/// two `HashSet`s: the intersection and union *counts* are the same integers either way,
+/// so the returned `f32` is bit-identical to the hash-set version.
 pub fn neuron_jaccard(a: &[NeuronId], b: &[NeuronId]) -> f32 {
     if a.is_empty() || b.is_empty() {
         return 0.0;
     }
-    use std::collections::HashSet;
-    let sa: HashSet<NeuronId> = a.iter().copied().collect();
-    let sb: HashSet<NeuronId> = b.iter().copied().collect();
-    let inter = sa.intersection(&sb).count() as f32;
-    let union = sa.union(&sb).count() as f32;
-    if union > 0.0 {
-        inter / union
+    sorted_set_jaccard(&as_sorted_set(a), &as_sorted_set(b))
+}
+
+/// `a` as a strictly increasing (sorted, duplicate-free) slice; borrowed when it already is.
+///
+/// `expand_granules` output is already sorted and deduplicated, so on the ingest path this
+/// is usually a single O(n) check; only codes with appended separators need a sorted copy.
+pub(crate) fn as_sorted_set(a: &[NeuronId]) -> std::borrow::Cow<'_, [NeuronId]> {
+    if a.windows(2).all(|w| w[0] < w[1]) {
+        std::borrow::Cow::Borrowed(a)
     } else {
-        0.0
+        let mut v = a.to_vec();
+        v.sort_unstable();
+        v.dedup();
+        std::borrow::Cow::Owned(v)
     }
+}
+
+/// Jaccard of two strictly increasing slices (see [`as_sorted_set`]); 0.0 if either is empty.
+pub(crate) fn sorted_set_jaccard(a: &[NeuronId], b: &[NeuronId]) -> f32 {
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let (mut i, mut j, mut inter) = (0usize, 0usize, 0usize);
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+            std::cmp::Ordering::Equal => {
+                inter += 1;
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    let union = a.len() + b.len() - inter;
+    inter as f32 / union as f32
 }
 
 /// Re-derive one engram's whole neuron ensemble under `codec`, in place.

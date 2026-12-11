@@ -1,0 +1,150 @@
+{
+ "milestone": "write throughput (experience() cost vs store size)",
+ "date": "2026-12-11",
+ "branch": "perf/write-throughput (from perf/m2-recall-latency 9505b2cf)",
+ "harness": "benchmarks/write_throughput_bench.py",
+ "protocol": "connect_embedded() store on /tmp, no embeddings model, no network; experience(turn) for real LoCoMo (5,882 turns, cycled past that) or LongMemEval-S turns; every call timed; median/p95/mean per 1,000-write window; 100 activate(cue, limit=8) after the fill; load average per window and uptime before/after; before and after run back to back, one at a time (run_matrix.sh). Fill bounded by --timeout-s 1500 and an outer timeout 1650 s.",
+ "builds": {
+  "before": "M2 head 9505b2cf, wheel artifacts/perf-write-throughput/wheels-before (venvs/write-before)",
+  "after": "perf/write-throughput: non-test crate code as of 91eba731 (later commits change only tests/bench/docs/comments), wheel artifacts/perf-write-throughput/wheels-after (venvs/write-after)"
+ },
+ "matrix": [
+  {
+   "dataset": "locomo",
+   "writes": 5882,
+   "before": {"completed": true, "writes_done": 5882, "stopped_at_write": null, "total_s": 93.088, "per_write_ms": {"median": 15.245, "p95": 24.417, "mean": 15.82, "max": 59.316}, "gate_rejected": 4, "windows": [{"writes": "0-1000", "median": 12.432, "p95": 21.256, "mean": 12.18, "max": 34.437, "load_at_end": [2.13, 1.96, 1.89]}, {"writes": "1000-2000", "median": 15.275, "p95": 23.563, "mean": 16.111, "max": 48.218, "load_at_end": [1.81, 1.9, 1.87]}, {"writes": "2000-3000", "median": 15.511, "p95": 24.757, "mean": 16.355, "max": 44.317, "load_at_end": [1.63, 1.85, 1.85]}, {"writes": "3000-4000", "median": 15.251, "p95": 23.067, "mean": 16.086, "max": 51.65, "load_at_end": [1.49, 1.81, 1.84]}, {"writes": "4000-5000", "median": 14.981, "p95": 23.428, "mean": 15.804, "max": 54.634, "load_at_end": [1.61, 1.82, 1.84]}, {"writes": "5000-5882", "median": 17.646, "p95": 27.405, "mean": 18.73, "max": 59.316, "load_at_end": [1.55, 1.8, 1.83]}], "stored_engrams": 5878, "content_sha256": "4d163c864c49beb844477c738ff30a8ccd503dae65b9db229e1590724dced51b", "synapses": 87714, "recall_ms": {"median": 4.254, "p95": 6.322}, "uptime_before": "14:43:37 up  3:11,  0 users,  load average: 2.34, 2.00, 1.89", "uptime_after": "14:45:12 up  3:12,  0 users,  load average: 1.67, 1.82, 1.84", "started_at": "2026-12-11T14:43:37+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/locomo_5882_before.json"},
+   "after": {"completed": true, "writes_done": 5882, "stopped_at_write": null, "total_s": 19.832, "per_write_ms": {"median": 3.23, "p95": 4.643, "mean": 3.368, "max": 23.536}, "gate_rejected": 4, "windows": [{"writes": "0-1000", "median": 3.021, "p95": 4.791, "mean": 3.001, "max": 7.64, "load_at_end": [1.67, 1.82, 1.84]}, {"writes": "1000-2000", "median": 3.309, "p95": 4.576, "mean": 3.465, "max": 8.851, "load_at_end": [1.7, 1.82, 1.84]}, {"writes": "2000-3000", "median": 3.275, "p95": 4.612, "mean": 3.459, "max": 12.709, "load_at_end": [1.8, 1.84, 1.84]}, {"writes": "3000-4000", "median": 3.148, "p95": 4.1, "mean": 3.269, "max": 8.272, "load_at_end": [1.82, 1.84, 1.84]}, {"writes": "4000-5000", "median": 3.048, "p95": 4.461, "mean": 3.249, "max": 10.656, "load_at_end": [1.82, 1.84, 1.84]}, {"writes": "5000-5882", "median": 3.506, "p95": 5.484, "mean": 3.816, "max": 23.536, "load_at_end": [1.83, 1.85, 1.85]}], "stored_engrams": 5878, "content_sha256": "4d163c864c49beb844477c738ff30a8ccd503dae65b9db229e1590724dced51b", "synapses": 92433, "recall_ms": {"median": 3.996, "p95": 6.904}, "uptime_before": "14:45:12 up  3:12,  0 users,  load average: 1.67, 1.82, 1.84", "uptime_after": "14:45:33 up  3:13,  0 users,  load average: 1.83, 1.85, 1.85", "started_at": "2026-12-11T14:45:12+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/locomo_5882_after.json"},
+   "python_recall_lists_before_vs_after": {"cues": 100, "identical_lists": 0, "top1_differs": 28, "top8_set_differs": 93}
+  },
+  {
+   "dataset": "locomo",
+   "writes": 10000,
+   "before": {"completed": true, "writes_done": 10000, "stopped_at_write": null, "total_s": 165.306, "per_write_ms": {"median": 16.02, "p95": 24.864, "mean": 16.526, "max": 60.424}, "gate_rejected": 7, "windows": [{"writes": "0-1000", "median": 12.307, "p95": 20.733, "mean": 11.943, "max": 52.28, "load_at_end": [1.87, 1.86, 1.85]}, {"writes": "1000-2000", "median": 14.976, "p95": 23.203, "mean": 15.804, "max": 47.157, "load_at_end": [1.99, 1.88, 1.86]}, {"writes": "2000-3000", "median": 15.585, "p95": 25.166, "mean": 16.499, "max": 51.585, "load_at_end": [2.2, 1.94, 1.88]}, {"writes": "3000-4000", "median": 15.396, "p95": 24.504, "mean": 16.267, "max": 48.067, "load_at_end": [2.07, 1.92, 1.87]}, {"writes": "4000-5000", "median": 14.366, "p95": 22.216, "mean": 15.156, "max": 48.715, "load_at_end": [1.92, 1.89, 1.86]}, {"writes": "5000-6000", "median": 17.333, "p95": 28.448, "mean": 18.528, "max": 60.424, "load_at_end": [1.79, 1.87, 1.86]}, {"writes": "6000-7000", "median": 17.253, "p95": 24.895, "mean": 17.771, "max": 38.871, "load_at_end": [1.75, 1.86, 1.85]}, {"writes": "7000-8000", "median": 16.693, "p95": 23.825, "mean": 17.322, "max": 42.386, "load_at_end": [1.59, 1.82, 1.84]}, {"writes": "8000-9000", "median": 16.952, "p95": 24.82, "mean": 17.792, "max": 44.214, "load_at_end": [1.42, 1.76, 1.82]}, {"writes": "9000-10000", "median": 17.217, "p95": 25.917, "mean": 18.175, "max": 47.726, "load_at_end": [1.41, 1.74, 1.81]}], "stored_engrams": 9993, "content_sha256": "0156e6c6e8e54a5379607e784671b7744172cd5eb0cee044e02c6356ea65c81a", "synapses": 87481, "recall_ms": {"median": 5.356, "p95": 9.682}, "uptime_before": "14:45:34 up  3:13,  0 users,  load average: 1.83, 1.85, 1.85", "uptime_after": "14:48:22 up  3:16,  0 users,  load average: 1.37, 1.73, 1.81", "started_at": "2026-12-11T14:45:34+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/locomo_10000_before.json"},
+   "after": {"completed": true, "writes_done": 10000, "stopped_at_write": null, "total_s": 34.404, "per_write_ms": {"median": 3.314, "p95": 4.668, "mean": 3.436, "max": 53.462}, "gate_rejected": 7, "windows": [{"writes": "0-1000", "median": 3.037, "p95": 4.231, "mean": 2.886, "max": 53.462, "load_at_end": [1.37, 1.73, 1.81]}, {"writes": "1000-2000", "median": 3.333, "p95": 4.773, "mean": 3.517, "max": 20.36, "load_at_end": [1.42, 1.73, 1.81]}, {"writes": "2000-3000", "median": 3.231, "p95": 4.414, "mean": 3.44, "max": 27.765, "load_at_end": [1.39, 1.72, 1.8]}, {"writes": "3000-4000", "median": 3.29, "p95": 4.821, "mean": 3.491, "max": 8.754, "load_at_end": [1.36, 1.71, 1.8]}, {"writes": "4000-5000", "median": 2.942, "p95": 3.95, "mean": 3.081, "max": 18.827, "load_at_end": [1.36, 1.71, 1.8]}, {"writes": "5000-6000", "median": 3.536, "p95": 4.866, "mean": 3.705, "max": 28.045, "load_at_end": [1.33, 1.7, 1.8]}, {"writes": "6000-7000", "median": 3.524, "p95": 4.792, "mean": 3.626, "max": 7.696, "load_at_end": [1.38, 1.7, 1.8]}, {"writes": "7000-8000", "median": 3.402, "p95": 4.451, "mean": 3.521, "max": 20.467, "load_at_end": [1.38, 1.7, 1.8]}, {"writes": "8000-9000", "median": 3.34, "p95": 4.282, "mean": 3.458, "max": 15.296, "load_at_end": [1.43, 1.71, 1.8]}, {"writes": "9000-10000", "median": 3.404, "p95": 4.965, "mean": 3.638, "max": 10.227, "load_at_end": [1.56, 1.73, 1.81]}], "stored_engrams": 9993, "content_sha256": "0156e6c6e8e54a5379607e784671b7744172cd5eb0cee044e02c6356ea65c81a", "synapses": 86729, "recall_ms": {"median": 5.972, "p95": 11.137}, "uptime_before": "14:48:22 up  3:16,  0 users,  load average: 1.37, 1.73, 1.81", "uptime_after": "14:48:59 up  3:16,  0 users,  load average: 1.56, 1.73, 1.81", "started_at": "2026-12-11T14:48:22+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/locomo_10000_after.json"},
+   "python_recall_lists_before_vs_after": {"cues": 100, "identical_lists": 0, "top1_differs": 31, "top8_set_differs": 74}
+  },
+  {
+   "dataset": "lme",
+   "writes": 5000,
+   "before": {"completed": true, "writes_done": 5000, "stopped_at_write": null, "total_s": 333.582, "per_write_ms": {"median": 55.897, "p95": 122.374, "mean": 66.708, "max": 384.742}, "gate_rejected": 53, "windows": [{"writes": "0-1000", "median": 40.963, "p95": 110.967, "mean": 50.337, "max": 384.742, "load_at_end": [2.02, 1.84, 1.84]}, {"writes": "1000-2000", "median": 55.968, "p95": 117.79, "mean": 66.096, "max": 319.602, "load_at_end": [1.94, 1.87, 1.85]}, {"writes": "2000-3000", "median": 56.577, "p95": 116.328, "mean": 67.191, "max": 342.227, "load_at_end": [1.45, 1.74, 1.8]}, {"writes": "3000-4000", "median": 62.419, "p95": 124.712, "mean": 72.267, "max": 366.655, "load_at_end": [1.92, 1.81, 1.83]}, {"writes": "4000-5000", "median": 65.565, "p95": 131.981, "mean": 77.646, "max": 381.102, "load_at_end": [1.91, 1.85, 1.84]}], "stored_engrams": 4947, "content_sha256": "7bb4a33fab7b9f1c4fff6f567f080b85d92800d4022b8ea9dee8cb11cab5db5c", "synapses": 73040, "recall_ms": {"median": 14.63, "p95": 24.465}, "uptime_before": "14:49:04 up  3:16,  0 users,  load average: 1.67, 1.75, 1.81", "uptime_after": "14:54:44 up  3:22,  0 users,  load average: 1.92, 1.86, 1.84", "started_at": "2026-12-11T14:49:04+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/lme_5000_before.json"},
+   "after": {"completed": true, "writes_done": 5000, "stopped_at_write": null, "total_s": 77.022, "per_write_ms": {"median": 14.492, "p95": 21.955, "mean": 15.399, "max": 83.141}, "gate_rejected": 53, "windows": [{"writes": "0-1000", "median": 12.243, "p95": 19.792, "mean": 12.126, "max": 58.852, "load_at_end": [1.72, 1.82, 1.83]}, {"writes": "1000-2000", "median": 14.453, "p95": 21.12, "mean": 15.703, "max": 76.92, "load_at_end": [1.63, 1.79, 1.82]}, {"writes": "2000-3000", "median": 14.304, "p95": 21.721, "mean": 15.461, "max": 53.857, "load_at_end": [1.63, 1.79, 1.82]}, {"writes": "3000-4000", "median": 15.423, "p95": 22.408, "mean": 16.485, "max": 83.141, "load_at_end": [1.57, 1.76, 1.81]}, {"writes": "4000-5000", "median": 16.228, "p95": 24.347, "mean": 17.22, "max": 71.703, "load_at_end": [1.63, 1.76, 1.81]}], "stored_engrams": 4947, "content_sha256": "7bb4a33fab7b9f1c4fff6f567f080b85d92800d4022b8ea9dee8cb11cab5db5c", "synapses": 70483, "recall_ms": {"median": 13.088, "p95": 20.801}, "uptime_before": "14:54:48 up  3:22,  0 users,  load average: 1.92, 1.86, 1.84", "uptime_after": "14:56:13 up  3:23,  0 users,  load average: 1.66, 1.77, 1.81", "started_at": "2026-12-11T14:54:48+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/lme_5000_after.json"},
+   "python_recall_lists_before_vs_after": {"cues": 100, "identical_lists": 0, "top1_differs": 21, "top8_set_differs": 83}
+  },
+  {
+   "dataset": "lme",
+   "writes": 10000,
+   "before": {"completed": false, "json_written": false, "note": "process did not finish (killed by the outer timeout); numbers from the progress file", "windows": [{"writes_done": 1000, "elapsed_s": 49.762, "median": 41.006, "p95": 110.539, "mean": 49.755, "max": 353.321, "load": [2.08, 1.87, 1.84], "at": "2026-12-11T14:57:06+0530"}, {"writes_done": 2000, "elapsed_s": 115.809, "median": 55.691, "p95": 117.57, "mean": 66.038, "max": 311.437, "load": [1.36, 1.7, 1.78], "at": "2026-12-11T14:58:12+0530"}, {"writes_done": 3000, "elapsed_s": 182.804, "median": 57.018, "p95": 116.936, "mean": 66.986, "max": 326.281, "load": [1.49, 1.65, 1.76], "at": "2026-12-11T14:59:19+0530"}, {"writes_done": 4000, "elapsed_s": 254.185, "median": 61.353, "p95": 122.84, "mean": 71.372, "max": 382.596, "load": [1.68, 1.7, 1.77], "at": "2026-12-11T15:00:31+0530"}, {"writes_done": 5000, "elapsed_s": 329.958, "median": 64.488, "p95": 128.114, "mean": 75.764, "max": 404.665, "load": [1.33, 1.6, 1.73], "at": "2026-12-11T15:01:47+0530"}, {"writes_done": 6000, "elapsed_s": 406.823, "median": 63.376, "p95": 133.978, "mean": 76.857, "max": 342.767, "load": [2.05, 1.7, 1.75], "at": "2026-12-11T15:03:03+0530"}, {"writes_done": 7000, "elapsed_s": 483.313, "median": 63.117, "p95": 131.803, "mean": 76.481, "max": 354.603, "load": [1.79, 1.73, 1.76], "at": "2026-12-11T15:04:20+0530"}, {"writes_done": 8000, "elapsed_s": 564.167, "median": 69.069, "p95": 134.716, "mean": 80.843, "max": 335.349, "load": [1.6, 1.67, 1.73], "at": "2026-12-11T15:05:41+0530"}, {"writes_done": 9000, "elapsed_s": 643.985, "median": 70.527, "p95": 135.021, "mean": 79.809, "max": 323.732, "load": [2.37, 1.88, 1.8], "at": "2026-12-11T15:07:01+0530"}], "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/lme_10000_before.json.progress.jsonl"},
+   "after": {"completed": true, "writes_done": 10000, "stopped_at_write": null, "total_s": 163.843, "per_write_ms": {"median": 14.889, "p95": 22.952, "mean": 16.38, "max": 3550.048}, "gate_rejected": 105, "windows": [{"writes": "0-1000", "median": 11.764, "p95": 19.213, "mean": 11.526, "max": 57.796, "load_at_end": [2.07, 1.83, 1.78]}, {"writes": "1000-2000", "median": 14.577, "p95": 20.817, "mean": 15.553, "max": 49.536, "load_at_end": [2.12, 1.86, 1.79]}, {"writes": "2000-3000", "median": 14.703, "p95": 35.813, "mean": 20.428, "max": 3550.048, "load_at_end": [2.29, 1.92, 1.81]}, {"writes": "3000-4000", "median": 15.334, "p95": 23.101, "mean": 16.47, "max": 128.64, "load_at_end": [2.51, 1.99, 1.83]}, {"writes": "4000-5000", "median": 15.908, "p95": 22.326, "mean": 16.792, "max": 59.053, "load_at_end": [2.37, 1.99, 1.84]}, {"writes": "5000-6000", "median": 15.379, "p95": 24.101, "mean": 16.667, "max": 65.772, "load_at_end": [2.06, 1.94, 1.82]}, {"writes": "6000-7000", "median": 14.986, "p95": 21.117, "mean": 16.244, "max": 56.437, "load_at_end": [1.99, 1.93, 1.82]}, {"writes": "7000-8000", "median": 15.693, "p95": 24.237, "mean": 17.012, "max": 55.178, "load_at_end": [1.79, 1.88, 1.81]}, {"writes": "8000-9000", "median": 15.35, "p95": 23.466, "mean": 16.603, "max": 142.544, "load_at_end": [1.83, 1.89, 1.81]}, {"writes": "9000-10000", "median": 15.647, "p95": 21.987, "mean": 16.5, "max": 50.992, "load_at_end": [2.15, 1.96, 1.84]}], "stored_engrams": 9895, "content_sha256": "29e6b334edcec1673e46dfdc01ffd5f72e5848bb0b1851a55528de66390d4c7f", "synapses": 135297, "recall_ms": {"median": 16.609, "p95": 26.131}, "uptime_before": "15:23:48 up  3:51,  0 users,  load average: 2.07, 1.83, 1.78", "uptime_after": "15:26:47 up  3:54,  0 users,  load average: 2.48, 2.04, 1.87", "started_at": "2026-12-11T15:23:48+0530", "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/matrix/lme_10000_after.json"},
+   "python_recall_lists_before_vs_after": null
+  }
+ ],
+ "deterministic_fingerprints": {
+  "why": "a normal fill is not reproducible (random life_id seeds DG neuron ids, random engram ids, wall-clock-gated hot-path compaction), so Python-level recall lists differ run to run even on one build; src/brain_write_fingerprint.rs fixes those three and hashes stored engrams, synapses and ordered recall for 100 cues. Same test file run on both trees (before tree = 9505b2cf + this file + its mod line).",
+  "same_build_repeat": "after build, LoCoMo 2,000, run twice: all hashes identical (fingerprint/after_2000_r1.json, r2.json)",
+  "cases": [
+   {"case": "locomo_2000", "identical": {"engrams": true, "synapses": true, "gate_rejected": true, "engrams_sha256": true, "synapses_sha256": true, "recall_sha256": true, "compactions": true}, "engrams": 1999, "synapses": 30413, "engrams_sha256": "908dcb7391e1b5ed2ee5d1a3f9c1db1bf3a8490bef7736423b9f693c364d0372", "synapses_sha256": "88973ef43acb68ac4342ff4574ab7c7c006b9787568402bc72606501de14a9e7", "recall_sha256": "b525274ab3a1c247c656afb6d9e9f2969078e94fa5a5b0fe6ae9dd9efcc938b1", "merged_per_compaction": [0, 0], "fill_s": {"before": 55.0, "after": 6.3}, "compact_ms": "not recorded in this run", "raw_files": ["/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/before_locomo_2000.json", "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/after_locomo_2000.json"]},
+   {"case": "locomo_5882", "identical": {"engrams": true, "synapses": true, "gate_rejected": true, "engrams_sha256": true, "synapses_sha256": true, "recall_sha256": true, "compactions": true}, "engrams": 5877, "synapses": 87846, "engrams_sha256": "25d66d57d51a2274fc1935b10f02aea674a1a96f360f75617ce5367929d0f12b", "synapses_sha256": "7bc1b3a2f82107d88fd634bf859eb8b21da591bf6a2bc2c3e307aba0ce4e0e1f", "recall_sha256": "4e4a33ba1bde4d42341616507f0bd92135c9348a11e40c8d833756883afe9474", "merged_per_compaction": [0, 0, 0, 0, 1], "fill_s": {"before": 378.5, "after": 20.0}, "compact_ms": "not recorded in this run", "raw_files": ["/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/before_locomo_5882.json", "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/after_locomo_5882.json"]},
+   {"case": "lme_3000", "identical": {"engrams": true, "synapses": true, "gate_rejected": true, "engrams_sha256": true, "synapses_sha256": true, "recall_sha256": true, "compactions": true}, "engrams": 2972, "synapses": 46125, "engrams_sha256": "59313b2ac42a3d3f2d86b436b533970fc8f394f6279528d489cd5dbb1d0d8ec8", "synapses_sha256": "51a1a827ccc48e3c11f9c3adf97eda4bb44392eabb2d43f1e868e899241bd853", "recall_sha256": "7f09af26371a19a2d23df4eb7d824f915ba8c443fda04fd49164eae05edbb581", "merged_per_compaction": [0, 0, 1], "fill_s": {"before": 460.0, "after": 46.5}, "compact_ms": {"before": [20165, 75754, 172514], "after": [556.2, 1166.9, 1942.8]}, "raw_files": ["/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/before_lme_3000.json", "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/fingerprint/after_lme_3000.json"]}
+  ]
+ },
+ "python_recall_lists": {
+  "note": "not a valid identity check (see deterministic_fingerprints.why); shown for completeness",
+  "same_build_twice": {
+   "what": "before build run twice, LoCoMo 1,000 writes (smoke/det1, det2)",
+   "content_sha256_equal": true,
+   "synapses": [16581, 15049],
+   "cues": 100,
+   "identical_lists": 0,
+   "top1_differs": 31
+  }
+ },
+ "stage_profile_mean_ms": {
+  "before_locomo_5882": [
+   {"writes": "0-1000", "median": 12.405, "stage_mean_ms": {"w.i.index_engram": 0.49, "w.i.separate_and_encode": 9.5361, "w.i.separation_gate": 1.636, "w.internal": 11.7116, "w.wal_append": 0.2511}},
+   {"writes": "1000-2000", "median": 15.44, "stage_mean_ms": {"w.i.co_activate": 0.0567, "w.i.index_engram": 0.7109, "w.i.separate_and_encode": 12.8003, "w.i.separation_gate": 2.1425, "w.internal": 15.7277, "w.wal_append": 0.3938}},
+   {"writes": "2000-3000", "median": 15.021, "stage_mean_ms": {"w.i.co_activate": 0.0704, "w.i.index_engram": 0.9041, "w.i.separate_and_encode": 12.3079, "w.i.separation_gate": 2.1135, "w.internal": 15.4144, "w.wal_append": 0.5058}},
+   {"writes": "3000-4000", "median": 15.07, "stage_mean_ms": {"w.i.co_activate": 0.0834, "w.i.index_engram": 0.9644, "w.i.separate_and_encode": 11.8772, "w.i.separation_gate": 2.0149, "w.internal": 14.9589, "w.wal_append": 0.5926}},
+   {"writes": "4000-5000", "median": 14.895, "stage_mean_ms": {"w.i.co_activate": 0.0976, "w.i.index_engram": 1.1531, "w.i.separate_and_encode": 11.4816, "w.i.separation_gate": 1.9615, "w.internal": 14.7156, "w.wal_append": 0.7329}},
+   {"writes": "5000-5882", "median": 16.912, "stage_mean_ms": {"w.i.co_activate": 0.1136, "w.i.index_engram": 1.2462, "w.i.separate_and_encode": 13.1236, "w.i.separation_gate": 2.1351, "w.internal": 16.6443, "w.wal_append": 0.9747}}
+  ],
+  "after_locomo_5882": [
+   {"writes": "0-1000", "median": 2.985, "stage_mean_ms": {"w.i.index_engram": 0.3492, "w.i.separate_and_encode": 0.6716, "w.i.separation_gate": 1.4239, "w.internal": 2.4866, "w.wal_append": 0.181}},
+   {"writes": "1000-2000", "median": 3.333, "stage_mean_ms": {"w.i.co_activate": 0.0504, "w.i.index_engram": 0.3385, "w.i.separate_and_encode": 0.9201, "w.i.separation_gate": 1.8648, "w.internal": 3.1876, "w.wal_append": 0.2141}},
+   {"writes": "2000-3000", "median": 3.296, "stage_mean_ms": {"w.i.co_activate": 0.0598, "w.i.index_engram": 0.3815, "w.i.separate_and_encode": 0.9266, "w.i.separation_gate": 1.8858, "w.internal": 3.2694, "w.wal_append": 0.2038}},
+   {"writes": "3000-4000", "median": 3.168, "stage_mean_ms": {"w.i.co_activate": 0.0641, "w.i.index_engram": 0.2996, "w.i.separate_and_encode": 0.8765, "w.i.separation_gate": 1.7465, "w.internal": 3.0019, "w.wal_append": 0.199}},
+   {"writes": "4000-5000", "median": 3.057, "stage_mean_ms": {"w.i.co_activate": 0.0689, "w.i.index_engram": 0.3129, "w.i.separate_and_encode": 0.8435, "w.i.separation_gate": 1.6927, "w.internal": 2.9357, "w.wal_append": 0.1954}},
+   {"writes": "5000-5882", "median": 3.404, "stage_mean_ms": {"w.i.co_activate": 0.0839, "w.i.index_engram": 0.2932, "w.i.separate_and_encode": 1.0209, "w.i.separation_gate": 1.8605, "w.internal": 3.2747, "w.wal_append": 0.1709}}
+  ],
+  "after_lme_5000": [
+   {"writes": "0-1000", "median": 11.815, "stage_mean_ms": {"w.i.co_activate": 0.109, "w.i.index_engram": 0.4238, "w.i.separate_and_encode": 3.0528, "w.i.separation_gate": 7.6715, "w.internal": 11.3305, "w.wal_append": 0.1963}},
+   {"writes": "1000-2000", "median": 14.651, "stage_mean_ms": {"w.i.co_activate": 0.1325, "w.i.index_engram": 0.5513, "w.i.separate_and_encode": 3.7475, "w.i.separation_gate": 10.674, "w.internal": 15.1987, "w.wal_append": 0.2131}},
+   {"writes": "2000-3000", "median": 14.304, "stage_mean_ms": {"w.i.co_activate": 0.163, "w.i.index_engram": 0.5792, "w.i.separate_and_encode": 4.1513, "w.i.separation_gate": 9.9247, "w.internal": 14.9824, "w.wal_append": 0.2097}},
+   {"writes": "3000-4000", "median": 15.835, "stage_mean_ms": {"w.i.co_activate": 0.2047, "w.i.index_engram": 0.7714, "w.i.separate_and_encode": 4.2338, "w.i.separation_gate": 10.9427, "w.internal": 16.3866, "w.wal_append": 0.2434}},
+   {"writes": "4000-5000", "median": 15.492, "stage_mean_ms": {"w.i.co_activate": 0.2144, "w.i.index_engram": 0.4837, "w.i.separate_and_encode": 4.3131, "w.i.separation_gate": 10.8328, "w.internal": 15.9588, "w.wal_append": 0.2229}}
+  ],
+  "after_lme_10000": {
+   "fill": {"writes_done": 10000, "total_s": 175.753, "per_write_ms": {"median": 15.144, "p95": 23.487, "mean": 17.558, "max": 13539.567}},
+   "uptime_before": "15:45:39 up  4:13,  0 users,  load average: 1.64, 1.92, 1.95",
+   "window_status_at_end": [{"writes": "0-1000", "median": 11.786, "engrams": 993, "synapses": 15965, "stage": "infant"}, {"writes": "1000-2000", "median": 15.007, "engrams": 1987, "synapses": 31411, "stage": "infant"}, {"writes": "2000-3000", "median": 14.063, "engrams": 2973, "synapses": 45949, "stage": "infant"}, {"writes": "3000-4000", "median": 15.342, "engrams": 3954, "synapses": 60518, "stage": "infant"}, {"writes": "4000-5000", "median": 16.637, "engrams": 4947, "synapses": 74836, "stage": "infant"}, {"writes": "5000-6000", "median": 15.722, "engrams": 5935, "synapses": 89113, "stage": "infant"}, {"writes": "6000-7000", "median": 15.628, "engrams": 6927, "synapses": 103380, "stage": "infant"}, {"writes": "7000-8000", "median": 16.164, "engrams": 7908, "synapses": 117208, "stage": "infant"}, {"writes": "8000-9000", "median": 16.027, "engrams": 8903, "synapses": 131242, "stage": "infant"}, {"writes": "9000-10000", "median": 15.747, "engrams": 9871, "synapses": 2266300, "stage": "infant"}],
+   "slow_writes_over_200ms": [{"write": 8472, "ms": 221.463, "stages_ms_over_5": {"w.i.separation_gate": 10.67, "w.i.separate_and_encode": 208.728, "w.internal": 220.571}}, {"write": 9618, "ms": 13539.567, "stages_ms_over_5": {"w.i.separation_gate": 10.052, "w.i.pressure_compact": 13524.225, "w.internal": 13538.746}}],
+   "note": "hot-path compaction fires at synapse pressure >= 0.7 of stage max (Infant: 200k) -> write 9,618 here; merges add bridge synapses (131,242 -> 2,266,300)",
+   "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/probe/lme_staged_after_10k.json"
+  },
+  "before_lme_10000": "no JSON: the run stalled at write 9,526 (first hot-path compaction, did not return in > 21.5 min) and was killed (probe/lme_staged.log, probe/lme_staged_STALL_NOTE.json)",
+  "rejected_attempt": {
+   "what": "gate peer screening by an intersection/|probe| upper bound before building the peer word set (exact, but slower)",
+   "after_lme_5000_stage_mean_ms_last_window_gate": 13.5197,
+   "kept_build_same_window_gate": 10.8328,
+   "fill_median_ms": 17.625,
+   "raw_file": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/probe/lme_staged_after2.json",
+   "status": "reverted, not committed (code kept at probe/separation_gate_bound_attempt.rs)"
+  }
+ },
+ "stalls": {
+  "probe_lme_before": {
+   "run": "probe/lme_staged (baseline M2 head 9505b2cf + write stage timers only), LME-S, --timeout-s 1500",
+   "started_fill": "2026-12-11 ~13:48:54 IST",
+   "last_window_logged": "9500 writes at 691.6 s",
+   "wal_records_at_kill": 9526,
+   "note_wal": "one WAL record is appended before each write runs, so write #9526 (1-based) was the stalled one; 9525 had completed",
+   "store_files_last_modified": "2026-12-11 14:00:28 IST",
+   "killed_at": "2026-12-11 14:22 IST",
+   "observation": "one experience() call did not return for >21.5 min (14:00:28 -> 14:22), process at ~100% CPU (33:21 CPU time over 33:27 elapsed), no store writes; the harness timeout cannot interrupt a native call, so the process was killed. JSON for this run was never written (harness writes it at the end); per-window numbers are in lme_staged.log."
+  },
+  "matrix_lme_10000_before": {
+   "run": "matrix/lme_10000_before (wheel 9505b2cf), started 2026-12-11T14:56:13+05:30",
+   "last_completed_window": "9000 writes at 643.985 s (15:07:01)",
+   "store_files_last_modified": "15:07:51",
+   "wal_records_at_15_17_15": 9635,
+   "stalled_write": "write #9635 (1-based; one WAL record is appended before each write runs), stuck since 15:07:51",
+   "end": "killed by the outer `timeout 1650` (about 15:23:43); the harness never wrote its JSON"
+  }
+ },
+ "not_measured_or_unexplained": [
+  "LME-S 10,000 on the baseline never completes (stalls at the first hot-path compaction, ~9.6k)",
+  "baseline compaction time at ~9.6k engrams (only 1k/2k/3k fingerprint points and the > 21.5 min stall)",
+  "cause of the 3,550 ms write at LME-S write 2,524 in matrix lme_10000_after (not compaction: run ended at 135,297 synapses, below the ~140k trigger; no stage timers in that run)",
+  "fixed-build behaviour past the second 600 s compaction window",
+  "< 5 ms per write on LME-S: not met (median 14.492 ms at 5,000)"
+ ],
+ "tests": {
+  "cargo_test_fluctlightdb": {
+   "passed": 486,
+   "failed": 0,
+   "ignored": 10,
+   "binaries": 52,
+   "toolchain": "rustc 1.100.1",
+   "log": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/cargo_test_fluctlightdb_after.log",
+   "m2_head_record": "477 passed, 0 failed, 9 ignored (benchmarks/results/m2_recall_latency_2026-12-11.md; not re-run here); +9 new tests, +1 ignored (write_fingerprint)"
+  },
+  "python_sdk_unittest": {
+   "ran": 35,
+   "passed": 30,
+   "failed": 0,
+   "skipped": 5,
+   "venv": "venvs/write-after-sdktest (after wheel + sdks/python[mcp])",
+   "log": "/workspace/fluctlight-milestones/artifacts/perf-write-throughput/sdk_python_tests_after.log"
+  },
+  "rustfmt": "not run: rustfmt is not installed for either toolchain on this box"
+ }
+}

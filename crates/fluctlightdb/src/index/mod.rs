@@ -249,6 +249,16 @@ impl RecallIndex {
         }
     }
 
+    /// Test hook: make every lexical candidate query fail (sidecar backend only).
+    #[cfg(test)]
+    pub(crate) fn break_lexical_for_test(&self) {
+        if let IndexBackend::Sidecar(s) = &*self.backend.lock().unwrap() {
+            s.drop_fts_for_test();
+        } else {
+            panic!("break_lexical_for_test needs the sidecar backend");
+        }
+    }
+
     pub fn uses_sidecar(&self) -> bool {
         self.path.is_some()
     }
