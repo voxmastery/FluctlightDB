@@ -73,10 +73,10 @@ struct MergeResult {
 /// `j` (in store order) for which [`should_merge`] holds against the keeper as it stands.
 ///
 /// This used to test every pair, O(n²) `should_merge` calls each re-deriving two clean
-/// content codes. On the write hot path (`compact_internal`, rate-limited to once per
-/// `FLUCTLIGHT_HOTPATH_COMPACT_GAP_SECS` of wall time, stamped when a compaction *starts*)
-/// that grew past the gap at ~9.7k LongMemEval-S engrams, after which every write ran a
-/// full compaction. Now `should_merge` is only called for pairs that *can* return true;
+/// content codes. It runs on the write hot path (`compact_internal` once synapse pressure
+/// reaches 0.7; a brain that never sleeps stays at stage Infant, so that is ~140k
+/// synapses, ~9.6k LongMemEval-S engrams), where the write that triggered it did not
+/// return within 21.5 min. Now `should_merge` is only called for pairs that *can* return true;
 /// every skipped pair provably returns false, so the merges, their order and every side
 /// effect are the same as the all-pairs loop (`merge_similar_engrams_reference` in the
 /// tests). `should_merge` is true only if
