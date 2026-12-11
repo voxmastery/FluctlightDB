@@ -94,6 +94,7 @@ pub mod sleep_trigger;
 pub mod somnus;
 pub mod spectrum;
 pub mod stage_schedule;
+pub mod stage_timer;
 pub mod storage;
 pub mod store;
 pub mod store_lock;

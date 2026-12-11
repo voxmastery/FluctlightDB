@@ -1,0 +1,389 @@
+{
+  "latency": {
+    "locomo_500": {
+      "before_fix_raw_cues": {
+        "median_ms": 12.19,
+        "p95_ms": 14.63,
+        "engrams_scored_median": 500.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 11.42,
+        "fts_candidate_fetch_ms_median": 0.14,
+        "graph_spread_ms_median": 0.04,
+        "engram_filter_scan_ms_median": 0.01,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 12.29,
+        "p95_ms": 17.64,
+        "engrams_scored_median": 374.5,
+        "fts_candidates_median": 374.5,
+        "score_candidates_ms_median": 9.8,
+        "fts_candidate_fetch_ms_median": 1.74,
+        "graph_spread_ms_median": 0.04,
+        "engram_filter_scan_ms_median": 0.04,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      }
+    },
+    "locomo_1000": {
+      "before_fix_raw_cues": {
+        "median_ms": 17.63,
+        "p95_ms": 25.21,
+        "engrams_scored_median": 1000.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 16.6,
+        "fts_candidate_fetch_ms_median": 0.14,
+        "graph_spread_ms_median": 0.14,
+        "engram_filter_scan_ms_median": 0.01,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 11.16,
+        "p95_ms": 17.48,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 8.62,
+        "fts_candidate_fetch_ms_median": 1.56,
+        "graph_spread_ms_median": 0.21,
+        "engram_filter_scan_ms_median": 0.06,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      },
+      "after_fix_raw_cues": {
+        "median_ms": 12.21,
+        "p95_ms": 15.93,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 9.71,
+        "fts_candidate_fetch_ms_median": 1.73,
+        "graph_spread_ms_median": 0.04,
+        "engram_filter_scan_ms_median": 0.07,
+        "source": "bench_latency_2026-12-09_after_fix_raw_cues.json"
+      }
+    },
+    "locomo_2000": {
+      "before_fix_raw_cues": {
+        "median_ms": 33.87,
+        "p95_ms": 48.39,
+        "engrams_scored_median": 2000.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 31.15,
+        "fts_candidate_fetch_ms_median": 0.16,
+        "graph_spread_ms_median": 0.65,
+        "engram_filter_scan_ms_median": 0.03,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 15.11,
+        "p95_ms": 21.16,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 11.18,
+        "fts_candidate_fetch_ms_median": 2.42,
+        "graph_spread_ms_median": 0.39,
+        "engram_filter_scan_ms_median": 0.17,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      }
+    },
+    "locomo_5000": {
+      "before_fix_raw_cues": {
+        "median_ms": 83.54,
+        "p95_ms": 118.12,
+        "engrams_scored_median": 5000.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 76.33,
+        "fts_candidate_fetch_ms_median": 0.15,
+        "graph_spread_ms_median": 1.81,
+        "engram_filter_scan_ms_median": 0.08,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 16.67,
+        "p95_ms": 25.93,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 9.99,
+        "fts_candidate_fetch_ms_median": 3.41,
+        "graph_spread_ms_median": 1.27,
+        "engram_filter_scan_ms_median": 0.4,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      },
+      "after_fix_raw_cues": {
+        "median_ms": 12.92,
+        "p95_ms": 18.87,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 8.4,
+        "fts_candidate_fetch_ms_median": 2.94,
+        "graph_spread_ms_median": 0.28,
+        "engram_filter_scan_ms_median": 0.33,
+        "source": "bench_latency_2026-12-09_after_fix_raw_cues.json"
+      }
+    },
+    "longmemeval_500": {
+      "before_fix_raw_cues": {
+        "median_ms": 26.67,
+        "p95_ms": 37.46,
+        "engrams_scored_median": 497.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 26.0,
+        "fts_candidate_fetch_ms_median": 0.14,
+        "graph_spread_ms_median": 0.02,
+        "engram_filter_scan_ms_median": 0.01,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 28.18,
+        "p95_ms": 40.23,
+        "engrams_scored_median": 370.0,
+        "fts_candidates_median": 370.0,
+        "score_candidates_ms_median": 25.78,
+        "fts_candidate_fetch_ms_median": 1.61,
+        "graph_spread_ms_median": 0.02,
+        "engram_filter_scan_ms_median": 0.04,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      }
+    },
+    "longmemeval_1000": {
+      "before_fix_raw_cues": {
+        "median_ms": 58.29,
+        "p95_ms": 83.33,
+        "engrams_scored_median": 992.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 57.37,
+        "fts_candidate_fetch_ms_median": 0.15,
+        "graph_spread_ms_median": 0.11,
+        "engram_filter_scan_ms_median": 0.02,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 49.85,
+        "p95_ms": 74.56,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 46.36,
+        "fts_candidate_fetch_ms_median": 2.65,
+        "graph_spread_ms_median": 0.15,
+        "engram_filter_scan_ms_median": 0.09,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      },
+      "after_fix_raw_cues": {
+        "median_ms": 43.23,
+        "p95_ms": 67.27,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 40.16,
+        "fts_candidate_fetch_ms_median": 2.35,
+        "graph_spread_ms_median": 0.02,
+        "engram_filter_scan_ms_median": 0.08,
+        "source": "bench_latency_2026-12-09_after_fix_raw_cues.json"
+      }
+    },
+    "longmemeval_2000": {
+      "before_fix_raw_cues": {
+        "median_ms": 130.38,
+        "p95_ms": 170.76,
+        "engrams_scored_median": 1986.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 127.42,
+        "fts_candidate_fetch_ms_median": 0.18,
+        "graph_spread_ms_median": 0.61,
+        "engram_filter_scan_ms_median": 0.04,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 48.44,
+        "p95_ms": 67.87,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 42.06,
+        "fts_candidate_fetch_ms_median": 3.95,
+        "graph_spread_ms_median": 0.37,
+        "engram_filter_scan_ms_median": 0.17,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      }
+    },
+    "longmemeval_5000": {
+      "before_fix_raw_cues": {
+        "median_ms": 295.36,
+        "p95_ms": 388.76,
+        "engrams_scored_median": 4944.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 290.67,
+        "fts_candidate_fetch_ms_median": 0.15,
+        "graph_spread_ms_median": 0.26,
+        "engram_filter_scan_ms_median": 0.08,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 44.01,
+        "p95_ms": 61.39,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 36.6,
+        "fts_candidate_fetch_ms_median": 6.16,
+        "graph_spread_ms_median": 1.31,
+        "engram_filter_scan_ms_median": 0.32,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      },
+      "after_fix_raw_cues": {
+        "median_ms": 74.14,
+        "p95_ms": 97.57,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 60.32,
+        "fts_candidate_fetch_ms_median": 9.31,
+        "graph_spread_ms_median": 0.86,
+        "engram_filter_scan_ms_median": 0.55,
+        "source": "bench_latency_2026-12-09_after_fix_raw_cues.json"
+      }
+    },
+    "longmemeval_10000": {
+      "before_fix_raw_cues": {
+        "median_ms": 728.88,
+        "p95_ms": 1030.24,
+        "engrams_scored_median": 9883.0,
+        "fts_candidates_median": 0.0,
+        "score_candidates_ms_median": 717.47,
+        "fts_candidate_fetch_ms_median": 0.19,
+        "graph_spread_ms_median": 0.65,
+        "engram_filter_scan_ms_median": 0.19,
+        "source": "bench_latency_2026-12-09_raw_cues.json"
+      },
+      "before_fix_stripped_cues_control": {
+        "median_ms": 60.3,
+        "p95_ms": 91.36,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 39.75,
+        "fts_candidate_fetch_ms_median": 11.92,
+        "graph_spread_ms_median": 2.82,
+        "engram_filter_scan_ms_median": 0.77,
+        "source": "bench_latency_2026-12-09_stripped_cues.json"
+      },
+      "after_fix_raw_cues": {
+        "median_ms": 57.61,
+        "p95_ms": 86.62,
+        "engrams_scored_median": 512.0,
+        "fts_candidates_median": 512.0,
+        "score_candidates_ms_median": 41.34,
+        "fts_candidate_fetch_ms_median": 12.69,
+        "graph_spread_ms_median": 1.41,
+        "engram_filter_scan_ms_median": 0.79,
+        "source": "bench_latency_2026-12-09_after_fix_raw_cues.json"
+      }
+    }
+  },
+  "recall": {
+    "activate_before_fix": {
+      "mean_per_question_pct": {
+        "5": 38.86,
+        "10": 45.22,
+        "20": 52.49,
+        "50": 63.74
+      },
+      "pooled_spans_pct": {
+        "5": 31.08,
+        "10": 37.09,
+        "20": 44.26,
+        "50": 55.88
+      },
+      "questions": 1982,
+      "source": "locomo_activate_recall_2026-12-09_before_fix.json"
+    },
+    "activate_after_fix": {
+      "mean_per_question_pct": {
+        "5": 39.97,
+        "10": 47.19,
+        "20": 53.16,
+        "50": 63.94
+      },
+      "pooled_spans_pct": {
+        "5": 32.01,
+        "10": 38.54,
+        "20": 44.69,
+        "50": 55.95
+      },
+      "questions": 1982,
+      "source": "locomo_activate_recall_2026-12-09_after_fix.json"
+    },
+    "chorus_maxsim_after_fix": {
+      "recall_at_k": {
+        "5": 72.58,
+        "10": 79.96,
+        "20": 85.58,
+        "50": 91.81,
+        "150": 96.8
+      },
+      "source": "locomo_engine_maxsim_2026-12-09_after_fix.json"
+    }
+  },
+  "profile_top3": {
+    "locomo_1000": [
+      {
+        "self_pct": 27.73,
+        "self_ms_per_recall": 4.7,
+        "symbol": "<hashbrown::map::HashMap<fluctlightdb::id::NeuronId, (), std::hash::random::RandomState>>::insert                       "
+      },
+      {
+        "self_pct": 23.75,
+        "self_ms_per_recall": 4.02,
+        "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<&fluctlightdb::engram::Engram>, fluctlightdb::activation::activa"
+      },
+      {
+        "self_pct": 17.87,
+        "self_ms_per_recall": 3.03,
+        "symbol": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&fluctlightdb::id::NeuronId>                    "
+      }
+    ],
+    "locomo_5000": [
+      {
+        "self_pct": 27.19,
+        "self_ms_per_recall": 22.64,
+        "symbol": "<hashbrown::map::HashMap<fluctlightdb::id::NeuronId, (), std::hash::random::RandomState>>::insert                       "
+      },
+      {
+        "self_pct": 24.07,
+        "self_ms_per_recall": 20.04,
+        "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<&fluctlightdb::engram::Engram>, fluctlightdb::activation::activa"
+      },
+      {
+        "self_pct": 17.4,
+        "self_ms_per_recall": 14.49,
+        "symbol": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&fluctlightdb::id::NeuronId>                    "
+      }
+    ],
+    "longmemeval_1000": [
+      {
+        "self_pct": 30.92,
+        "self_ms_per_recall": 20.8,
+        "symbol": "<hashbrown::map::HashMap<fluctlightdb::id::NeuronId, (), std::hash::random::RandomState>>::insert                       "
+      },
+      {
+        "self_pct": 26.68,
+        "self_ms_per_recall": 17.95,
+        "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<&fluctlightdb::engram::Engram>, fluctlightdb::activation::activa"
+      },
+      {
+        "self_pct": 18.34,
+        "self_ms_per_recall": 12.34,
+        "symbol": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&fluctlightdb::id::NeuronId>                    "
+      }
+    ],
+    "longmemeval_5000": [
+      {
+        "self_pct": 30.72,
+        "self_ms_per_recall": 99.74,
+        "symbol": "<hashbrown::map::HashMap<fluctlightdb::id::NeuronId, (), std::hash::random::RandomState>>::insert                       "
+      },
+      {
+        "self_pct": 27.6,
+        "self_ms_per_recall": 89.6,
+        "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<&fluctlightdb::engram::Engram>, fluctlightdb::activation::activa"
+      },
+      {
+        "self_pct": 18.06,
+        "self_ms_per_recall": 58.65,
+        "symbol": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&fluctlightdb::id::NeuronId>                    "
+      }
+    ]
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "perf_data": "/tmp/prof/perf_longmemeval_5000.data",
+  "dataset": "longmemeval",
+  "size": 5000,
+  "recalls_profiled": 600,
+  "sample_hz": 1999.0,
+  "total_samples": 389387,
+  "profiled_wall_ms_per_recall_est": 324.6514924128731,
+  "bench_median_ms": 316.33745999988605,
+  "bench_p95_ms": 406.82204190020457,
+  "note": "perf attached only during the recall loop (after ingest); stage timers off; self time (--no-children)",
+  "top": [
+    {
+      "rank": 1,
+      "self_pct": 30.72,
+      "samples": 119634,
+      "space": "user",
+      "self_ms_per_recall": 99.74487243621812,
+      "symbol": "<hashbrown::map::HashMap<fluctlightdb::id::NeuronId, (), std::hash::random::RandomState>>::insert                                                                                                                                                                                                                                          -      -"
+    },
+    {
+      "rank": 2,
+      "self_pct": 27.6,
+      "samples": 107468,
+      "space": "user",
+      "self_ms_per_recall": 89.60146740036686,
+      "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<&fluctlightdb::engram::Engram>, fluctlightdb::activation::activate_from_hybrid::{closure#2}> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::find::check<fluctlightdb::types::RecallResult, &mut fluctlightdb::activation::activate_from_hybrid::{closure#3}>::{closure#0}, core::ops::control_flow::ControlFlow<fluctlightdb::types::RecallResult>>                                                -      -"
+    },
+    {
+      "rank": 3,
+      "self_pct": 18.06,
+      "samples": 70340,
+      "space": "user",
+      "self_ms_per_recall": 58.64598966149742,
+      "symbol": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&fluctlightdb::id::NeuronId>                                                                                                                                                                                                                                            -      -"
+    },
+    {
+      "rank": 4,
+      "self_pct": 15.95,
+      "samples": 62122,
+      "space": "user",
+      "self_ms_per_recall": 51.79423044855761,
+      "symbol": "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write                                                                                                                                                                                                                                                        -      -"
+    },
+    {
+      "rank": 5,
+      "self_pct": 3.05,
+      "samples": 11860,
+      "space": "user",
+      "self_ms_per_recall": 9.888277472069367,
+      "symbol": "<fluctlightdb::engram::Engram>::cue_overlap                                                                                                                                                                                                                                                                                                                                    -      -"
+    },
+    {
+      "rank": 6,
+      "self_pct": 1.26,
+      "samples": 4922,
+      "space": "user",
+      "self_ms_per_recall": 4.103718525929632,
+      "symbol": "__memmove_avx512_unaligned_erms                                                                                                                                                                                                                                                                                                                                                                        -      -"
+    },
+    {
+      "rank": 7,
+      "self_pct": 0.75,
+      "samples": 2928,
+      "space": "user",
+      "self_ms_per_recall": 2.4412206103051526,
+      "symbol": "_int_malloc                                                                                                                                                                                                                                                                                                                                                                                            -      -"
+    },
+    {
+      "rank": 8,
+      "self_pct": 0.33,
+      "samples": 1274,
+      "space": "user",
+      "self_ms_per_recall": 1.0621977655494412,
+      "symbol": "<core::iter::adapters::map::Map<core::slice::iter::Iter<u32>, <fluctlightdb::graph::BrainGraph>::neighbors::{closure#0}> as core::iter::traits::iterator::Iterator>::next                                                                                                                                                                                          -      -"
+    },
+    {
+      "rank": 9,
+      "self_pct": 0.25,
+      "samples": 992,
+      "space": "user",
+      "self_ms_per_recall": 0.8270802067700517,
+      "symbol": "unlink_chunk.isra.0                                                                                                                                                                                                                                                                                                                                                                                    -      -"
+    },
+    {
+      "rank": 10,
+      "self_pct": 0.22,
+      "samples": 863,
+      "space": "user",
+      "self_ms_per_recall": 0.7195264298816075,
+      "symbol": "getenv                                                                                                                                                                                                                                                                                                                                                                                                 -      -"
+    }
+  ]
+}
