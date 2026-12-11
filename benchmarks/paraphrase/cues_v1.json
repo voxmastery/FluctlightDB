@@ -1,0 +1,408 @@
+{
+ "version": "v1",
+ "source": "LoCoMo locomo10.json",
+ "source_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+ "normalizer": "benchmarks/paraphrase/lexnorm.py",
+ "cues": [
+  {
+   "id": "p00",
+   "conversation_id": "conv-26",
+   "gold_dia_id": "D2:2",
+   "original_question": "What did the charity race raise awareness for?",
+   "cue": "Which cause was that fundraising run meant to highlight?",
+   "gold_turn": "Caroline: That charity race sounds great, Mel! Making a difference & raising awareness for mental health is super rewarding - I'm really proud of you for taking part!"
+  },
+  {
+   "id": "p01",
+   "conversation_id": "conv-26",
+   "gold_dia_id": "D2:3",
+   "original_question": "What did Melanie realize after the charity race?",
+   "cue": "What lesson did the mother learn following that sponsored jog?",
+   "gold_turn": "Melanie: Thanks, Caroline! The event was really thought-provoking. I'm starting to realize that self-care is really important. It's a journey for me, but when I look after myself, I'm able to better look after my family."
+  },
+  {
+   "id": "p02",
+   "conversation_id": "conv-26",
+   "gold_dia_id": "D2:5",
+   "original_question": "How does Melanie prioritize self-care?",
+   "cue": "Which pastimes does she use to unwind?",
+   "gold_turn": "Melanie: Yeah, it's tough. So I'm carving out some me-time each day - running, reading, or playing my violin - which refreshes me and helps me stay present for my fam!"
+  },
+  {
+   "id": "p03",
+   "conversation_id": "conv-26",
+   "gold_dia_id": "D2:8",
+   "original_question": "What are Caroline's plans for the summer?",
+   "cue": "What is she looking into over the summer to start raising children?",
+   "gold_turn": "Caroline: Researching adoption agencies — it's been a dream to have a family and give a loving home to kids who need it."
+  },
+  {
+   "id": "p04",
+   "conversation_id": "conv-26",
+   "gold_dia_id": "D2:12",
+   "original_question": "What type of individuals does the adoption agency Caroline is considering support?",
+   "cue": "Which community does the agency she picked serve?",
+   "gold_turn": "Caroline: I chose them 'cause they help LGBTQ+ folks with adoption. Their inclusivity and support really spoke to me."
+  },
+  {
+   "id": "p05",
+   "conversation_id": "conv-30",
+   "gold_dia_id": "D1:9",
+   "original_question": "What is Gina's favorite style of dance?",
+   "cue": "Which kind of choreography does the shop owner love best?",
+   "gold_turn": "Gina: Yeah, me too! Contemporary dance is so expressive and graceful - it really speaks to me."
+  },
+  {
+   "id": "p06",
+   "conversation_id": "conv-30",
+   "gold_dia_id": "D1:8",
+   "original_question": "What is Jon's favorite style of dance?",
+   "cue": "Which movement genre does the studio founder prefer?",
+   "gold_turn": "Jon: Cool, Gina! I love all dances, but contemporary is my top pick. It's so expressive and powerful! What's your fave?"
+  },
+  {
+   "id": "p07",
+   "conversation_id": "conv-30",
+   "gold_dia_id": "D1:17",
+   "original_question": "What was Gina's favorite dancing memory?",
+   "cue": "What is her proudest recollection from performing as a teenager?",
+   "gold_turn": "Gina: I used to compete in a few dance competitions and shows - my fav memory was when my team won first place at a regionals at age fifteen. It was an awesome feeling of accomplishment!"
+  },
+  {
+   "id": "p08",
+   "conversation_id": "conv-30",
+   "gold_dia_id": "D1:19",
+   "original_question": "What kind of dance piece did Gina's team perform to win first place?",
+   "cue": "Which routine earned her group the championship?",
+   "gold_turn": "Gina: Thanks! We just did a contemporary piece called \"Finding Freedom.\" It was really emotional and powerful."
+  },
+  {
+   "id": "p09",
+   "conversation_id": "conv-30",
+   "gold_dia_id": "D1:25",
+   "original_question": "What do the dancers in the photo represent?",
+   "cue": "What do the performers pictured stand for?",
+   "gold_turn": "Gina: Wow, it looks awesome! Are they yours at the festival? They're so graceful!"
+  },
+  {
+   "id": "p10",
+   "conversation_id": "conv-41",
+   "gold_dia_id": "D1:8",
+   "original_question": "What is John's main focus in local politics?",
+   "cue": "Which civic issues is he campaigning on?",
+   "gold_turn": "John: I'm passionate about improving education and infrastructure in our community. Those are my main focuses."
+  },
+  {
+   "id": "p11",
+   "conversation_id": "conv-41",
+   "gold_dia_id": "D1:10",
+   "original_question": "What sparked John's interest in improving education and infrastructure in the community?",
+   "cue": "Why does the candidate care about classrooms and roads?",
+   "gold_turn": "John: Growing up, I saw how lack of education and crumbling infrastructure affected my neighborhood. I don't want future generations to go through that, so I think schools and infrastructure should be funded properly. Here's a pic of a school last year, after they got the funding."
+  },
+  {
+   "id": "p12",
+   "conversation_id": "conv-41",
+   "gold_dia_id": "D1:12",
+   "original_question": "How did the extra funding help the school shown in the photo shared by John?",
+   "cue": "What did the extra money change at that campus?",
+   "gold_turn": "John: It enabled needed repairs and renovations, making the learning environment safer and more modern for students."
+  },
+  {
+   "id": "p13",
+   "conversation_id": "conv-41",
+   "gold_dia_id": "D1:3",
+   "original_question": "What type of workout class did Maria start doing in December 2023?",
+   "cue": "Which exercise session did she recently take up?",
+   "gold_turn": "Maria: Been busy volunteering at the homeless shelter and keeping fit. Just started doing aerial yoga, it's great. Have you tried any other cool workout classes?"
+  },
+  {
+   "id": "p14",
+   "conversation_id": "conv-41",
+   "gold_dia_id": "D2:1",
+   "original_question": "What did Maria donate to a homeless shelter in December 2023?",
+   "cue": "What vehicle did she give away to the charity for unhoused people?",
+   "gold_turn": "Maria: Hey John, been a few days since we chatted. In the meantime, I donated my old car to a homeless shelter I volunteer at yesterday. How's the campaign going? I'm keen to hearabout it."
+  },
+  {
+   "id": "p15",
+   "conversation_id": "conv-42",
+   "gold_dia_id": "D9:12",
+   "original_question": "What is Nate's favorite movie trilogy?",
+   "cue": "Which three-film saga does the gamer adore?",
+   "gold_turn": "Nate: Yeah, for sure! This trilogy is one of my faves. The world building, battles, and storytelling always blow me away!"
+  },
+  {
+   "id": "p16",
+   "conversation_id": "conv-42",
+   "gold_dia_id": "D9:14",
+   "original_question": "What is Nate's favorite book series about?",
+   "cue": "What is the novel saga he recommends about?",
+   "gold_turn": "Nate: I love this series. It has adventures, magic, and great characters - it's a must-read!"
+  },
+  {
+   "id": "p17",
+   "conversation_id": "conv-42",
+   "gold_dia_id": "D10:2",
+   "original_question": "What kind of lighting does Nate's gaming room have?",
+   "cue": "How is his video game den lit?",
+   "gold_turn": "Nate: Glad to hear you enjoyed it! It's probably the greatest trilogy of all time! As for me, life's been ok, just taking care of this."
+  },
+  {
+   "id": "p18",
+   "conversation_id": "conv-42",
+   "gold_dia_id": "D1:13",
+   "original_question": "What type of movies does Nate enjoy watching the most?",
+   "cue": "Which film categories does he prefer watching?",
+   "gold_turn": "Nate: I love action and sci-fi movies, the effects are so cool! What about you, what's your favorite genre?"
+  },
+  {
+   "id": "p19",
+   "conversation_id": "conv-42",
+   "gold_dia_id": "D2:3",
+   "original_question": "What did Joanna just finish last Friday on 23 January, 2022?",
+   "cue": "What writing did she complete at the end of the week?",
+   "gold_turn": "Joanna: Woo! I finally finished my first full screenplay and printed it last Friday. I've been working on for a while, such a relief to have it all done!"
+  },
+  {
+   "id": "p20",
+   "conversation_id": "conv-43",
+   "gold_dia_id": "D1:5",
+   "original_question": "Which team did John sign with on 21 May, 2023?",
+   "cue": "Which club did the hoops athlete sign on with in spring?",
+   "gold_turn": "John: The Minnesota Wolves! I can't wait to play with them!"
+  },
+  {
+   "id": "p21",
+   "conversation_id": "conv-43",
+   "gold_dia_id": "D1:7",
+   "original_question": "What is John's position on the team he signed with?",
+   "cue": "What role does he have on his new squad?",
+   "gold_turn": "John: I'm a shooting guard for the team and our season opener is next week - so excited!"
+  },
+  {
+   "id": "p22",
+   "conversation_id": "conv-43",
+   "gold_dia_id": "D1:11",
+   "original_question": "What challenge did John encounter during pre-season training?",
+   "cue": "What difficulty did the athlete face in the training camp before games began?",
+   "gold_turn": "John: Fitting into the new team's style of play was a challenge during pre-season."
+  },
+  {
+   "id": "p23",
+   "conversation_id": "conv-43",
+   "gold_dia_id": "D1:16",
+   "original_question": "What aspects of the Harry Potter universe will be discussed in John's fan project collaborations?",
+   "cue": "Which topics from the boy-wizard books will the joint project talk about?",
+   "gold_turn": "Tim: Thanks! We'll be discussing various aspects of the Harry Potter universe, like characters, spells, and magical creatures. It's great to see fans coming together for this."
+  },
+  {
+   "id": "p24",
+   "conversation_id": "conv-43",
+   "gold_dia_id": "D2:1",
+   "original_question": "What forum did Tim join recently?",
+   "cue": "Which online community did he sign up for lately?",
+   "gold_turn": "Tim: Last night I joined a fantasy literature forum and had a great talk about my fave books. It was so enriching!"
+  },
+  {
+   "id": "p25",
+   "conversation_id": "conv-44",
+   "gold_dia_id": "D1:16",
+   "original_question": "Which specific type of bird mesmerizes Andrew?",
+   "cue": "Which raptor does he find captivating?",
+   "gold_turn": "Andrew: Eagles have always mesmerized me; they're so strong and graceful!"
+  },
+  {
+   "id": "p26",
+   "conversation_id": "conv-44",
+   "gold_dia_id": "D2:18",
+   "original_question": "What did Andrew express missing about exploring nature trails with his family's dog?",
+   "cue": "What outdoor activity with the household pup does he long for?",
+   "gold_turn": "Andrew: That pic is so cute! It would be fun to hang out with a dog, cuddling away. Got me thinking of my old hiking pics and how much I miss exploring nature trails with my family's dog. Ah, the peaceful moments out in nature!"
+  },
+  {
+   "id": "p27",
+   "conversation_id": "conv-44",
+   "gold_dia_id": "D3:17",
+   "original_question": "What kind of pastries did Andrew and his girlfriend have at the cafe?",
+   "cue": "Which baked goods did the couple eat at the coffee shop?",
+   "gold_turn": "Andrew: They taste great too! We had some delicious croissants, muffins, and tarts! It was amazing!"
+  },
+  {
+   "id": "p28",
+   "conversation_id": "conv-44",
+   "gold_dia_id": "D3:26",
+   "original_question": "What kind of flowers does Audrey have a tattoo of?",
+   "cue": "Which blossoms are inked on her skin?",
+   "gold_turn": "Audrey: I know right? They mean the world to me. So much that I got tattoos of them on my arm."
+  },
+  {
+   "id": "p29",
+   "conversation_id": "conv-44",
+   "gold_dia_id": "D4:21",
+   "original_question": "What does Audrey do during dog playdates in the park?",
+   "cue": "What does she do with her pups at the green space?",
+   "gold_turn": "Audrey: When I take them out, we usually play fetch with a ball or frisbee. They love chasing it! We also meet other dog owners in the park and have a doggie playdate. It's a great way for me to chat with people and for them to make new friends."
+  },
+  {
+   "id": "p30",
+   "conversation_id": "conv-47",
+   "gold_dia_id": "D1:8",
+   "original_question": "What programming languages has James worked with?",
+   "cue": "Which coding languages is he familiar with?",
+   "gold_turn": "James: I've worked with Python and C++. I've built a website and also created some game mods. Here is one example."
+  },
+  {
+   "id": "p31",
+   "conversation_id": "conv-47",
+   "gold_dia_id": "D1:14",
+   "original_question": "What type of mobile application does James plan to build with John?",
+   "cue": "What sort of mobile software is he planning with his friend?",
+   "gold_turn": "James: Max and Daisy. Will be actually cool to build an app for dog walking and pet care. The goal is to connect pet owners with reliable dog walkers and provide helpful information on pet care."
+  },
+  {
+   "id": "p32",
+   "conversation_id": "conv-47",
+   "gold_dia_id": "D1:16",
+   "original_question": "How does James plan to make his dog-sitting app unique?",
+   "cue": "What will distinguish his canine-sitting application from others?",
+   "gold_turn": "James: Thanks, John! The personal touch really sets it apart. Users can add their pup's preferences/needs - just like they were customizing it for them. Making it unique for each owner and pup."
+  },
+  {
+   "id": "p33",
+   "conversation_id": "conv-47",
+   "gold_dia_id": "D2:12",
+   "original_question": "What has John mostly found with the metal detector so far?",
+   "cue": "What has his treasure-hunting gadget turned up so far?",
+   "gold_turn": "John: Mostly just bottle caps, but a couple of times I found coins, and once even a gold ring."
+  },
+  {
+   "id": "p34",
+   "conversation_id": "conv-47",
+   "gold_dia_id": "D2:19",
+   "original_question": "What did James offer to do for John regarding pets?",
+   "cue": "What did he volunteer to do regarding adopting an animal for his buddy?",
+   "gold_turn": "James: A pet would truly be great for you! They bring so much love and companionship. If you're interested, I can help find the perfect one for you - you'd make a great pet parent!"
+  },
+  {
+   "id": "p35",
+   "conversation_id": "conv-48",
+   "gold_dia_id": "D7:7",
+   "original_question": "How long have Jolene and her partner been together?",
+   "cue": "How long has the couple been dating?",
+   "gold_turn": "Jolene: We're not married yet but we've been together for three years. We're taking it slow and loving the ride. This ring on his hand is just a decoration, not a wedding ring."
+  },
+  {
+   "id": "p36",
+   "conversation_id": "conv-48",
+   "gold_dia_id": "D13:17",
+   "original_question": "How long has Jolene been doing yoga and meditation?",
+   "cue": "For what duration has she practiced mindfulness and stretching?",
+   "gold_turn": "Jolene: I've been doing them sporadically for about 3 years now and they've had a real positive effect on me."
+  },
+  {
+   "id": "p37",
+   "conversation_id": "conv-48",
+   "gold_dia_id": "D24:6",
+   "original_question": "When did Jolene's parents give her first console?",
+   "cue": "At what age did she receive her first console from mom and dad?",
+   "gold_turn": "Jolene: Our loved ones sure are supportive! When I was 10, my parents got me that and it was the start of my passion for video games."
+  },
+  {
+   "id": "p38",
+   "conversation_id": "conv-48",
+   "gold_dia_id": "D1:2",
+   "original_question": "What project did Jolene finish last week before 23 January, 2023?",
+   "cue": "What assignment did she wrap up recently?",
+   "gold_turn": "Jolene: Hi Deb! Good to meet you! Yeah, my week's been busy. I finished an electrical engineering project last week - took a lot of work, but it's done now. Anything fun happening for you?"
+  },
+  {
+   "id": "p39",
+   "conversation_id": "conv-48",
+   "gold_dia_id": "D2:24",
+   "original_question": "When did Jolene buy her pet snake?",
+   "cue": "When did she acquire her reptile?",
+   "gold_turn": "Jolene: I bought it a year ago in Paris."
+  },
+  {
+   "id": "p40",
+   "conversation_id": "conv-49",
+   "gold_dia_id": "D1:2",
+   "original_question": "What type of car did Evan get after his old Prius broke down?",
+   "cue": "Which vehicle replaced his broken hybrid?",
+   "gold_turn": "Evan: Hey Sam! Good to see you! Yeah, I just got back from a trip with my family in my new Prius."
+  },
+  {
+   "id": "p41",
+   "conversation_id": "conv-49",
+   "gold_dia_id": "D1:16",
+   "original_question": "How did Evan get into watercolor painting?",
+   "cue": "How did he start with watercolors?",
+   "gold_turn": "Evan: My friend got me into it and gave me some advice, and I was hooked right away!"
+  },
+  {
+   "id": "p42",
+   "conversation_id": "conv-49",
+   "gold_dia_id": "D1:14",
+   "original_question": "What did Evan start doing a few years back as a stress-buster?",
+   "cue": "Which hobby did he pick up to relax?",
+   "gold_turn": "Evan: Yep, it's a great stress-buster. I started doing this a few years back."
+  },
+  {
+   "id": "p43",
+   "conversation_id": "conv-49",
+   "gold_dia_id": "D1:18",
+   "original_question": "What advice did Evan give Sam about finding a passion?",
+   "cue": "What tip did he share about discovering what you love?",
+   "gold_turn": "Evan: You'll find it, just keep trying new things until something sparks your excitement."
+  },
+  {
+   "id": "p44",
+   "conversation_id": "conv-49",
+   "gold_dia_id": "D2:1",
+   "original_question": "Where did Evan take his family for a road trip on 24 May, 2023?",
+   "cue": "Where did they drive to on vacation?",
+   "gold_turn": "Evan: Hey Sam, good to hear from you! Since we last talked, lots has been happening! Last weekend, I took my family on a road trip to Jasper. It was amazing! We drove through the Icefields Parkway and the glaciers and lakes were gorgeous. I got a shot of a glacier, check it out!"
+  },
+  {
+   "id": "p45",
+   "conversation_id": "conv-50",
+   "gold_dia_id": "D1:15",
+   "original_question": "How long did Calvin plan to stay in Japan?",
+   "cue": "How long is his stay overseas in Asia?",
+   "gold_turn": "Calvin: I'm gonna be in Japan for a few months then off to Boston! I can't wait!"
+  },
+  {
+   "id": "p46",
+   "conversation_id": "conv-50",
+   "gold_dia_id": "D2:10",
+   "original_question": "Which band was Dave's favorite at the music festival in April 2023?",
+   "cue": "Which group did the mechanic enjoy most at the concert event?",
+   "gold_turn": "Dave: Wow, there were so many great bands! If I had to pick a favorite, it would definitely be Aerosmith. Their performance was incredible. I'll show you a pic I took when they were playing."
+  },
+  {
+   "id": "p47",
+   "conversation_id": "conv-50",
+   "gold_dia_id": "D3:1",
+   "original_question": "Where did Calvin attend a music festival in April 2023?",
+   "cue": "In which city was the festival he attended?",
+   "gold_turn": "Calvin: Hey Dave! Long time no see. I just went to an awesome music thingy in Tokyo - so cool!"
+  },
+  {
+   "id": "p48",
+   "conversation_id": "conv-50",
+   "gold_dia_id": "D3:7",
+   "original_question": "What advice did Calvin receive from the producer at the music festival?",
+   "cue": "What guidance did the record executive offer him?",
+   "gold_turn": "Calvin: The producer gave me some advice to stay true to myself and sound unique. It got me thinking about where I want my music to go. It's really motivating!"
+  },
+  {
+   "id": "p49",
+   "conversation_id": "conv-50",
+   "gold_dia_id": "D4:1",
+   "original_question": "What is Dave's new business venture as of 1 May, 2023?",
+   "cue": "What new enterprise did he launch?",
+   "gold_turn": "Dave: Hey Calvin, long time no see! A lot's been happening since we last talked. Guess what? I finally opened my own car maintenance shop! It's so satisfying to have a spot to work on cars - it's like a dream come true! Take a look at the photo."
+  }
+ ]
+}
