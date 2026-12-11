@@ -246,6 +246,9 @@ impl WorldviewAgent {
                     a.confidence
                         .partial_cmp(&b.confidence)
                         .unwrap_or(std::cmp::Ordering::Equal)
+                        // Equal confidence: lexicographically smallest claim wins, so the pick
+                        // never depends on insertion order.
+                        .then_with(|| b.claim.cmp(&a.claim))
                 })
             {
                 broadcast = Some(WorkspaceBroadcast {
@@ -359,6 +362,7 @@ impl WorldviewAgent {
             b.confidence
                 .partial_cmp(&a.confidence)
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.claim.cmp(&b.claim))
         });
         v.truncate(k);
         v
@@ -621,5 +625,54 @@ mod tests {
         assert!(report.belief_count >= 1 || report.belief_upserts >= 1);
         assert!(agent.workspace.is_some() || report.broadcast.is_some());
         assert!(agent.cycle_count >= 1);
+    }
+
+    fn belief(claim: &str, confidence: f32) -> WorldBelief {
+        WorldBelief {
+            claim: claim.into(),
+            tokens: Vec::new(),
+            confidence,
+            support_count: 1,
+            contradict_count: 0,
+            created_tick: 0,
+            updated_tick: 0,
+            evidence: Vec::new(),
+        }
+    }
+
+    fn agent_with(claims: &[&str]) -> WorldviewAgent {
+        WorldviewAgent {
+            beliefs: claims.iter().map(|c| belief(c, 0.6)).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn equal_confidence_top_beliefs_are_order_independent() {
+        let fwd = agent_with(&["alpha harbor", "bravo harbor", "charlie harbor"]);
+        let rev = agent_with(&["charlie harbor", "bravo harbor", "alpha harbor"]);
+        let claims = |a: &WorldviewAgent| -> Vec<String> {
+            a.top_beliefs(2).iter().map(|b| b.claim.clone()).collect()
+        };
+        assert_eq!(claims(&fwd), vec!["alpha harbor", "bravo harbor"]);
+        assert_eq!(claims(&fwd), claims(&rev));
+    }
+
+    #[test]
+    fn equal_confidence_broadcast_winner_is_order_independent() {
+        let attn = AttentionSchema::default();
+        let pred = PredictiveLoop::default();
+        let mut fwd = agent_with(&["alpha harbor", "bravo harbor", "charlie harbor"]);
+        let mut rev = agent_with(&["charlie harbor", "bravo harbor", "alpha harbor"]);
+        let a = fwd
+            .step(1, &attn, &pred, None, None)
+            .broadcast
+            .expect("broadcast");
+        let b = rev
+            .step(1, &attn, &pred, None, None)
+            .broadcast
+            .expect("broadcast");
+        assert_eq!(a.content, "alpha harbor");
+        assert_eq!(a.content, b.content);
     }
 }

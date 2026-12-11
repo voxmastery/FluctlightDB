@@ -268,6 +268,8 @@ impl GlobalWorkspace {
                 a.activation
                     .partial_cmp(&b.activation)
                     .unwrap_or(std::cmp::Ordering::Equal)
+                    // Equal activation: lexicographically smallest content wins (order-independent).
+                    .then_with(|| b.content.cmp(&a.content))
             })
             .cloned();
 
@@ -416,6 +418,7 @@ fn forge_present_moment(
         b.activation
             .partial_cmp(&a.activation)
             .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.content.cmp(&b.content))
     });
 
     let mut constituents = Vec::new();
@@ -562,5 +565,30 @@ mod tests {
         assert!(now.content.contains("harbor"));
         assert!(now.clash_count >= 1 || now.merged);
         assert!(gwt.now.is_some());
+    }
+
+    fn tied(content: &str) -> WorkspaceCandidate {
+        WorkspaceCandidate {
+            content: content.into(),
+            source: WorkspaceSource::Memory,
+            activation: 0.8,
+            tick: 1,
+        }
+    }
+
+    #[test]
+    fn equal_activation_winner_is_order_independent() {
+        let fwd = vec![
+            tied("alpha beacon"),
+            tied("bravo beacon"),
+            tied("charlie beacon"),
+        ];
+        let mut rev = fwd.clone();
+        rev.reverse();
+        let (a, _) = GlobalWorkspace::default().compete(1, fwd);
+        let (b, _) = GlobalWorkspace::default().compete(1, rev);
+        assert_eq!(a.winner.as_ref().unwrap().content, "alpha beacon");
+        assert_eq!(b.winner.as_ref().unwrap().content, "alpha beacon");
+        assert_eq!(a.now, b.now);
     }
 }
