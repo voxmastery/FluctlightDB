@@ -387,17 +387,24 @@ impl FluctlightBrain {
     /// Encode lived experience — DG separate + CA3 wire + store engram.
     pub fn experience(&mut self, episode: Episode) -> Result<ExperienceReport> {
         let assigned_engram_id = Uuid::new_v4();
+        // Write-path stage timers (FLUCTLIGHT_STAGE_TIMERS=1): one write's stages per buffer.
+        crate::stage_timer::reset();
+        let mut lap = crate::stage_timer::start();
         if wal::wal_enabled() {
             self.wal_append(WalEntry::Experience {
                 episode: episode.clone(),
                 assigned_engram_id: Some(assigned_engram_id),
             })?;
         }
+        lap.lap("w.wal_append");
         let report = self.experience_internal_assigned(episode, true, Some(assigned_engram_id))?;
+        lap.lap("w.internal");
         self.agent_on_experience(report.engram_id);
+        lap.lap("w.agent_on_experience");
         if !report.gate_rejected && !report.deduplicated {
             self.cortex.eligibility.tag(report.engram_id);
         }
+        lap.lap("w.eligibility_tag");
         Ok(report)
     }
 
@@ -505,6 +512,7 @@ impl FluctlightBrain {
             }
             return Ok(ExperienceReport::ok(engram_id, separation, false));
         }
+        let mut wl = crate::stage_timer::start();
         let gate = self.neuromodulators.plasticity_gate(salience);
         if episode.salience_hint > 0.5 {
             self.neuromodulators.on_surprise(episode.salience_hint);
@@ -519,6 +527,7 @@ impl FluctlightBrain {
             .clamp(0.0, 1.0);
         self.neuromodulators
             .prediction_error(expected_activation, salience);
+        wl.lap("w.i.fact_boost_pe");
 
         let verified = episode
             .provenance
@@ -556,6 +565,7 @@ impl FluctlightBrain {
             }
         }
 
+        wl.lap("w.i.separation_gate");
         let tick = self.development.metrics.ticks;
         let budget = WiringBudget::for_stage(self.development.stage);
         let (mut engram, separation) = separate_and_encode(
@@ -569,6 +579,7 @@ impl FluctlightBrain {
             assigned_engram_id.unwrap_or_else(Uuid::new_v4),
             codec,
         );
+        wl.lap("w.i.separate_and_encode");
 
         // ACh novelty/familiarity signal (Hasselmo 2006):
         // High separation_index → truly novel pattern → DG orthogonalised it heavily →
@@ -608,12 +619,15 @@ impl FluctlightBrain {
             self.graph.synapse_count(),
             self.development.stage.max_synapses(),
         );
+        wl.lap("w.i.semantic");
         if pressure >= PRESSURE_COMPACT_THRESHOLD && hotpath_compact_allowed() {
             let _ = self.compact_internal(false);
         }
+        wl.lap("w.i.pressure_compact");
         let engram_id = engram.id;
         self.amygdala.tag(engram_id, salience);
         self.hippocampus.encode(engram);
+        wl.lap("w.i.hippocampus_encode");
         // An engram written mid-migration was encoded under the still-legacy codec. Queue it
         // before draining: the codec flip waits for an empty queue, so it is guaranteed
         // re-keyed before cues switch codecs — otherwise it would be stranded under a codec
@@ -625,6 +639,7 @@ impl FluctlightBrain {
         // Bleed the re-key queue a little on every write so an active brain migrates itself
         // without an operator noticing. Sleep drains it in much larger batches.
         crate::derive::drain(self, 4);
+        wl.lap("w.i.derive_drain");
 
         let content_for_index = self
             .hippocampus
@@ -636,16 +651,20 @@ impl FluctlightBrain {
             .semantic_vector
             .clone()
             .or_else(|| self.semantic.engram_vectors.get(&engram_id).cloned());
+        wl.lap("w.i.index_prep");
         self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
+        wl.lap("w.i.index_engram");
         self.activation_cache.lock().unwrap().invalidate();
 
         let active =
             crate::activation::active_set_from_engram(self.hippocampus.engrams.last().unwrap());
         self.graph.co_activate(&active, gate);
+        wl.lap("w.i.co_activate");
 
         self.push_separation(separation.clone());
         self.development.on_experience(salience);
         self.prefrontal.unlocked = self.development.pfc_unlocked();
+        wl.lap("w.i.development");
 
         self.fabric_on_experience(
             engram_id,
@@ -654,10 +673,12 @@ impl FluctlightBrain {
             tick,
             vector_for_index.as_deref(),
         );
+        wl.lap("w.i.fabric_on_experience");
 
         if checkpoint {
             self.maybe_checkpoint()?;
         }
+        wl.lap("w.i.maybe_checkpoint");
         Ok(ExperienceReport::ok(engram_id, separation, false))
     }
 
