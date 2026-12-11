@@ -143,7 +143,9 @@ pub fn activate_from_hybrid(
     codec: u8,
     extra_seeds: &[NeuronId],
 ) -> ActivationResult {
+    let mut lap = crate::stage_timer::start();
     let cue_neurons = cue_to_dg_neurons(cue, life_id, codec);
+    lap.lap("hyb.tokenize_dg");
 
     let engram_refs: Vec<&Engram> = if let Some(ids) = candidate_ids {
         hippocampus
@@ -153,6 +155,7 @@ pub fn activate_from_hybrid(
     } else {
         hippocampus.engrams_for_life(life_id).collect()
     };
+    lap.lap("hyb.engram_filter_scan");
 
     let semantic_sims = if let Some(vec) = cue_vector {
         if let Some(ids) = candidate_ids {
@@ -201,8 +204,10 @@ pub fn activate_from_hybrid(
         Some(extra_seeds.len())
     };
 
+    lap.lap("hyb.semantic_and_seed");
     let spread_factor = 0.6 * myelination.max(0.1);
     spread(&mut activation, graph, max_hops, spread_factor);
+    lap.lap("hyb.graph_spread");
 
     let mut recalls: Vec<RecallResult> = engram_refs
         .iter()
@@ -237,9 +242,14 @@ pub fn activate_from_hybrid(
         })
         .filter(|r| r.activation > 0.05)
         .collect();
+    lap.lap("hyb.score_candidates");
+    crate::stage_timer::record("hyb.n_scored", recalls.len() as u64);
+    crate::stage_timer::record("hyb.n_engram_refs", engram_refs.len() as u64);
+    crate::stage_timer::record("hyb.n_active_neurons", activation.len() as u64);
 
     recalls.sort_by(|a, b| b.activation.partial_cmp(&a.activation).unwrap());
     recalls.truncate(top_k);
+    lap.lap("hyb.sort_truncate");
 
     ActivationResult {
         recalls,

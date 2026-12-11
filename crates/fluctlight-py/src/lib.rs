@@ -90,15 +90,19 @@ impl PyBrain {
         limit: Option<usize>,
     ) -> PyResult<Py<PyAny>> {
         let top_k = limit.unwrap_or(crate::api_slim::DEFAULT_API_RECALL_LIMIT);
+        let t_total = std::time::Instant::now();
         let mut result =
             self.inner
                 .activate_scoped(cue, semantic_vector.as_deref(), agent_id.as_deref(), top_k);
+        let mut lap = fluctlightdb::stage_timer::start();
         api_slim::slim_activation_for_api(&mut result, limit);
         let dict = PyDict::new(py);
         dict.set_item("recalls", json_val_to_py(py, &result.recalls)?)?;
         dict.set_item("active_neurons", result.active_neurons)?;
         dict.set_item("hops", result.hops)?;
         dict.set_item("myelinated", result.myelinated)?;
+        lap.lap("py_result_build");
+        fluctlightdb::stage_timer::record("rust_total", t_total.elapsed().as_nanos() as u64);
         Ok(dict.into())
     }
 
@@ -252,6 +256,16 @@ impl PyBrain {
 
     fn stage(&self) -> String {
         self.inner.stage().as_str().to_string()
+    }
+
+    /// Diagnostics: drain per-stage recall timings (ns) recorded on this thread.
+    /// Populated only when `FLUCTLIGHT_STAGE_TIMERS=1`.
+    fn take_stage_timings(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let dict = PyDict::new(py);
+        for (k, v) in fluctlightdb::stage_timer::take() {
+            dict.set_item(k, v)?;
+        }
+        Ok(dict.into())
     }
 
     fn has_sidecar_index(&self) -> bool {
