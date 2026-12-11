@@ -186,9 +186,12 @@ def summarize(a, raw_dir):
     import hashlib
     cues_sha = hashlib.sha256(Path(a.cues).read_bytes()).hexdigest()
     systems = {}
-    per_cue = {}
+    per_cue, diags = {}, []
     for f in sorted(raw_dir.glob("*.json")):
         r = json.loads(f.read_text())
+        if "diagnostic" in r:
+            diags.append(r)
+            continue
         if "system" not in r:
             continue
         systems[r["system"]] = {k: r[k] for k in ("hit_at_5", "n", "hit_at_5_rate", "versions", "timing",
@@ -197,8 +200,14 @@ def summarize(a, raw_dir):
             per_cue.setdefault(row["id"], {})[r["system"]] = row["rank"]
     out = {"benchmark": "M1 paraphrase hit@5 (cues_v1)", "date": "2026-12-11", "cues_sha256": cues_sha,
            "embedder": EMB_MODEL, "device": "cpu", "systems": systems,
-           "gold_rank_per_cue": dict(sorted(per_cue.items()))}
-    Path(a.summarize).write_text(json.dumps(out, indent=1) + "\n")
+           "gold_rank_per_cue": dict(sorted(per_cue.items())), "diagnostics": diags}
+    # compact: one line per cue / diagnostic row so the committed file stays small
+    head = {k: v for k, v in out.items() if k not in ("gold_rank_per_cue", "diagnostics")}
+    txt = json.dumps(head, indent=1)[:-2] + ',\n "gold_rank_per_cue": {\n'
+    txt += ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in out["gold_rank_per_cue"].items())
+    txt += "\n },\n \"diagnostics\": [\n" + ",\n".join("  " + json.dumps(d) for d in diags) + "\n ]\n}\n"
+    json.loads(txt)
+    Path(a.summarize).write_text(txt)
     print(json.dumps({k: (v["hit_at_5"], v["n"]) for k, v in systems.items()}))
 
 

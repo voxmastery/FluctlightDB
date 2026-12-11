@@ -1,0 +1,115 @@
+{
+ "benchmark": "M1 paraphrase hit@5 (cues_v1)",
+ "date": "2026-12-11",
+ "cues_sha256": "d1f00b2f04beb1d4254746ce97d5503d7c5a74ebe49577852c4a19c08c8d8932",
+ "embedder": "sentence-transformers/multi-qa-mpnet-base-dot-v1",
+ "device": "cpu",
+ "systems": {
+  "fl_default": {
+   "hit_at_5": 0,
+   "n": 50,
+   "hit_at_5_rate": 0.0,
+   "versions": {
+    "fluctlightdb": "0.5.22",
+    "fluctlightdb-native": "0.5.22"
+   },
+   "timing": {
+    "ingest_s_total": 68.42,
+    "query_ms_mean": 9.68,
+    "embed_s_total": null
+   },
+   "wall_s": 69.1,
+   "uptime_before": "08:03:19 up 4 days,  9:54,  0 users,  load average: 10.44, 9.31, 12.04",
+   "uptime_after": "08:04:28 up 4 days,  9:55,  0 users,  load average: 12.72, 10.33, 12.20"
+  },
+  "fl_default__control_original": {
+   "hit_at_5": 11,
+   "n": 50,
+   "hit_at_5_rate": 0.22,
+   "versions": {
+    "fluctlightdb": "0.5.22",
+    "fluctlightdb-native": "0.5.22"
+   },
+   "timing": {
+    "ingest_s_total": 79.6,
+    "query_ms_mean": 8.91,
+    "embed_s_total": null
+   },
+   "wall_s": 80.3,
+   "uptime_before": "08:04:39 up 4 days,  9:56,  0 users,  load average: 12.62, 10.38, 12.20",
+   "uptime_after": "08:06:00 up 4 days,  9:57,  0 users,  load average: 15.37, 11.90, 12.59"
+  },
+  "fl_vectors": {
+   "hit_at_5": 0,
+   "n": 50,
+   "hit_at_5_rate": 0.0,
+   "versions": {
+    "fluctlightdb": "0.5.22",
+    "fluctlightdb-native": "0.5.22"
+   },
+   "timing": {
+    "ingest_s_total": 97.77,
+    "query_ms_mean": 16.47,
+    "embed_s_total": 685.5
+   },
+   "wall_s": 789.1,
+   "uptime_before": "08:04:39 up 4 days,  9:56,  0 users,  load average: 12.62, 10.38, 12.20",
+   "uptime_after": "08:17:48 up 4 days, 10:09,  0 users,  load average: 15.38, 15.94, 14.84"
+  }
+ },
+ "gold_rank_per_cue": {
+  "p00": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p01": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p02": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p03": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p04": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p05": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p06": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p07": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p08": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p09": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p10": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p11": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p12": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p13": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p14": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p15": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p16": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p17": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p18": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p19": {"fl_default": null, "fl_default__control_original": 2, "fl_vectors": null},
+  "p20": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p21": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p22": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p23": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p24": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p25": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p26": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p27": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p28": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p29": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p30": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p31": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p32": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p33": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p34": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p35": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p36": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p37": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p38": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p39": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p40": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p41": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p42": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p43": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p44": {"fl_default": null, "fl_default__control_original": 1, "fl_vectors": null},
+  "p45": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p46": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p47": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null},
+  "p48": {"fl_default": null, "fl_default__control_original": 4, "fl_vectors": null},
+  "p49": {"fl_default": null, "fl_default__control_original": null, "fl_vectors": null}
+ },
+ "diagnostics": [
+  {"diagnostic": "brute_force_embedder_rank", "conversation_id": "conv-26", "rows": [{"id": "p00", "score": "dot", "gold_rank": 1, "n_turns": 419}, {"id": "p00", "score": "cos", "gold_rank": 1, "n_turns": 419}, {"id": "p01", "score": "dot", "gold_rank": 3, "n_turns": 419}, {"id": "p01", "score": "cos", "gold_rank": 3, "n_turns": 419}, {"id": "p02", "score": "dot", "gold_rank": 6, "n_turns": 419}, {"id": "p02", "score": "cos", "gold_rank": 5, "n_turns": 419}, {"id": "p03", "score": "dot", "gold_rank": 18, "n_turns": 419}, {"id": "p03", "score": "cos", "gold_rank": 20, "n_turns": 419}, {"id": "p04", "score": "dot", "gold_rank": 2, "n_turns": 419}, {"id": "p04", "score": "cos", "gold_rank": 2, "n_turns": 419}]}
+ ]
+}
