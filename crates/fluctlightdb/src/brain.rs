@@ -2503,6 +2503,10 @@ pub struct BrainStatus {
 }
 
 #[cfg(test)]
+#[path = "brain_write_fingerprint.rs"]
+mod write_fingerprint;
+
+#[cfg(test)]
 mod tests {
 
     fn sidecar_brain_with(n: usize) -> (tempfile::TempDir, FluctlightBrain, Vec<uuid::Uuid>) {
