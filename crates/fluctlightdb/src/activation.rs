@@ -216,6 +216,7 @@ pub fn activate_from_hybrid(
         &semantic_sims,
         top_k,
         vector_fast_mode(),
+        cue_vector.is_some(),
     );
     lap.lap("hyb.score_sort_truncate");
     crate::stage_timer::record("hyb.n_engram_refs", engram_refs.len() as u64);
@@ -244,8 +245,23 @@ pub fn activate_from_hybrid(
 /// truncation drops the weakest candidates. The `HashSet` is built *after* truncation and
 /// is only used for membership testing in `activate_from_hybrid` — building it first would
 /// re-randomize the order and put us back where we started.
+/// Weights of the cosine-dominant blend: (semantic, lexical overlap, graph spread).
+/// Used by the IR `vector_fast` mode and by any recall that carries a cue vector.
+pub(crate) const COSINE_DOMINANT_WEIGHTS: (f32, f32, f32) = (0.82, 0.12, 0.06);
+
 /// Score candidate engrams against the spread activation, keep those above 0.05, and
 /// return the `top_k` best (stable sort, so ties keep candidate order).
+///
+/// Three blends:
+/// - no cue vector (default path): `overlap*0.45 + graph*0.35 + semantic*0.20`, unchanged.
+/// - `vector_fast` (IR index mode): [`COSINE_DOMINANT_WEIGHTS`] on the raw graph sum, unchanged.
+/// - `vector_cue` (the caller passed a `semantic_vector` and at least one candidate has a
+///   stored vector above the similarity floor): [`COSINE_DOMINANT_WEIGHTS`], with the graph
+///   sum divided by the largest graph sum among the candidates so it lies in [0, 1] like
+///   the other two terms. `graph_boost` is a sum of spread activation over every neuron of
+///   the engram (2 to 16 for the top LoCoMo hit), so in the default blend it outweighed the
+///   at-most-0.20 cosine term by an order of magnitude and a zero-lexical-overlap
+///   paraphrase could never rank its gold turn into the top 5, however close its vector.
 ///
 /// Scores every candidate first and clones episodes only for the `top_k` survivors; the
 /// overlap uses a cue prepared once ([`crate::engram::CueNeuronCounts`]) and lookups use
@@ -259,7 +275,11 @@ pub(crate) fn score_candidates(
     semantic_sims: &HashMap<Uuid, f32>,
     top_k: usize,
     vector_fast: bool,
+    vector_cue: bool,
 ) -> Vec<RecallResult> {
+    if vector_cue && !vector_fast && !semantic_sims.is_empty() {
+        return score_candidates_vector_cue(engram_refs, cue_neurons, activation, semantic_sims, top_k);
+    }
     let cue_counts = crate::engram::CueNeuronCounts::new(cue_neurons);
     // Read-only copy with a cheap hasher: one lookup per neuron of every candidate
     // (thousands per long turn). Summation order (engram.neurons) is unchanged.
@@ -288,6 +308,56 @@ pub(crate) fn score_candidates(
         .collect();
     crate::stage_timer::record("hyb.n_scored", scored.len() as u64);
     scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    scored.truncate(top_k);
+    scored
+        .into_iter()
+        .map(|(i, completion, overlap)| recall_result(engram_refs[i], completion, overlap))
+        .collect()
+}
+
+/// Cosine-dominant scoring for a recall that carries a cue vector; see [`score_candidates`].
+fn score_candidates_vector_cue(
+    engram_refs: &[&Engram],
+    cue_neurons: &[NeuronId],
+    activation: &HashMap<NeuronId, f32>,
+    semantic_sims: &HashMap<Uuid, f32>,
+    top_k: usize,
+) -> Vec<RecallResult> {
+    let cue_counts = crate::engram::CueNeuronCounts::new(cue_neurons);
+    let activation_lookup: crate::id::NeuronMap<f32> =
+        activation.iter().map(|(n, a)| (*n, *a)).collect();
+    let parts: Vec<(f32, f32, f32)> = engram_refs
+        .iter()
+        .map(|engram| {
+            let overlap = engram.cue_overlap_counts(&cue_counts);
+            let graph_boost: f32 = engram
+                .neurons
+                .iter()
+                .filter_map(|n| activation_lookup.get(n))
+                .sum();
+            let semantic = semantic_sims.get(&engram.id).copied().unwrap_or(0.0);
+            (overlap, graph_boost, semantic)
+        })
+        .collect();
+    let graph_max = parts.iter().map(|p| p.1).fold(0.0f32, f32::max);
+    let (w_sem, w_overlap, w_graph) = COSINE_DOMINANT_WEIGHTS;
+    let mut scored: Vec<(usize, f32, f32)> = parts
+        .iter()
+        .enumerate()
+        .map(|(i, &(overlap, graph_boost, semantic))| {
+            let graph_norm = if graph_max > 0.0 {
+                graph_boost / graph_max
+            } else {
+                0.0
+            };
+            let completion = semantic * w_sem + overlap * w_overlap + graph_norm * w_graph;
+            (i, completion, overlap)
+        })
+        .filter(|(_, completion, _)| *completion > 0.05)
+        .collect();
+    crate::stage_timer::record("hyb.n_scored", scored.len() as u64);
+    // `total_cmp`: a NaN from a malformed stored vector must not panic the sort.
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     scored.truncate(top_k);
     scored
         .into_iter()
@@ -426,6 +496,7 @@ pub(crate) mod tests {
                     semantic_sims,
                     top_k,
                     vector_fast,
+                    false,
                 );
                 let want = score_candidates_reference(
                     engram_refs,
@@ -453,9 +524,55 @@ pub(crate) mod tests {
                     "top_k {top_k} vector_fast {vector_fast}"
                 );
                 nonempty += usize::from(!got.is_empty());
+                // A cue vector with no candidate above the similarity floor falls back
+                // to the default blend, bit for bit.
+                if semantic_sims.is_empty() {
+                    let with_cue_vector = score_candidates(
+                        engram_refs,
+                        cue_neurons,
+                        activation,
+                        semantic_sims,
+                        top_k,
+                        vector_fast,
+                        true,
+                    );
+                    assert_eq!(key(&with_cue_vector), key(&want), "vector_cue fallback");
+                }
             }
         }
         nonempty
+    }
+
+    /// With a cue vector, a candidate with zero lexical overlap and the highest cosine must
+    /// outrank candidates that only have large raw graph sums. Before, the raw sum (2 to 16
+    /// on LoCoMo) times 0.35 dwarfed the at-most-0.20 cosine term.
+    #[test]
+    fn vector_cue_cosine_outweighs_raw_graph_sum() {
+        let life = Uuid::new_v4();
+        let mk = |content: &str, neurons: Vec<NeuronId>| Engram {
+            id: Uuid::new_v4(),
+            life_id: life,
+            neurons,
+            ec_neurons: vec![],
+            dg_neurons: vec![],
+            separation_index: 0.5,
+            episode: crate::types::Episode::new(content, "t", 0.5),
+            salience: 0.5,
+            encoded_at_tick: 0,
+            encoded_at_stage: 0,
+            replay_count: 0,
+            is_core: false,
+        };
+        let hub: Vec<NeuronId> = (0..12u64).map(|i| NeuronId::from_seeds_with(0, &["hub", &i.to_string()])).collect();
+        let lexical = mk("graph-heavy distractor", hub.clone());
+        let target = mk("paraphrase target", vec![NeuronId::from_seeds_with(0, &["solo", "x"])]);
+        let activation: HashMap<NeuronId, f32> = hub.iter().map(|n| (*n, 1.0)).collect();
+        let sims: HashMap<Uuid, f32> = [(lexical.id, 0.20), (target.id, 0.65)].into_iter().collect();
+        let refs = [&lexical, &target];
+        let legacy = score_candidates(&refs, &[], &activation, &sims, 2, false, false);
+        assert_eq!(legacy[0].engram_id, lexical.id, "default blend: raw graph sum wins");
+        let with_vec = score_candidates(&refs, &[], &activation, &sims, 2, false, true);
+        assert_eq!(with_vec[0].engram_id, target.id, "cue-vector blend: cosine wins");
     }
     use crate::semantic::SemanticField;
     use crate::types::Episode;

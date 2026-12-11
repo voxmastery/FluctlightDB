@@ -2612,6 +2612,19 @@ mod tests {
         assert_eq!(got, vec![ids[5], ids[21], ids[37], ids[53]]);
     }
 
+    /// The vector lane reaches an engram whose text shares nothing with the cue, through
+    /// `recall_candidates` (what `activate_scoped` uses), and it ranks first.
+    #[test]
+    fn cue_vector_recalls_zero_overlap_engram() {
+        let (_dir, brain, ids) = sidecar_brain_with_vectors(64);
+        let mut cue = vec![0.0f32; 16];
+        cue[3] = 1.0;
+        let pool = brain.recall_candidates("completely unrelated words", Some(&cue), 8).unwrap();
+        assert!(pool.contains(&ids[3]));
+        let r = brain.activate_scoped("completely unrelated words", Some(&cue), None, 5);
+        assert_eq!(r.recalls.first().map(|x| x.engram_id), Some(ids[3]));
+    }
+
     /// The scoring loop in `activate_from_hybrid` was rewritten for speed (prepared cue
     /// counts, a cheap neuron hasher, episode clones only for the top_k). This pins it to
     /// the previous implementation, re-stated here, bit for bit.
