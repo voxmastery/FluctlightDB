@@ -1,6 +1,6 @@
 # Build FluctlightDB server binary.
-# Rust 1.88 is the MSRV of the locked crates (time 0.3.55, home 0.5.12).
-FROM rust:1.88-bookworm AS builder
+# Rust 1.89 is the MSRV of the locked crates (rusqlite 0.41.1 needs 1.89; time 0.3.55 and home 0.5.12 need 1.88).
+FROM rust:1.89-bookworm AS builder
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates

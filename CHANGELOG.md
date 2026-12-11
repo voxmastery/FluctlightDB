@@ -26,6 +26,16 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ---
 
+## [0.5.24] - 2026-12-11
+
+Carries every change listed under 0.5.23: the 0.5.23 tag was pushed, but its release build failed and it was never published to PyPI.
+
+### Fixed
+
+- Docker builder image bumped to Rust 1.89 (rust:1.89-bookworm); rusqlite 0.41.1 requires rustc 1.89.0, so the 0.5.23 Docker image build failed on 1.88.
+
+---
+
 ## [0.5.23] - 2026-12-11
 
 ### Added
