@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-09",
+  "branch": "deps/audit-libsqlite3-serde-json",
+  "base": "f8ef9d6",
+  "cargo_test_release": {
+    "command": "cargo test --release",
+    "exit": 0,
+    "suites": 54,
+    "passed": 468,
+    "failed": 0,
+    "ignored": 9
+  },
+  "cargo_fmt_check": {
+    "exit": 0
+  },
+  "cargo_clippy_release_all_targets": {
+    "exit": 0
+  },
+  "python_sdk_unittest": {
+    "command": "python -m unittest discover -s tests (sdks/python, native wheel from branch installed)",
+    "exit": 0,
+    "summary": [
+      "Ran 35 tests in 1.002s",
+      "OK (skipped=2)"
+    ]
+  },
+  "cargo_audit": {
+    "exit": 0,
+    "allowed_warnings": [
+      "RUSTSEC-2026-0543 chrono unmaintained (via openraft)"
+    ]
+  },
+  "cargo_deny_check": {
+    "exit": 0,
+    "result": "advisories ok, bans ok, licenses ok, sources ok"
+  },
+  "cargo_test_release_distributed_feature": {
+    "command": "cargo test --release -p fluctlightdb --features distributed",
+    "exit": 0,
+    "suites": 52,
+    "passed": 496,
+    "failed": 0,
+    "ignored": 10,
+    "note": "before the fallible_uint fix this feature failed to compile (rusqlite 0.41 dropped u64 ToSql/FromSql by default)"
+  },
+  "cargo_clippy_release_all_targets_all_features": {
+    "exit": 0
+  }
+}
