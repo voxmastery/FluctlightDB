@@ -1,0 +1,271 @@
+{
+  "date": "2026-12-11",
+  "package": "fluctlightdb[native]==0.5.22 from PyPI (version equals branch Cargo/pyproject version)",
+  "versions": {
+    "fluctlightdb_version": "0.5.22",
+    "fluctlightdb_native_version": "0.5.22",
+    "python": "3.14.8"
+  },
+  "dataset": "LoCoMo locomo10.json, first N turns in conversation/session order",
+  "protocol_note": "recall@5 here = share of LoCoMo questions (evidence fully inside the ingested slice, max 200) where any evidence turn is in the top-5 of FluctlightBrain.recall(); lexical/graph only, no embeddings. Not the frozen full-LoCoMo protocol (72.6% @k=5) and not comparable to it.",
+  "d1_zero_dependency": {
+    "runs": [
+      {
+        "source": "d1_n1000.json",
+        "n_requested": 1000,
+        "instrumented": {
+          "n_turns": 1000,
+          "n_questions": 200,
+          "write_total_s": 15.5534,
+          "write_s_per_1k": 15.5534,
+          "recall_ms_p50": 11.522,
+          "recall_ms_p95": 13.767,
+          "recall_ms_mean": 11.795,
+          "recall_at_5_any_evidence": 0.445,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            2.57,
+            9.68,
+            13.04
+          ],
+          "load_before_recall": [
+            2.22,
+            9.25,
+            12.84
+          ]
+        },
+        "network_namespace": {
+          "n_turns": 1000,
+          "n_questions": 200,
+          "write_total_s": 15.3391,
+          "write_s_per_1k": 15.3391,
+          "recall_ms_p50": 11.476,
+          "recall_ms_p95": 13.662,
+          "recall_ms_mean": 11.631,
+          "recall_at_5_any_evidence": 0.41,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            2.12,
+            9.12,
+            12.78
+          ],
+          "load_before_recall": [
+            2.01,
+            8.75,
+            12.6
+          ],
+          "isolation": "unshare -rn (new user+net namespace; no usable interfaces)"
+        }
+      },
+      {
+        "source": "d1_n5000.json",
+        "n_requested": 5000,
+        "instrumented": {
+          "n_turns": 5000,
+          "n_questions": 200,
+          "write_total_s": 111.3942,
+          "write_s_per_1k": 22.2788,
+          "recall_ms_p50": 90.305,
+          "recall_ms_p95": 158.012,
+          "recall_ms_mean": 92.186,
+          "recall_at_5_any_evidence": 0.395,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            1.86,
+            8.5,
+            12.47
+          ],
+          "load_before_recall": [
+            8.48,
+            8.69,
+            12.08
+          ]
+        },
+        "network_namespace": {
+          "n_turns": 5000,
+          "n_questions": 200,
+          "write_total_s": 113.6299,
+          "write_s_per_1k": 22.726,
+          "recall_ms_p50": 61.857,
+          "recall_ms_p95": 87.627,
+          "recall_ms_mean": 64.36,
+          "recall_at_5_any_evidence": 0.37,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            10.14,
+            9.05,
+            12.13
+          ],
+          "load_before_recall": [
+            12.73,
+            10.2,
+            12.19
+          ],
+          "isolation": "unshare -rn (new user+net namespace; no usable interfaces)"
+        }
+      },
+      {
+        "source": "d1_n10000.json",
+        "n_requested": 10000,
+        "instrumented": {
+          "n_turns": 5882,
+          "n_questions": 200,
+          "write_total_s": 195.7504,
+          "write_s_per_1k": 33.2796,
+          "recall_ms_p50": 72.908,
+          "recall_ms_p95": 131.554,
+          "recall_ms_mean": 80.99,
+          "recall_at_5_any_evidence": 0.375,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            12.62,
+            10.38,
+            12.2
+          ],
+          "load_before_recall": [
+            17.7,
+            14.08,
+            13.32
+          ]
+        },
+        "network_namespace": {
+          "n_turns": 5882,
+          "n_questions": 200,
+          "write_total_s": 176.8757,
+          "write_s_per_1k": 30.0707,
+          "recall_ms_p50": 99.069,
+          "recall_ms_p95": 153.233,
+          "recall_ms_mean": 104.224,
+          "recall_at_5_any_evidence": 0.375,
+          "error_count": 0,
+          "pass": true,
+          "python_net_call_total": 0,
+          "model_modules_loaded": [],
+          "load_before_write": [
+            16.94,
+            14.15,
+            13.36
+          ],
+          "load_before_recall": [
+            18.2,
+            15.99,
+            14.21
+          ],
+          "isolation": "unshare -rn (new user+net namespace; no usable interfaces)"
+        }
+      }
+    ],
+    "competitors": {
+      "mem0_oss": {
+        "status": "not run",
+        "reason": "package not installed (ModuleNotFoundError); Mem0 OSS default config also needs an LLM + embedder (OpenAI key by default); paid APIs are out of scope for this benchmark"
+      },
+      "supermemory": {
+        "status": "not run",
+        "reason": "package not installed (ModuleNotFoundError); the Supermemory SDK is a hosted-API client and needs an API key"
+      }
+    }
+  },
+  "d2_sleep_consolidation": {
+    "n_turns": 1000,
+    "n_questions": 200,
+    "entry_point": "FluctlightBrain.connect_agent(path)",
+    "activate_cache": "0",
+    "write_total_s": 20.383,
+    "write_flags": {
+      "deduplicated": 0,
+      "gate_rejected": 0
+    },
+    "status_before": {
+      "engrams": 1000,
+      "experiences": 1000,
+      "semantic_centroids": 0,
+      "semantic_engrams": 0,
+      "core_memories": 0,
+      "synapses": 14453,
+      "sleep_cycles": 0,
+      "stage": "infant"
+    },
+    "status_after": {
+      "engrams": 1000,
+      "experiences": 1000,
+      "semantic_centroids": 0,
+      "semantic_engrams": 0,
+      "core_memories": 0,
+      "synapses": 14453,
+      "sleep_cycles": 1,
+      "stage": "child"
+    },
+    "sleep_s": 0.1021,
+    "sleep_load_before": [
+      8.18,
+      8.63,
+      12.08
+    ],
+    "sleep_load_after": [
+      8.18,
+      8.63,
+      12.08
+    ],
+    "sleep_report": {
+      "advanced": true,
+      "consolidated": 16,
+      "replays": 16,
+      "stage_after": "child",
+      "stage_before": "infant",
+      "synapses_removed": 0
+    },
+    "recall_at_5_before": [
+      0.42,
+      0.42
+    ],
+    "recall_at_5_after": [
+      0.42,
+      0.42
+    ],
+    "recall_pass_s_before": [
+      2.566,
+      2.528
+    ],
+    "recall_pass_s_after": [
+      2.527,
+      2.877
+    ],
+    "recall_load_before_after": [
+      [
+        7.85,
+        8.58,
+        12.09
+      ],
+      [
+        8.93,
+        8.78,
+        12.1
+      ]
+    ],
+    "source": "d2_n1000_nocache.json"
+  },
+  "d2_tests": {
+    "file": "sdks/python/tests/test_trust_audit.py",
+    "pytest_runs": [
+      "4 passed, 2 xfailed in 0.18s",
+      "4 passed, 2 xfailed in 0.16s",
+      "4 passed, 2 xfailed in 0.19s"
+    ]
+  }
+}
