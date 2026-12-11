@@ -1,0 +1,83 @@
+{
+  "milestone": "M5 distribution (MCP Registry server.json, crewai-fluctlightdb backend)",
+  "date": "2026-12-11",
+  "branch": "dist/m5-mcp-registry-crewai",
+  "note": "Everything here was run locally on this date. Nothing was published. Raw logs and JUnit XML were kept outside the repo under artifacts/dist-m5-mcp-registry-crewai/.",
+  "environment": {
+    "python": "3.13.5",
+    "fluctlightdb": "0.5.22 (PyPI) for the CrewAI runs; branch sdks/python via PYTHONPATH for SDK tests and the stdio smoke test",
+    "fluctlightdb_native": "0.5.22 (PyPI wheel; not rebuilt from crates/fluctlight-py, since no Rust code changed on this branch)",
+    "crewai": "1.15.51",
+    "mcp": "1.30.0"
+  },
+  "mcp_registry": {
+    "schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "schema_validation_errors_final": 0,
+    "schema_validation_errors_first_draft": 1,
+    "schema_validation_first_draft_error": "description was 101 chars; schema maxLength is 100",
+    "check_server_json_without_pypi": {"failures": 0},
+    "check_server_json_with_pypi": {"failures": 1, "reason": "PyPI fluctlightdb 0.5.22 description has no mcp-name marker"},
+    "pypi_0_5_22_description_contains_mcp_name": false,
+    "uvx_launch_released_0_5_22": {
+      "command": "uvx --with 'fluctlightdb[native,mcp]==0.5.22' fluctlightdb==0.5.22 mcp",
+      "exit_code": 1,
+      "message": "An executable named `fluctlightdb` is not provided by package `fluctlightdb`."
+    },
+    "stdio_smoke_branch_python_m": {
+      "command": "python -m fluctlightdb mcp",
+      "server_name": "fluctlight-memory",
+      "tools_listed": 11,
+      "remember_is_error": false,
+      "recall_contains_needle": true
+    },
+    "stdio_smoke_uvx_local_wheel": {
+      "command": "uvx --find-links <local dist> --with 'fluctlightdb[native,mcp]==0.5.22+m5local' fluctlightdb==0.5.22+m5local mcp",
+      "wheel": "built from branch sdks/python with version set to 0.5.22+m5local in a scratch copy",
+      "tools_listed": 11,
+      "remember_is_error": false,
+      "recall_contains_needle": true
+    },
+    "registry_search_fluctlight_before_publish": {
+      "url": "https://registry.modelcontextprotocol.io/v0.1/servers?search=fluctlight",
+      "count": 0
+    },
+    "docker_mcp_image_built": false,
+    "docker_mcp_image_reason": "no Docker daemon in this environment"
+  },
+  "tests": {
+    "sdk_python": {
+      "files": ["tests/test_entrypoint.py", "tests/test_mcp_server.py", "tests/test_mcp_memory.py"],
+      "collected": 10, "passed": 10, "failed": 0, "skipped": 0
+    },
+    "crewai_fluctlightdb_package": {
+      "files": ["integrations/crewai-fluctlightdb/tests/test_storage.py"],
+      "collected": 16, "passed": 16, "failed": 0, "skipped": 0
+    },
+    "crewai_upstream_contract": {
+      "runner": "integrations/crewai-fluctlightdb/scripts/run_crewai_contract_tests.sh 1.15.51",
+      "upstream_files_sha256": {
+        "lib/crewai/tests/memory/test_storage_backend_contract.py": "81325a219c6b2ceaac376c25ff2d1af08969e7c9b1895cf5708363c3185a00f8",
+        "lib/crewai/tests/memory/test_storage_backend_async_parity.py": "edfc5bdcc11027653dd74154975c07d969d4234d4618b1dff901ad573a87b196"
+      },
+      "collected": 82,
+      "passed": 41,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 41,
+      "passed_ids": "all [lancedb]-param ids, which run FluctlightDBStorage via contract/conftest.py",
+      "skipped_ids": "all [qdrant_edge]-param ids (upstream skip: qdrant-edge-py not installed)",
+      "fluctlightdb_storage_instances_created": 62
+    }
+  },
+  "probe_vector_only_activate": {
+    "script": "integrations/crewai-fluctlightdb/scripts/probe_vector_only_activate.py (defaults)",
+    "data": "synthetic: 60 random unit vectors, dim 64, query = vector + 0.1*gaussian noise, seed 7",
+    "activate_vector_only_top1": 1,
+    "exact_cosine_top1": 60,
+    "out_of": 60,
+    "uptime_load_average_1_5_15": [17.90, 15.38, 13.90],
+    "purpose": "design check for why search() uses cosine; not a retrieval benchmark"
+  },
+  "fluctlightdb_gate_observation": "With fluctlightdb 0.5.22, the second experience() of identical text was refused by the separation gate (gate_rejected true, engram_id 00000000-0000-0000-0000-000000000000), including with a different context and with one extra word. The report did not include best_peer.",
+  "latency_measurements": "none taken on this branch"
+}
