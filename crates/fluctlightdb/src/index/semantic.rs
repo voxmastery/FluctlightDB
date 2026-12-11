@@ -21,6 +21,25 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
+/// Cosine of `a` (norm `a_norm > 0`, precomputed) against `b`; 0 on a length mismatch
+/// or a zero `b`, the same contract as [`cosine`].
+fn cosine_with_norm(a: &[f32], a_norm: f32, b: &[f32]) -> f32 {
+    if b.len() != a.len() {
+        return 0.0;
+    }
+    let (mut dot, mut nb) = (0.0f32, 0.0f32);
+    for (x, y) in a.iter().zip(b) {
+        dot += x * y;
+        nb += y * y;
+    }
+    let nb = nb.sqrt();
+    if nb > 0.0 {
+        dot / (a_norm * nb)
+    } else {
+        0.0
+    }
+}
+
 /// Top-k engram ids by cosine similarity to `cue_vector`, **returned in rank order**
 /// (most similar first).
 ///
@@ -35,17 +54,29 @@ pub fn semantic_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) ->
     if cue_vector.is_empty() || k == 0 {
         return Vec::new();
     }
+    // This is the exact semantic candidate lane for stores up to `EXACT_VECTOR_SCAN_MAX`,
+    // so it runs once per vector recall: the cue norm is computed once, and each stored
+    // vector is read in a single pass (dot and norm together).
+    let cue_norm = cue_vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if cue_norm <= 0.0 {
+        return Vec::new();
+    }
     let mut scored: Vec<(f32, Uuid)> = semantic
         .engram_vectors
         .iter()
-        .map(|(id, stored)| (cosine(cue_vector, stored), *id))
+        .map(|(id, stored)| (cosine_with_norm(cue_vector, cue_norm, stored), *id))
         .filter(|(sim, _)| *sim >= MIN_SIM)
         .collect();
     // `total_cmp` rather than `partial_cmp(..).unwrap_or(Equal)`: a NaN similarity from a
     // malformed stored vector previously made the ordering non-transitive, which can panic
     // `sort_by` on a strict-weak-ordering violation. Ties break on id for determinism.
-    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    scored.truncate(k);
+    let by_rank = |a: &(f32, Uuid), b: &(f32, Uuid)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
+    if scored.len() > k {
+        // Partition so the k best come first, then order only those.
+        scored.select_nth_unstable_by(k - 1, by_rank);
+        scored.truncate(k);
+    }
+    scored.sort_by(by_rank);
     scored.into_iter().map(|(_, id)| id).collect()
 }
 
