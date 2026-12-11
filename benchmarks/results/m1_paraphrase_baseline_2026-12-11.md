@@ -20,8 +20,9 @@ All numbers come from that file. Ingest time and embedding time are in its `timi
 ## Notes
 - **Supermemory local: not run.** The only installable package (PyPI `supermemory` 5.0.1) is a client for the hosted
   Supermemory API and needs `SUPERMEMORY_API_KEY` (an account). We found no local server that installs without an account.
-- **Mem0 OSS:** see the table. If it is missing, the run did not finish in this session (see "Unfinished" below).
-  Mem0 2.2.1 search is hybrid when its extras are installed. Here `spacy` and `fastembed` were **not** installed, so Mem0
+- **Mem0 OSS: not measured.** The run started (mem0ai 2.2.1, local on-disk Qdrant, HF `multi-qa-mpnet-base-dot-v1`,
+  one `add(infer=False)` per turn) but was still on the first of 10 conversations when this session's time budget ran out,
+  so it was stopped. No Mem0 hit@5 is reported. Next step: batch the adds or run it overnight with `--system mem0`. In that run, Mem0 2.2.1 search is hybrid when its extras are installed. Here `spacy` and `fastembed` were **not** installed, so Mem0
   logged "BM25 keyword search disabled", and its search was vector-only plus its default scoring.
   Mem0 builds its default LLM client at init, so a placeholder `OPENAI_API_KEY` value was set. With `infer=False`, no LLM call is made.
 - **Control row:** the same FluctlightDB default path queried with the *original* LoCoMo questions gets 11/50. This checks the
