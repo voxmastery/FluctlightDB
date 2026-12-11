@@ -26,22 +26,38 @@ def _secure_brain_directory(path: str) -> None:
             pass
 
 
+NATIVE_INSTALL_HINT = 'pip install "fluctlightdb[native]"'
+
+
+class NativeEngineMissingError(ImportError):
+    """The native Rust engine (``fluctlightdb-native``) is not installed.
+
+    Subclasses ``ImportError`` so existing ``except ImportError`` handlers keep working.
+    """
+
+    def __init__(self, detail: str = "") -> None:
+        msg = (
+            "FluctlightDB's native Rust engine is not installed, so embedded mode cannot run.\n"
+            f"  Install it with:   {NATIVE_INSTALL_HINT}\n"
+            "Plain `pip install fluctlightdb` only installs the pure-Python HTTP client.\n"
+            "If no prebuilt wheel exists for your platform, a Rust toolchain "
+            "(https://rustup.rs) is required to build fluctlightdb-native from source.\n"
+            "To talk to a running `fluctlight serve` instead, use FluctlightClient "
+            "(no native engine needed)."
+        )
+        if detail:
+            msg += f"\n{detail}"
+        super().__init__(msg, name="fluctlightdb_native")
+
+
 def _require_native() -> Any:
-    """Import the native extension or raise an actionable install hint."""
+    """Import the native extension or raise :class:`NativeEngineMissingError`."""
     try:
         import fluctlightdb_native as native  # type: ignore
 
         return native
     except ImportError as exc:
-        raise ImportError(
-            "Embedded mode needs the native extension, which isn't installed.\n"
-            "  Install it with:   pip install 'fluctlightdb[native]'\n"
-            "  Or build locally:  pip install fluctlightdb-native\n"
-            "If no prebuilt wheel exists for your platform, a Rust toolchain "
-            "(https://rustup.rs) is required to build from source.\n"
-            "For the pure-Python HTTP client (no native build), use "
-            "FluctlightClient instead of connect()."
-        ) from exc
+        raise NativeEngineMissingError() from exc
 
 
 class FluctlightBrain:

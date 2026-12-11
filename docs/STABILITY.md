@@ -35,7 +35,7 @@ These are the APIs agent developers should pin to. Breaking changes require a **
 | Package | Role |
 |---------|------|
 | `fluctlightdb` | Pure Python SDK on PyPI |
-| `fluctlightdb-native` | Optional Rust extension (`pip install "fluctlightdb[native]"`) |
+| `fluctlightdb-native` | Rust engine, required for embedded use (`pip install "fluctlightdb[native]"`); not needed for the HTTP client |
 
 Keep versions in sync: `sdks/python/pyproject.toml` and `crates/fluctlight-py/pyproject.toml` must match on release. Native uses **abi3** (`cp39` tag) so one manylinux wheel covers Python **3.9–3.13**.
 

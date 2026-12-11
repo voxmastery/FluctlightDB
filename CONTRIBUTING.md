@@ -10,7 +10,7 @@ The **core database is Rust**. The **Python package on PyPI** is the client most
 
 | Goal | Toolchain | Where to work |
 |------|-----------|---------------|
-| **Use Fluctlight in an agent app** | Python only | `pip install fluctlightdb` — no clone needed |
+| **Use Fluctlight in an agent app** | Python only | `pip install "fluctlightdb[native]"` — no clone needed |
 | **Python SDK** (HTTP client, helpers) | Python 3.9+ | `sdks/python/` |
 | **Rust core** (recall, storage, brain logic) | Rust stable | `crates/fluctlightdb/` |
 | **CLI + HTTP server + REPL** | Rust stable | `crates/fluctlight-cli/` |

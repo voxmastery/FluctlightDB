@@ -211,7 +211,7 @@ No. You can optionally attach vectors, but recall is driven by the engine’s me
 Those are usually **SDKs + pipelines**: extract facts from chat, embed them, search a vector store. FluctlightDB is a **database engine** with its own storage and query model (`experience`, `activate`). Good when you want memory to be infrastructure, not a prompt-stuffing layer.
 
 **Do I need Rust or cargo?**  
-No — for agent apps, `pip install fluctlightdb` (or `[native]`) inside a venv is enough. Rust is only for contributors and optional server builds.
+No — for agent apps, `pip install "fluctlightdb[native]"` inside a venv is enough (prebuilt wheels). Plain `pip install fluctlightdb` is the HTTP client only. Rust is only for contributors and optional server builds.
 
 **Why does `pip install fluctlightdb` say `externally-managed-environment`?**  
 Your OS Python is reserved for system packages (PEP 668). Create a venv (`python3 -m venv .venv && source .venv/bin/activate`) then run `pip install` again. Do not use `--break-system-packages` unless you fully accept the risk to system Python.
