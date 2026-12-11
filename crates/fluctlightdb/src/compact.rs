@@ -359,8 +359,8 @@ mod tests {
             state % m
         };
         let vocab = [
-            "alice", "bob", "park", "dog", "went", "to", "with", "pizza", "cat", "home",
-            "meeting", "paris", "trip", "book", "lake", "sunrise", "painted", "support",
+            "alice", "bob", "park", "dog", "went", "to", "with", "pizza", "cat", "home", "meeting",
+            "paris", "trip", "book", "lake", "sunrise", "painted", "support",
         ];
         let life = Uuid::from_u128(0xfeed_0000_0000_0000_0000_0000_0000_0001);
         let other_life = Uuid::from_u128(0xfeed_0000_0000_0000_0000_0000_0000_0002);
@@ -404,7 +404,8 @@ mod tests {
                 .into_iter()
                 .rev()
                 .collect();
-            let sep = crate::dentate::separate_episode(&episode, engram_life, id, tick, &window, codec);
+            let sep =
+                crate::dentate::separate_episode(&episode, engram_life, id, tick, &window, codec);
             let mut engram = Engram::from_separation(engram_life, episode, 0.5, tick, 1, &sep);
             engram.id = id;
             engram.is_core = next(25) == 0;
@@ -430,7 +431,11 @@ mod tests {
             let (mut h2, mut g2, mut s2) = (h, BrainGraph::default(), sem);
             let got = merge_similar_engrams(&mut h1, &mut g1, &mut s1, life, codec);
             let want = merge_similar_engrams_reference(&mut h2, &mut g2, &mut s2, life, codec);
-            assert_eq!((got.merged, got.removed), (want.merged, want.removed), "seed {seed}");
+            assert_eq!(
+                (got.merged, got.removed),
+                (want.merged, want.removed),
+                "seed {seed}"
+            );
             assert_eq!(h1.engrams, h2.engrams, "seed {seed}: engrams differ");
             assert_eq!(g1.synapses, g2.synapses, "seed {seed}: synapses differ");
             assert_eq!(s1, s2, "seed {seed}: semantic field differs");

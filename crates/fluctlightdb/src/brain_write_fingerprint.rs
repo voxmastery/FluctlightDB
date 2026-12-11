@@ -56,8 +56,17 @@ fn locomo_turns_and_cues(path: &str) -> (Vec<String>, Vec<String>) {
                 }
             }
         }
-        for qa in item.get("qa").and_then(|q| q.as_array()).into_iter().flatten() {
-            let q = qa.get("question").and_then(|x| x.as_str()).unwrap_or("").trim();
+        for qa in item
+            .get("qa")
+            .and_then(|q| q.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let q = qa
+                .get("question")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim();
             if !q.is_empty() {
                 cues.push(q.to_string());
             }
@@ -75,7 +84,13 @@ fn lme_turns_and_cues(path: &str) -> (Vec<String>, Vec<String>) {
     let mut cues = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for q in &data {
-        cues.push(q.get("question").and_then(|x| x.as_str()).unwrap_or("").trim().to_string());
+        cues.push(
+            q.get("question")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+        );
         let ids = q.get("haystack_session_ids").and_then(|x| x.as_array());
         let sessions = q.get("haystack_sessions").and_then(|x| x.as_array());
         if let (Some(ids), Some(sessions)) = (ids, sessions) {
@@ -84,7 +99,11 @@ fn lme_turns_and_cues(path: &str) -> (Vec<String>, Vec<String>) {
                     continue;
                 }
                 for t in sess.as_array().into_iter().flatten() {
-                    let text = t.get("content").and_then(|x| x.as_str()).unwrap_or("").trim();
+                    let text = t
+                        .get("content")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .trim();
                     if !text.is_empty() {
                         let role = t
                             .get("role")
@@ -108,7 +127,10 @@ fn hex(h: Sha256) -> String {
 #[ignore = "diagnostic: needs FL_FP_DATA (LoCoMo json); run with --ignored"]
 fn write_fingerprint() {
     let data = std::env::var("FL_FP_DATA").expect("FL_FP_DATA");
-    let n: usize = std::env::var("FL_FP_N").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+    let n: usize = std::env::var("FL_FP_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000);
     let every: usize = std::env::var("FL_FP_COMPACT_EVERY")
         .ok()
         .and_then(|v| v.parse().ok())

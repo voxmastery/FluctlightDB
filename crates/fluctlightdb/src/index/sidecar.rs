@@ -277,7 +277,9 @@ fn sync_fts_rows(conn: &Connection) -> Result<()> {
     let fingerprint = |sql: &str| -> Result<(i64, i64, i64)> {
         Ok(conn.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
     };
-    let fts = fingerprint("SELECT count(*), coalesce(sum(rowid), 0), coalesce(max(rowid), 0) FROM engram_fts")?;
+    let fts = fingerprint(
+        "SELECT count(*), coalesce(sum(rowid), 0), coalesce(max(rowid), 0) FROM engram_fts",
+    )?;
     let rows = fingerprint(
         "SELECT count(*), coalesce(sum(fts_rowid), 0), coalesce(max(fts_rowid), 0) FROM engram_fts_rows",
     )?;
@@ -390,7 +392,9 @@ mod tests {
         let reference = Connection::open(dir.path().join("ref.sqlite")).unwrap();
         reference.execute_batch(SCHEMA).unwrap();
 
-        let words = ["support", "group", "paris", "museum", "dog", "lake", "pizza", "trip"];
+        let words = [
+            "support", "group", "paris", "museum", "dog", "lake", "pizza", "trip",
+        ];
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut next = move |n: u64| {
             state ^= state << 13;
@@ -426,9 +430,17 @@ mod tests {
         }
         let conn = idx.conn.lock().unwrap();
         let got = fts_dump(&conn);
-        assert_eq!(got, fts_dump(&reference), "FTS rows (incl. rowids) must be identical");
+        assert_eq!(
+            got,
+            fts_dump(&reference),
+            "FTS rows (incl. rowids) must be identical"
+        );
         let mirror: Vec<(i64, String)> = got.iter().map(|(r, _, id)| (*r, id.clone())).collect();
-        assert_eq!(mirror_dump(&conn), mirror, "mirror must equal (rowid, engram_id)");
+        assert_eq!(
+            mirror_dump(&conn),
+            mirror,
+            "mirror must equal (rowid, engram_id)"
+        );
         drop(conn);
         for cue in ["support group", "paris museum?", "dog, lake", "pizza trip"] {
             let q = fts5_match_query(cue);
@@ -467,8 +479,14 @@ mod tests {
         {
             let conn = idx.conn.lock().unwrap();
             let rows = fts_dump(&conn);
-            assert_eq!(rows.len(), 2, "re-upsert must replace, not duplicate: {rows:?}");
-            assert!(rows.iter().any(|(_, c, id)| c == "alpha three" && *id == a.to_string()));
+            assert_eq!(
+                rows.len(),
+                2,
+                "re-upsert must replace, not duplicate: {rows:?}"
+            );
+            assert!(rows
+                .iter()
+                .any(|(_, c, id)| c == "alpha three" && *id == a.to_string()));
             // An older binary writing to the same file does not maintain the mirror.
             reference_upsert(&conn, &b.to_string(), "beta four");
         }

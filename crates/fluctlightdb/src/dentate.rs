@@ -334,8 +334,24 @@ mod tests {
         // A tiny vocabulary makes near-duplicates common, so the separator loop runs
         // (including to MAX_SEPARATOR_ATTEMPTS) and peers carry unsorted separator tails.
         let vocab = [
-            "alice", "bob", "park", "dog", "went", "the", "to", "with", "yesterday", "pizza",
-            "cat", "run", "home", "late", "meeting", "Paris", "trip", "book",
+            "alice",
+            "bob",
+            "park",
+            "dog",
+            "went",
+            "the",
+            "to",
+            "with",
+            "yesterday",
+            "pizza",
+            "cat",
+            "run",
+            "home",
+            "late",
+            "meeting",
+            "Paris",
+            "trip",
+            "book",
         ];
         let mut rng = XorShift(0x2545_f491_4f6c_dd1d);
         let life = Uuid::from_u128(0x1234_5678_9abc_def0_1122_3344_5566_7788);
@@ -367,6 +383,9 @@ mod tests {
             engram.id = id;
             store.push(engram);
         }
-        assert!(separated > 0, "precondition: the separator loop must have run");
+        assert!(
+            separated > 0,
+            "precondition: the separator loop must have run"
+        );
     }
 }

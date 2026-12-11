@@ -168,8 +168,10 @@ mod tests {
 
     /// The former per-peer computation: `HashSet<String>` + `intersection` / `union`.
     fn word_overlap_reference(probe: &HashSet<String>, content: &str) -> Option<(usize, usize)> {
-        let existing: HashSet<String> =
-            content.split_whitespace().map(|s| s.to_lowercase()).collect();
+        let existing: HashSet<String> = content
+            .split_whitespace()
+            .map(|s| s.to_lowercase())
+            .collect();
         if existing.is_empty() {
             return None;
         }
@@ -277,8 +279,8 @@ mod tests {
     #[test]
     fn assess_matches_reference_on_random_windows() {
         let vocab = [
-            "Alice", "alice", "ALICE", "bob", "Bob:", "park", "Park.", "the", "went", "to",
-            "dog", "Paris", "trip", "book", "lake", "ΟΔΟΣ", "οδος", "café", "CAFÉ", "late",
+            "Alice", "alice", "ALICE", "bob", "Bob:", "park", "Park.", "the", "went", "to", "dog",
+            "Paris", "trip", "book", "lake", "ΟΔΟΣ", "οδος", "café", "CAFÉ", "late",
         ];
         let mut state = 0x5851_f42d_4c95_7f2du64;
         let mut next = move |n: u64| {
@@ -317,8 +319,7 @@ mod tests {
             let id = uuid::Uuid::from_u128(1000 + k as u128);
             let window = hippocampus.tail_for_life(life, 64);
             let sep = crate::dentate::separate_episode(&episode, life, id, k, &window, codec);
-            let mut engram =
-                crate::engram::Engram::from_separation(life, episode, 0.5, k, 1, &sep);
+            let mut engram = crate::engram::Engram::from_separation(life, episode, 0.5, k, 1, &sep);
             engram.id = id;
             hippocampus.encode(engram);
         }
@@ -329,9 +330,34 @@ mod tests {
     #[test]
     fn lowercase_word_equals_to_lowercase() {
         for w in [
-            "", "a", "A", "alice", "Alice", "ALICE", "Alice:", "don't", "Straße", "STRASSE",
-            "ΟΔΟΣ", "Σ", "σ", "ς", "ǅ", "ǆ", "İstanbul", "i̇", "ﬃ", "Ω", "ω", "K", "123",
-            "😀", "café", "CAFÉ", "Ǳ", "ẞ",
+            "",
+            "a",
+            "A",
+            "alice",
+            "Alice",
+            "ALICE",
+            "Alice:",
+            "don't",
+            "Straße",
+            "STRASSE",
+            "ΟΔΟΣ",
+            "Σ",
+            "σ",
+            "ς",
+            "ǅ",
+            "ǆ",
+            "İstanbul",
+            "i̇",
+            "ﬃ",
+            "Ω",
+            "ω",
+            "K",
+            "123",
+            "😀",
+            "café",
+            "CAFÉ",
+            "Ǳ",
+            "ẞ",
         ] {
             assert_eq!(lowercase_word(w), w.to_lowercase(), "{w:?}");
         }
