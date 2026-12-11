@@ -55,7 +55,13 @@ def main() -> None:
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--max-questions", type=int, default=200)
     ap.add_argument("--out", default="")
+    ap.add_argument("--keep-cache", action="store_true",
+                    help="leave the activation cache on (default: off, see note below)")
     args = ap.parse_args()
+    # The activation cache is not invalidated by sleep() in 0.5.22, so with it on the
+    # after-sleep recall would replay cached pre-sleep results. Disable before import.
+    if not args.keep_cache:
+        os.environ["FLUCTLIGHT_ACTIVATE_CACHE"] = "0"
 
     import importlib.metadata as md
 
@@ -72,6 +78,7 @@ def main() -> None:
         "n_turns": len(turns),
         "n_questions": len(qs),
         "entry_point": "FluctlightBrain.connect_agent(path)",
+        "activate_cache": os.environ.get("FLUCTLIGHT_ACTIVATE_CACHE", "default(on)"),
     }
     try:
         brain = fluctlightdb.FluctlightBrain.connect_agent(os.path.join(tmp, "d2.flct"))
