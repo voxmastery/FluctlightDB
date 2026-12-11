@@ -1,0 +1,57 @@
+"""``fluctlightdb`` command: entry point for package runners such as ``uvx``.
+
+``uvx fluctlightdb==<version> mcp`` runs the executable named after the package,
+so the MCP Registry listing (``server.json``) launches the stdio MCP server
+through this module. ``python -m fluctlightdb mcp`` does the same.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Optional, Sequence
+
+USAGE = """usage: fluctlightdb <command>
+
+commands:
+  mcp         run the FluctlightDB MCP server over stdio
+  version     print the installed fluctlightdb version
+
+The MCP server needs the native engine and the MCP SDK:
+  pip install 'fluctlightdb[native,mcp]'
+Brain location: set FLUCTLIGHT_BRAIN_PATH, or run inside a repo set up with
+`fluctlight-project init` (FLUCTLIGHT_AGENT picks the agent spoke).
+"""
+
+
+def _version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("fluctlightdb")
+    except Exception:  # pragma: no cover - metadata missing in odd installs
+        return "unknown"
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        sys.stdout.write(USAGE)
+        return 0
+    cmd = args[0]
+    if cmd == "mcp":
+        if len(args) > 1:
+            sys.stderr.write(f"fluctlightdb mcp: unexpected arguments: {' '.join(args[1:])}\n")
+            return 2
+        from .mcp_server import run
+
+        run()
+        return 0
+    if cmd in ("version", "--version", "-V"):
+        sys.stdout.write(_version() + "\n")
+        return 0
+    sys.stderr.write(f"fluctlightdb: unknown command {cmd!r}\n\n{USAGE}")
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

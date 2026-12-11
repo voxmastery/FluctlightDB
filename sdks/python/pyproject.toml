@@ -53,6 +53,7 @@ agents = ["fluctlightdb[native]"]
 all = ["fluctlightdb[native,mcp,langchain,llamaindex]"]
 
 [project.scripts]
+fluctlightdb = "fluctlightdb.__main__:main"
 fluctlight-project = "fluctlightdb.cli:main"
 fluctlight-swarm-mcp = "fluctlightdb.swarm_mcp:run"
 
