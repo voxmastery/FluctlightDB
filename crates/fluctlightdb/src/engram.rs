@@ -100,6 +100,54 @@ impl Engram {
         }
         best
     }
+
+    /// Same value as [`Engram::cue_overlap`], computed against a cue prepared once per
+    /// recall with [`CueNeuronCounts::new`].
+    ///
+    /// `cue_overlap` builds a `HashSet` of this engram's neurons on every call; during
+    /// recall it runs for every candidate (hundreds of neurons each for long turns), which
+    /// was most of the recall time. This variant only does hash lookups into the small cue
+    /// map. Result is bit-identical: the same integer count divided by the same length.
+    pub fn cue_overlap_counts(&self, cue: &CueNeuronCounts) -> f32 {
+        if cue.len == 0 {
+            return 0.0;
+        }
+        let mut best = 0.0_f32;
+        let mut matched: Vec<NeuronId> = Vec::new();
+        for set in [&self.dg_neurons, &self.neurons] {
+            if set.is_empty() {
+                continue;
+            }
+            matched.clear();
+            matched.extend(set.iter().copied().filter(|n| cue.counts.contains_key(n)));
+            matched.sort_unstable();
+            matched.dedup();
+            let overlap: usize = matched.iter().map(|n| cue.counts[n]).sum();
+            best = best.max(overlap as f32 / cue.len as f32);
+        }
+        best
+    }
+}
+
+/// Cue neurons with their multiplicities (a cue list may repeat a neuron), for
+/// [`Engram::cue_overlap_counts`].
+pub struct CueNeuronCounts {
+    counts: crate::id::NeuronMap<usize>,
+    len: usize,
+}
+
+impl CueNeuronCounts {
+    pub fn new(cue_neurons: &[NeuronId]) -> Self {
+        let mut counts = crate::id::NeuronMap::default();
+        counts.reserve(cue_neurons.len());
+        for n in cue_neurons {
+            *counts.entry(*n).or_insert(0) += 1;
+        }
+        Self {
+            counts,
+            len: cue_neurons.len(),
+        }
+    }
 }
 
 /// Cue neurons from text using same rich token pipeline as encoding.
@@ -118,4 +166,66 @@ pub fn cue_neurons_simple(text: &str) -> Vec<NeuronId> {
         .iter()
         .map(|t| NeuronId::from_token(t))
         .collect()
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use super::*;
+
+    fn n(i: u32) -> NeuronId {
+        NeuronId::from_seeds(&["t", &i.to_string()])
+    }
+
+    fn engram(dg: Vec<NeuronId>, ca3: Vec<NeuronId>) -> Engram {
+        Engram {
+            id: Uuid::new_v4(),
+            life_id: Uuid::new_v4(),
+            neurons: ca3,
+            ec_neurons: Vec::new(),
+            dg_neurons: dg,
+            separation_index: 0.0,
+            episode: Episode {
+                content: String::new(),
+                context: String::new(),
+                outcome: None,
+                salience_hint: 0.5,
+                semantic_vector: None,
+                agent_id: None,
+                tenant_id: None,
+                rag: None,
+                provenance: None,
+            },
+            salience: 0.5,
+            encoded_at_tick: 0,
+            encoded_at_stage: 0,
+            replay_count: 0,
+            is_core: false,
+        }
+    }
+
+    #[test]
+    fn cue_overlap_counts_matches_cue_overlap_bit_for_bit() {
+        // Deterministic pseudo-random sets with duplicates on both sides.
+        let mut x: u32 = 12345;
+        let mut next = |m: u32| {
+            x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (x >> 8) % m
+        };
+        for _ in 0..500 {
+            let dg: Vec<NeuronId> = (0..next(40)).map(|_| n(next(60))).collect();
+            let ca3: Vec<NeuronId> = (0..next(300)).map(|_| n(next(400))).collect();
+            let cue: Vec<NeuronId> = (0..next(25)).map(|_| n(next(80))).collect();
+            let e = engram(dg, ca3);
+            let a = e.cue_overlap(&cue);
+            let b = e.cue_overlap_counts(&CueNeuronCounts::new(&cue));
+            assert_eq!(a.to_bits(), b.to_bits(), "cue {cue:?}");
+        }
+        let e = engram(vec![n(1)], vec![]);
+        assert_eq!(e.cue_overlap_counts(&CueNeuronCounts::new(&[])), 0.0);
+        // Repeated cue neuron counts each time it appears in the cue, like cue_overlap.
+        let e = engram(vec![n(1), n(1)], vec![n(2)]);
+        let cue = [n(1), n(1), n(3)];
+        assert_eq!(e.cue_overlap(&cue), 2.0 / 3.0);
+        assert_eq!(e.cue_overlap_counts(&CueNeuronCounts::new(&cue)), 2.0 / 3.0);
+    }
 }

@@ -209,47 +209,24 @@ pub fn activate_from_hybrid(
     spread(&mut activation, graph, max_hops, spread_factor);
     lap.lap("hyb.graph_spread");
 
-    let mut recalls: Vec<RecallResult> = engram_refs
-        .iter()
-        .map(|engram| {
-            let overlap = engram.cue_overlap(&cue_neurons);
-            let graph_boost: f32 = engram
-                .neurons
-                .iter()
-                .filter_map(|n| activation.get(n))
-                .sum();
-            let semantic_boost = semantic_sims.get(&engram.id).copied().unwrap_or(0.0);
-            let completion = if vector_fast_mode() {
-                // Index / IR path: cosine-dominant ranking (Chroma-class) with lexical tie-break.
-                semantic_boost * 0.82 + overlap * 0.12 + graph_boost * 0.06
-            } else {
-                overlap * 0.45 + graph_boost * 0.35 + semantic_boost * 0.20
-            };
-            RecallResult {
-                engram_id: engram.id,
-                activation: completion,
-                episode: engram.episode.clone(),
-                completion_strength: overlap,
-                separation_index: engram.separation_index,
-                verified: engram
-                    .episode
-                    .provenance
-                    .as_ref()
-                    .map(|p| p.verified)
-                    .unwrap_or(false),
-                trust_note: None,
-            }
-        })
-        .filter(|r| r.activation > 0.05)
-        .collect();
-    lap.lap("hyb.score_candidates");
-    crate::stage_timer::record("hyb.n_scored", recalls.len() as u64);
+    let recalls = score_candidates(
+        &engram_refs,
+        &cue_neurons,
+        &activation,
+        &semantic_sims,
+        top_k,
+        vector_fast_mode(),
+    );
+    lap.lap("hyb.score_sort_truncate");
     crate::stage_timer::record("hyb.n_engram_refs", engram_refs.len() as u64);
     crate::stage_timer::record("hyb.n_active_neurons", activation.len() as u64);
-
-    recalls.sort_by(|a, b| b.activation.partial_cmp(&a.activation).unwrap());
-    recalls.truncate(top_k);
-    lap.lap("hyb.sort_truncate");
+    if crate::stage_timer::is_enabled() {
+        let scanned: usize = engram_refs
+            .iter()
+            .map(|e| e.neurons.len() * 2 + e.dg_neurons.len())
+            .sum();
+        crate::stage_timer::record("hyb.n_neuron_lookups", scanned as u64);
+    }
 
     ActivationResult {
         recalls,
@@ -267,6 +244,74 @@ pub fn activate_from_hybrid(
 /// truncation drops the weakest candidates. The `HashSet` is built *after* truncation and
 /// is only used for membership testing in `activate_from_hybrid` — building it first would
 /// re-randomize the order and put us back where we started.
+/// Score candidate engrams against the spread activation, keep those above 0.05, and
+/// return the `top_k` best (stable sort, so ties keep candidate order).
+///
+/// Scores every candidate first and clones episodes only for the `top_k` survivors; the
+/// overlap uses a cue prepared once ([`crate::engram::CueNeuronCounts`]) and lookups use
+/// [`crate::id::NeuronMap`]. Same scores, same order, same truncation as building a full
+/// `RecallResult` (episode clone included) for every candidate, which is what this
+/// replaced; `score_candidates_reference` in the tests pins that bit for bit.
+pub(crate) fn score_candidates(
+    engram_refs: &[&Engram],
+    cue_neurons: &[NeuronId],
+    activation: &HashMap<NeuronId, f32>,
+    semantic_sims: &HashMap<Uuid, f32>,
+    top_k: usize,
+    vector_fast: bool,
+) -> Vec<RecallResult> {
+    let cue_counts = crate::engram::CueNeuronCounts::new(cue_neurons);
+    // Read-only copy with a cheap hasher: one lookup per neuron of every candidate
+    // (thousands per long turn). Summation order (engram.neurons) is unchanged.
+    let activation_lookup: crate::id::NeuronMap<f32> =
+        activation.iter().map(|(n, a)| (*n, *a)).collect();
+    let mut scored: Vec<(usize, f32, f32)> = engram_refs
+        .iter()
+        .enumerate()
+        .map(|(i, engram)| {
+            let overlap = engram.cue_overlap_counts(&cue_counts);
+            let graph_boost: f32 = engram
+                .neurons
+                .iter()
+                .filter_map(|n| activation_lookup.get(n))
+                .sum();
+            let semantic_boost = semantic_sims.get(&engram.id).copied().unwrap_or(0.0);
+            let completion = if vector_fast {
+                // Index / IR path: cosine-dominant ranking (Chroma-class) with lexical tie-break.
+                semantic_boost * 0.82 + overlap * 0.12 + graph_boost * 0.06
+            } else {
+                overlap * 0.45 + graph_boost * 0.35 + semantic_boost * 0.20
+            };
+            (i, completion, overlap)
+        })
+        .filter(|(_, completion, _)| *completion > 0.05)
+        .collect();
+    crate::stage_timer::record("hyb.n_scored", scored.len() as u64);
+    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    scored.truncate(top_k);
+    scored
+        .into_iter()
+        .map(|(i, completion, overlap)| recall_result(engram_refs[i], completion, overlap))
+        .collect()
+}
+
+fn recall_result(engram: &Engram, completion: f32, overlap: f32) -> RecallResult {
+    RecallResult {
+        engram_id: engram.id,
+        activation: completion,
+        episode: engram.episode.clone(),
+        completion_strength: overlap,
+        separation_index: engram.separation_index,
+        verified: engram
+            .episode
+            .provenance
+            .as_ref()
+            .map(|p| p.verified)
+            .unwrap_or(false),
+        trust_note: None,
+    }
+}
+
 pub fn cap_candidates(mut ids: Vec<Uuid>, cap: usize) -> HashSet<Uuid> {
     if ids.len() > cap {
         ids.truncate(cap);
@@ -328,8 +373,90 @@ pub fn active_set_from_engram(engram: &Engram) -> HashSet<NeuronId> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// The scoring loop as it was before `score_candidates`: a `RecallResult` (episode
+    /// clone included) per candidate, `Engram::cue_overlap`, std-hashed lookups.
+    fn score_candidates_reference(
+        engram_refs: &[&Engram],
+        cue_neurons: &[NeuronId],
+        activation: &HashMap<NeuronId, f32>,
+        semantic_sims: &HashMap<Uuid, f32>,
+        top_k: usize,
+        vector_fast: bool,
+    ) -> Vec<RecallResult> {
+        let mut recalls: Vec<RecallResult> = engram_refs
+            .iter()
+            .map(|engram| {
+                let overlap = engram.cue_overlap(cue_neurons);
+                let graph_boost: f32 = engram
+                    .neurons
+                    .iter()
+                    .filter_map(|n| activation.get(n))
+                    .sum();
+                let semantic_boost = semantic_sims.get(&engram.id).copied().unwrap_or(0.0);
+                let completion = if vector_fast {
+                    semantic_boost * 0.82 + overlap * 0.12 + graph_boost * 0.06
+                } else {
+                    overlap * 0.45 + graph_boost * 0.35 + semantic_boost * 0.20
+                };
+                recall_result(engram, completion, overlap)
+            })
+            .filter(|r| r.activation > 0.05)
+            .collect();
+        recalls.sort_by(|a, b| b.activation.partial_cmp(&a.activation).unwrap());
+        recalls.truncate(top_k);
+        recalls
+    }
+
+    pub(crate) fn assert_scoring_matches_reference(
+        engram_refs: &[&Engram],
+        cue_neurons: &[NeuronId],
+        activation: &HashMap<NeuronId, f32>,
+        semantic_sims: &HashMap<Uuid, f32>,
+    ) -> usize {
+        let mut nonempty = 0;
+        for vector_fast in [false, true] {
+            for top_k in [1usize, 8, 50, 5000] {
+                let got = score_candidates(
+                    engram_refs,
+                    cue_neurons,
+                    activation,
+                    semantic_sims,
+                    top_k,
+                    vector_fast,
+                );
+                let want = score_candidates_reference(
+                    engram_refs,
+                    cue_neurons,
+                    activation,
+                    semantic_sims,
+                    top_k,
+                    vector_fast,
+                );
+                let key = |v: &[RecallResult]| -> Vec<(Uuid, u32, u32, String)> {
+                    v.iter()
+                        .map(|r| {
+                            (
+                                r.engram_id,
+                                r.activation.to_bits(),
+                                r.completion_strength.to_bits(),
+                                r.episode.content.clone(),
+                            )
+                        })
+                        .collect()
+                };
+                assert_eq!(
+                    key(&got),
+                    key(&want),
+                    "top_k {top_k} vector_fast {vector_fast}"
+                );
+                nonempty += usize::from(!got.is_empty());
+            }
+        }
+        nonempty
+    }
     use crate::semantic::SemanticField;
     use crate::types::Episode;
 

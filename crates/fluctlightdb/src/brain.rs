@@ -2535,6 +2535,112 @@ mod tests {
         }
     }
 
+    /// The scoring loop in `activate_from_hybrid` was rewritten for speed (prepared cue
+    /// counts, a cheap neuron hasher, episode clones only for the top_k). This pins it to
+    /// the previous implementation, re-stated here, bit for bit.
+    #[test]
+    fn hybrid_scoring_matches_previous_implementation() {
+        use crate::activation::spread;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("score.brain");
+        std::fs::create_dir_all(&path).unwrap();
+        let mut brain = FluctlightBrain::new();
+        brain.attach_store_path(path);
+        let words = [
+            "Caroline",
+            "Melanie",
+            "support",
+            "group",
+            "painting",
+            "sunrise",
+            "lake",
+            "camping",
+            "adoption",
+            "pottery",
+            "Paris",
+            "museum",
+            "career",
+            "counseling",
+            "kids",
+            "beach",
+        ];
+        for i in 0..120usize {
+            let content = format!(
+                "turn {i}: {} told {} about the {} and the {} ({}), again {}?",
+                words[i % 16],
+                words[(i * 7 + 3) % 16],
+                words[(i * 5 + 1) % 16],
+                words[(i * 3 + 2) % 16],
+                words[(i * 11 + 5) % 16],
+                words[i % 16],
+            );
+            brain
+                .experience(Episode {
+                    content,
+                    context: "score".into(),
+                    outcome: None,
+                    salience_hint: 0.5,
+                    semantic_vector: None,
+                    agent_id: None,
+                    tenant_id: None,
+                    rag: None,
+                    provenance: None,
+                })
+                .unwrap();
+        }
+        let life = brain.life.life_id;
+        let codec = brain.life.neuron_codec;
+        let hops = crate::activation::activation_max_hops();
+        let myel = brain.development.stage.myelination();
+        let some_ids: HashSet<uuid::Uuid> = brain
+            .hippocampus
+            .engrams
+            .iter()
+            .step_by(3)
+            .map(|e| e.id)
+            .collect();
+        let mut nonempty = 0;
+        for cue in [
+            "When did Caroline go to the support group?",
+            "What's Melanie's pottery about, and the lake?",
+            "camping beach kids",
+            "zzzz",
+        ] {
+            for cands in [None, Some(&some_ids)] {
+                let cue_neurons = crate::dentate::cue_to_dg_neurons(cue, life, codec);
+                let refs: Vec<&crate::engram::Engram> = match cands {
+                    Some(ids) => brain
+                        .hippocampus
+                        .engrams_for_life(life)
+                        .filter(|e| ids.contains(&e.id))
+                        .collect(),
+                    None => brain.hippocampus.engrams_for_life(life).collect(),
+                };
+                // `spread` itself is left as is (it iterates a std HashMap, so its float
+                // sums can differ by an ulp between calls); score one spread both ways.
+                let mut activation: std::collections::HashMap<crate::id::NeuronId, f32> =
+                    cue_neurons.iter().map(|n| (*n, 1.0)).collect();
+                spread(&mut activation, &brain.graph, hops, 0.6 * myel.max(0.1));
+                let sims: std::collections::HashMap<uuid::Uuid, f32> = refs
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| i % 4 == 0)
+                    .map(|(i, e)| (e.id, (i % 10) as f32 / 10.0))
+                    .collect();
+                nonempty += crate::activation::tests::assert_scoring_matches_reference(
+                    &refs,
+                    &cue_neurons,
+                    &activation,
+                    &sims,
+                );
+            }
+        }
+        assert!(
+            nonempty > 10,
+            "test data produced too few recalls: {nonempty}"
+        );
+    }
+
     #[test]
     fn no_index_hits_scores_every_engram_not_the_recent_fallback() {
         // A lexical miss is not an index failure: the most-recent fallback must not fire
