@@ -90,10 +90,6 @@ def _ts(dt: datetime) -> float:
     return dt.timestamp()
 
 
-def _like_escape(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def _has_vector(embedding: list[float] | None) -> bool:
     return bool(embedding)
 
@@ -153,9 +149,13 @@ class FluctlightDBStorage:
         )
         self._init_schema()
         stored = self._meta_get("vector_dim")
-        self._vector_dim = int(stored) if stored else (vector_dim or 0)
         if stored and vector_dim and int(stored) != vector_dim and self._count_vectors():
             raise EmbeddingDimensionMismatchError(int(stored), vector_dim)
+        self._vector_dim = int(stored) if stored else (vector_dim or 0)
+        if vector_dim and not stored:
+            # An explicit size is saved right away so a later reopen (with or without
+            # the argument) checks embeddings against it.
+            self._meta_set("vector_dim", str(vector_dim))
 
     # ------------------------------------------------------------------ setup
 
@@ -221,7 +221,10 @@ class FluctlightDBStorage:
         prefix = _norm_scope(scope_prefix)
         if prefix == "/":
             return "1=1", []
-        return "(scope = ? OR scope LIKE ? ESCAPE '\\')", [prefix, _like_escape(prefix) + "/%"]
+        # substr() = ? is a BINARY (case-sensitive) comparison, like scope equality;
+        # LIKE would also match /Team/x for the prefix /team.
+        child = prefix + "/"
+        return "(scope = ? OR substr(scope, 1, ?) = ?)", [prefix, len(child), child]
 
     @staticmethod
     def _row_to_record(row: tuple[Any, ...]) -> MemoryRecord:
@@ -284,13 +287,14 @@ class FluctlightDBStorage:
             )
         return str(engram), owned
 
-    def _forget_unreferenced(self, engram_ids: Iterable[str | None]) -> None:
+    def _forget_unreferenced(self, engram_ids: Iterable[str | None]) -> list[str]:
         """Forget engrams that this backend created and no record points at any more.
 
         Two records can share one engram (a deduplicated write), so an engram
         stays until both are gone. Engrams this backend did not create are never forgotten.
         """
         db = self._conn()
+        forgotten: list[str] = []
         for eid in {e for e in engram_ids if e}:
             if db.execute("SELECT 1 FROM records WHERE engram_id = ? LIMIT 1", (eid,)).fetchone():
                 continue
@@ -298,8 +302,10 @@ class FluctlightDBStorage:
                 continue
             self._brain.query({"op": "forget", "engram_id": eid})
             db.execute("DELETE FROM owned_engrams WHERE engram_id = ?", (eid,))
+            forgotten.append(eid)
+        return forgotten
 
-    def _release_episode(self, record_id: str) -> None:
+    def _release_episode(self, record_id: str) -> list[str]:
         """Unlink a record from its episode before rewriting it.
 
         The separation gate would otherwise reject the rewritten episode as a
@@ -308,9 +314,24 @@ class FluctlightDBStorage:
         db = self._conn()
         row = db.execute("SELECT engram_id FROM records WHERE id = ?", (record_id,)).fetchone()
         if row is None or row[0] is None:
-            return
+            return []
         db.execute("UPDATE records SET engram_id = NULL WHERE id = ?", (record_id,))
-        self._forget_unreferenced([row[0]])
+        return self._forget_unreferenced([row[0]])
+
+    def _restore_episodes(self, snapshot: list[tuple[Any, ...]], forgotten: list[str]) -> None:
+        # Best effort: re-write the episodes a failed save() had already forgotten.
+        # snapshot holds the sidecar rows as they were before the save. The sidecar
+        # rollback brought back their links to the forgotten engrams, so each one is
+        # pointed at a freshly written episode.
+        db = self._conn()
+        gone = set(forgotten)
+        for eid in gone:
+            db.execute("DELETE FROM owned_engrams WHERE engram_id = ?", (eid,))
+        for row in snapshot:
+            if row[1] not in gone:
+                continue
+            engram, _owned = self._experience(self._row_to_record(row))
+            db.execute("UPDATE records SET engram_id = ? WHERE id = ?", (engram, row[0]))
 
     def _after_write(self) -> None:
         if self._checkpoint_on_write:
@@ -349,11 +370,19 @@ class FluctlightDBStorage:
         with self._lock:
             batch_dim = self._check_batch_dims(records)
             db = self._conn()
-            for record in records:  # re-saving an existing id replaces it
-                self._release_episode(record.id)
+            # The same id twice in one batch is one record (the last one wins), so it
+            # gets one episode, not an orphaned first one.
+            last: dict[str, MemoryRecord] = {}
+            for r in reversed(records):
+                last.setdefault(r.id, r)
+            records = list(reversed(last.values()))
+            snapshot = [row for r in records for row in self._rows("id = ?", [r.id])]
             created: list[str] = []
+            forgotten: list[str] = []
             db.execute("BEGIN")
             try:
+                for record in records:  # re-saving an existing id replaces it
+                    forgotten += self._release_episode(record.id)
                 for record in records:
                     engram, owned = self._experience(record)
                     if engram and owned:
@@ -367,6 +396,10 @@ class FluctlightDBStorage:
                 db.execute("ROLLBACK")
                 for eid in created:  # rolled back rows and ownership: undo the episodes
                     self._brain.query({"op": "forget", "engram_id": eid})
+                try:  # the old episodes were forgotten before the failure: write them again
+                    self._restore_episodes(snapshot, forgotten)
+                except Exception:  # keep the original error
+                    pass
                 raise
             self._after_write()
 

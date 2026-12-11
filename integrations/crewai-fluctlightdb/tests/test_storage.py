@@ -266,3 +266,69 @@ def test_memory_end_to_end_via_factory(tmp_path: Path) -> None:
         memory.close()
     finally:
         set_memory_storage_factory(None)
+
+def test_explicit_vector_dim_is_persisted(tmp_path: Path) -> None:
+    s = FluctlightDBStorage(tmp_path / "mem", vector_dim=4)
+    s.close()
+    s = FluctlightDBStorage(tmp_path / "mem")  # reopened without the argument
+    try:
+        with pytest.raises(EmbeddingDimensionMismatchError):
+            s.save([_rec(0, embedding=[1.0, 2.0, 3.0])])
+        s.save([_rec(1)])
+    finally:
+        s.close()
+
+
+def test_scope_delete_is_case_sensitive(storage: FluctlightDBStorage) -> None:
+    storage.save([_rec(0, scope="/team/a"), _rec(1, scope="/Team/private"), _rec(2, scope="/Team")])
+    assert storage.count("/team") == 1
+    assert storage.delete(scope_prefix="/team") == 1
+    assert sorted(r.scope for r in storage.list_records()) == ["/Team", "/Team/private"]
+
+
+class _FailingBrain:
+    """Delegates to a real brain, but experience() raises on its Nth call."""
+
+    def __init__(self, brain, fail_on: int) -> None:
+        self._brain, self._fail_on, self._calls = brain, fail_on, 0
+
+    def experience(self, *args, **kwargs):
+        self._calls += 1
+        if self._calls == self._fail_on:
+            raise OSError("simulated WAL write failure")
+        return self._brain.experience(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._brain, name)
+
+
+def test_failed_save_keeps_old_episodes(storage: FluctlightDBStorage) -> None:
+    old = _rec(0)
+    storage.save([old])
+    assert _engram_of(storage, old.id) is not None
+    real = storage._brain
+    storage._brain = _FailingBrain(real, fail_on=2)
+    resaved = _rec(0, id=old.id, content="rewritten note 0 about other things", created_at=old.created_at)
+    with pytest.raises(OSError):
+        storage.save([resaved, _rec(5)])
+    storage._brain = real
+    assert storage.count() == 1
+    assert storage.get_record(old.id).content == old.content
+    engram = _engram_of(storage, old.id)
+    assert engram is not None
+    assert _engrams(storage)[engram]["content"] == old.content
+    assert len(_engrams(storage)) == 1
+    assert storage.delete(record_ids=[old.id]) == 1
+    assert _engrams(storage) == {}
+
+
+def test_duplicate_ids_in_one_batch_leave_no_orphan_episode(storage: FluctlightDBStorage) -> None:
+    first = _rec(0, content="first draft about alpha")
+    second = _rec(1, id=first.id, content="second version about zebra")
+    storage.save([first, second])
+    assert storage.count() == 1
+    assert storage.get_record(first.id).content == second.content
+    assert len(_engrams(storage)) == 1
+    storage.delete(record_ids=[first.id])
+    assert _engrams(storage) == {}
+
