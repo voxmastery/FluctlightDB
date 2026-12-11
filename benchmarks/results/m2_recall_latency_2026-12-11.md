@@ -80,3 +80,15 @@ during the fill; the 1-min value had dropped back to 3.03), recorded as is.
   45/200 and 53/200 top-1 differences, so on this measure the build change is no larger than
   run-to-run variation of the default `activate()` path. Counts per cell are in the JSON
   (`result_set_differences`).
+
+## Tests (branch head, 2026-12-11)
+
+- `cargo test -p fluctlightdb` (rustc 1.100.1 stable; the system rustc 1.85.1 cannot build the locked
+  `time` 0.3.55, which needs 1.88): **477 passed, 0 failed, 9 ignored** across 52 test binaries,
+  including the FTS5 special-character, error-not-swallowed and fallback-condition tests
+  (`index/sidecar.rs`, `brain.rs`). Log: `artifacts/perf-m2-recall-latency/cargo_test_fluctlightdb.log`.
+- Python SDK (`sdks/python/tests`, unittest, after wheel + SDK with the `mcp` extra):
+  **35 run, 30 passed, 0 failed, 5 skipped** (langchain-core / llama-index not installed).
+  Without the `mcp` extra, `test_mcp_server.py` fails at import (`find_spec("mcp.server.fastmcp")`
+  raises when `mcp` is absent); that file is unchanged from main.
+  Logs: `artifacts/perf-m2-recall-latency/sdk_python_tests_after{,_mcp}.log`.
