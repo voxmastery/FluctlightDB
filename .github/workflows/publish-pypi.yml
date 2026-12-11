@@ -60,7 +60,7 @@ jobs:
       matrix:
         include:
           - id: linux-x86_64
-            os: ubuntu-latest
+            os: ubuntu-24.04  # ubuntu-latest (26.04) makes a plain linux_x86_64 wheel that PyPI rejects
             platform: linux
             sdist: true
           - id: linux-aarch64
