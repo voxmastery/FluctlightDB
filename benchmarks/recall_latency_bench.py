@@ -161,6 +161,13 @@ def git_rev() -> str | None:
         return None
 
 
+def remove_store(store: Path) -> None:
+    """A store path is a file prefix (``<path>.flct.*``, ``<path>.lock``), not a dir."""
+    shutil.rmtree(store, ignore_errors=True)
+    for f in store.parent.glob(store.name + ".*"):
+        f.unlink(missing_ok=True)
+
+
 def run_size(ds: str, turns: list[str], cues: list[str], n: int, args) -> dict:
     from fluctlightdb import connect_embedded
 
@@ -172,7 +179,7 @@ def run_size(ds: str, turns: list[str], cues: list[str], n: int, args) -> dict:
         pool = pool * reps
         note = f"cycled real turns x{reps} to reach {n}+{args.writes}"
     store = Path(args.store_root) / f"{ds}_{n}_{os.getpid()}"
-    shutil.rmtree(store, ignore_errors=True)
+    remove_store(store)
     store.parent.mkdir(parents=True, exist_ok=True)
     b = connect_embedded(str(store))
     native = getattr(b, "_brain", None)
@@ -185,7 +192,19 @@ def run_size(ds: str, turns: list[str], cues: list[str], n: int, args) -> dict:
         b.experience(pool[i])
         if (i + 1) % 1000 == 0:
             print(f"[{ds} {n}] fill {i + 1} {time.perf_counter() - t0:.1f}s", flush=True)
+        if args.fill_timeout_s and time.perf_counter() - t0 > args.fill_timeout_s:
+            # Writes are not what this harness measures; do not time recall on a
+            # store that did not reach its target size.
+            res["fill_completed"] = False
+            res["fill_stopped_at"] = i + 1
+            res["fill_s"] = round(time.perf_counter() - t0, 1)
+            res["_per_cue"] = []
+            del b
+            if not args.keep_store:
+                remove_store(store)
+            return res
     res["fill_s"] = round(time.perf_counter() - t0, 1)
+    res["fill_completed"] = True
 
     w = []
     for i in range(n, n + args.writes):
@@ -239,7 +258,7 @@ def run_size(ds: str, turns: list[str], cues: list[str], n: int, args) -> dict:
     res["_per_cue"] = per_cue
     del b
     if not args.keep_store:
-        shutil.rmtree(store, ignore_errors=True)
+        remove_store(store)
     return res
 
 
@@ -254,6 +273,8 @@ def main() -> int:
     ap.add_argument("--label", default="")
     ap.add_argument("--store-root", default="/tmp/fl-recall-latency")
     ap.add_argument("--keep-store", action="store_true")
+    ap.add_argument("--fill-timeout-s", type=float, default=0,
+                    help="stop filling after this many seconds and skip recall timing (0 = no limit)")
     ap.add_argument("--json-out", type=Path, required=True)
     ap.add_argument("--per-cue-out", type=Path, default=None, help="optional raw per-cue timings/top ids")
     args = ap.parse_args()
@@ -286,8 +307,9 @@ def main() -> int:
         res = run_size(args.dataset, turns, cues, n, args)
         per_cue[str(n)] = res.pop("_per_cue")
         out["runs"].append(res)
-        print(json.dumps({"dataset": args.dataset, "n": n, "recall_ms": res["recall_ms"],
-                          "load": res["load_before_recall"]}), flush=True)
+        print(json.dumps({"dataset": args.dataset, "n": n, "recall_ms": res.get("recall_ms"),
+                          "fill_completed": res["fill_completed"],
+                          "load": res.get("load_before_recall")}), flush=True)
         args.json_out.write_text(json.dumps(out, indent=2))
     out["env_after_connect"] = {k: v for k, v in os.environ.items() if k.startswith("FLUCTLIGHT_")}
     out["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
