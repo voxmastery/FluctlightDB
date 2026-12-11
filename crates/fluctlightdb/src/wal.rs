@@ -495,6 +495,24 @@ fn repair_torn_tail(path: &Path) -> Result<()> {
     if !path.exists() {
         return Ok(());
     }
+    // Fast path: a healthy segment (empty, or ending in '\n') needs no repair, and that is
+    // decided by its last byte alone. This runs before every append, and reading the whole
+    // segment here made each write cost O(segment size) (up to 64 MiB) for a check that
+    // only ever looks at the tail. Only a torn segment takes the full read below.
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = File::open(path)?;
+        let len = file.metadata()?.len();
+        if len == 0 {
+            return Ok(());
+        }
+        file.seek(SeekFrom::End(-1))?;
+        let mut byte = [0u8; 1];
+        file.read_exact(&mut byte)?;
+        if byte[0] == b'\n' {
+            return Ok(());
+        }
+    }
     let bytes = fs::read(path)?;
     if bytes.is_empty() || bytes.ends_with(b"\n") {
         return Ok(());
@@ -742,6 +760,55 @@ mod tests {
     use crate::swarm::{BeginSwarm, SwarmTransaction, WorkerSlot, WorkerStatus};
     use crate::types::Episode;
     use tempfile::tempdir;
+
+    /// The former `repair_torn_tail`, which always read the whole segment.
+    fn repair_torn_tail_reference(path: &Path) -> Result<()> {
+        if !path.exists() {
+            return Ok(());
+        }
+        let bytes = fs::read(path)?;
+        if bytes.is_empty() || bytes.ends_with(b"\n") {
+            return Ok(());
+        }
+        let complete_len = bytes
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let file = OpenOptions::new().write(true).open(path)?;
+        file.set_len(complete_len as u64)?;
+        file.sync_all()?;
+        Ok(())
+    }
+
+    #[test]
+    fn repair_torn_tail_matches_full_read_reference() {
+        let dir = tempdir().unwrap();
+        let cases: Vec<&[u8]> = vec![
+            b"",
+            b"\n",
+            b"{\"a\":1}\n",
+            b"{\"a\":1}\n{\"b\":2}\n",
+            b"{\"a\":1}\n{\"b\":",
+            b"torn-without-any-newline",
+            b"x",
+            b"{\"a\":1}\n\n{\"c\"",
+            b"\n\n\nz",
+        ];
+        for (i, bytes) in cases.iter().enumerate() {
+            let a = dir.path().join(format!("new-{i}"));
+            let b = dir.path().join(format!("ref-{i}"));
+            fs::write(&a, bytes).unwrap();
+            fs::write(&b, bytes).unwrap();
+            repair_torn_tail(&a).unwrap();
+            repair_torn_tail_reference(&b).unwrap();
+            assert_eq!(fs::read(&a).unwrap(), fs::read(&b).unwrap(), "case {i}");
+        }
+        // Missing file: both are a no-op and create nothing.
+        let missing = dir.path().join("missing");
+        repair_torn_tail(&missing).unwrap();
+        assert!(!missing.exists());
+    }
 
     fn begin_transaction(transaction_id: uuid::Uuid, swarm_id: uuid::Uuid) -> SwarmTransaction {
         SwarmTransaction::Begin(BeginSwarm {
