@@ -910,14 +910,14 @@ impl FluctlightBrain {
         let top_k = top_k.clamp(1, crate::index::MAX_CANDIDATE_CAP);
         crate::stage_timer::reset();
         let mut lap = crate::stage_timer::start();
-        // Activation cache keys on (cue, agent, top_k) only; a connectome changes recall for the same cue, so connectome brains bypass it in v1 (follow-up: fingerprint the key).
+        // Activation cache keys on (cue, cue vector, agent, top_k); a connectome changes recall for the same cue, so connectome brains bypass it in v1 (follow-up: fingerprint the key).
         let use_cache = self.connectome.is_none();
         if use_cache {
             if let Some(cached) = self
                 .activation_cache
                 .lock()
                 .unwrap()
-                .get(cue, agent_id, top_k)
+                .get(cue, cue_vector, agent_id, top_k)
             {
                 lap.lap("cache_hit");
                 return cached;
@@ -1167,7 +1167,7 @@ impl FluctlightBrain {
             self.activation_cache
                 .lock()
                 .unwrap()
-                .put(cue, agent_id, top_k, result.clone());
+                .put(cue, cue_vector, agent_id, top_k, result.clone());
         }
         lap.lap("annotate_cache_put");
         result
