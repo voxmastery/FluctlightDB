@@ -22,7 +22,19 @@ CREATE TABLE IF NOT EXISTS engram_vec (
     dim INTEGER NOT NULL,
     vec BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS engram_fts_rows (
+    fts_rowid INTEGER PRIMARY KEY,
+    engram_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS engram_fts_rows_by_id ON engram_fts_rows(engram_id);
 "#;
+
+// `engram_fts_rows` mirrors (rowid, engram_id) of every `engram_fts` row. `engram_id` is an
+// UNINDEXED FTS5 column, so `DELETE FROM engram_fts WHERE engram_id = ?` is a scan of the
+// whole FTS table; it ran on every write (upsert deletes first) and made each write
+// O(store size). The mirror lets upsert/remove find the same rows through a B-tree index
+// and delete them by rowid. The FTS table itself sees exactly the same deletes and inserts
+// as before, so its contents (and rowids, and therefore MATCH/rank results) are unchanged.
 
 pub struct SidecarIndex {
     conn: Mutex<Connection>,
@@ -36,6 +48,7 @@ impl SidecarIndex {
         }
         let conn = Connection::open(db_path)?;
         conn.execute_batch(SCHEMA)?;
+        sync_fts_rows(&conn)?;
         let sidecar = Self {
             conn: Mutex::new(conn),
             hnsw: Mutex::new(new_hnsw()),
@@ -46,15 +59,20 @@ impl SidecarIndex {
 
     pub fn upsert(&self, engram_id: Uuid, content: &str, vector: Option<&[f32]>) -> Result<()> {
         let id_str = engram_id.to_string();
-        let conn = self.conn.lock().map_err(lock_err)?;
-        conn.execute(
-            "DELETE FROM engram_fts WHERE engram_id = ?1",
-            params![id_str],
-        )?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(lock_err)?;
+        // One transaction for the delete + insert (+ mirror rows): the FTS row and its
+        // mirror can never disagree after a crash.
+        let tx = conn.transaction()?;
+        delete_fts_rows(&tx, &id_str)?;
+        tx.execute(
             "INSERT INTO engram_fts(content, engram_id) VALUES (?1, ?2)",
             params![content, id_str],
         )?;
+        tx.execute(
+            "INSERT INTO engram_fts_rows(fts_rowid, engram_id) VALUES (?1, ?2)",
+            params![tx.last_insert_rowid(), id_str],
+        )?;
+        tx.commit()?;
         let mut vector_changed = false;
         let mut had_vector = false;
         if let Some(vec) = vector {
@@ -96,15 +114,14 @@ impl SidecarIndex {
 
     pub fn remove(&self, engram_id: Uuid) -> Result<()> {
         let id_str = engram_id.to_string();
-        let conn = self.conn.lock().map_err(lock_err)?;
-        conn.execute(
-            "DELETE FROM engram_fts WHERE engram_id = ?1",
-            params![id_str],
-        )?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(lock_err)?;
+        let tx = conn.transaction()?;
+        delete_fts_rows(&tx, &id_str)?;
+        tx.execute(
             "DELETE FROM engram_vec WHERE engram_id = ?1",
             params![id_str],
         )?;
+        tx.commit()?;
         drop(conn);
         self.rebuild_hnsw_from_db()?;
         Ok(())
@@ -176,13 +193,18 @@ impl SidecarIndex {
         {
             let conn = self.conn.lock().map_err(lock_err)?;
             conn.execute_batch(
-                "DELETE FROM engram_fts; DELETE FROM engram_vec; DELETE FROM meta;",
+                "DELETE FROM engram_fts; DELETE FROM engram_fts_rows; DELETE FROM engram_vec; \
+                 DELETE FROM meta;",
             )?;
             for e in brain.hippocampus.engrams_for_life(brain.life.life_id) {
                 let id_str = e.id.to_string();
                 conn.execute(
                     "INSERT INTO engram_fts(content, engram_id) VALUES (?1, ?2)",
                     params![e.episode.content, id_str],
+                )?;
+                conn.execute(
+                    "INSERT INTO engram_fts_rows(fts_rowid, engram_id) VALUES (?1, ?2)",
+                    params![conn.last_insert_rowid(), id_str],
                 )?;
                 if let Some(vec) = brain.semantic.engram_vectors.get(&e.id) {
                     if !vec.is_empty() {
@@ -225,6 +247,48 @@ impl SidecarIndex {
         *self.hnsw.lock().map_err(lock_err)? = h;
         Ok(())
     }
+}
+
+/// Delete every FTS row of `id_str` (and its mirror rows) by rowid.
+fn delete_fts_rows(conn: &Connection, id_str: &str) -> Result<()> {
+    let rowids: Vec<i64> = {
+        let mut stmt =
+            conn.prepare_cached("SELECT fts_rowid FROM engram_fts_rows WHERE engram_id = ?1")?;
+        let rows = stmt.query_map(params![id_str], |row| row.get(0))?;
+        rows.collect::<std::result::Result<_, _>>()?
+    };
+    for rowid in rowids {
+        conn.execute("DELETE FROM engram_fts WHERE rowid = ?1", params![rowid])?;
+        conn.execute(
+            "DELETE FROM engram_fts_rows WHERE fts_rowid = ?1",
+            params![rowid],
+        )?;
+    }
+    Ok(())
+}
+
+/// Make `engram_fts_rows` an exact mirror of `engram_fts` (rowid, engram_id) on open.
+///
+/// A sidecar written before the mirror existed, or touched by an older binary that does
+/// not maintain it, is detected by comparing row count, rowid sum and max rowid of both
+/// tables; any single insert or delete the mirror missed changes at least one of them.
+/// On mismatch the mirror is rebuilt from the FTS table (one scan, at open only).
+fn sync_fts_rows(conn: &Connection) -> Result<()> {
+    let fingerprint = |sql: &str| -> Result<(i64, i64, i64)> {
+        Ok(conn.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
+    };
+    let fts = fingerprint("SELECT count(*), coalesce(sum(rowid), 0), coalesce(max(rowid), 0) FROM engram_fts")?;
+    let rows = fingerprint(
+        "SELECT count(*), coalesce(sum(fts_rowid), 0), coalesce(max(fts_rowid), 0) FROM engram_fts_rows",
+    )?;
+    if fts != rows {
+        conn.execute_batch(
+            "BEGIN; DELETE FROM engram_fts_rows; \
+             INSERT INTO engram_fts_rows(fts_rowid, engram_id) SELECT rowid, engram_id FROM engram_fts; \
+             COMMIT;",
+        )?;
+    }
+    Ok(())
 }
 
 fn new_hnsw() -> LabeledIndex<Cosine, String> {
@@ -283,6 +347,140 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
     use uuid::Uuid;
+
+    fn fts_dump(conn: &Connection) -> Vec<(i64, String, String)> {
+        let mut stmt = conn
+            .prepare("SELECT rowid, content, engram_id FROM engram_fts ORDER BY rowid")
+            .unwrap();
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    }
+
+    fn mirror_dump(conn: &Connection) -> Vec<(i64, String)> {
+        let mut stmt = conn
+            .prepare("SELECT fts_rowid, engram_id FROM engram_fts_rows ORDER BY fts_rowid")
+            .unwrap();
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    }
+
+    /// The FTS statements as they were before the rowid mirror: delete by scanning the
+    /// UNINDEXED `engram_id` column, then insert.
+    fn reference_upsert(conn: &Connection, id: &str, content: &str) {
+        conn.execute("DELETE FROM engram_fts WHERE engram_id = ?1", params![id])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO engram_fts(content, engram_id) VALUES (?1, ?2)",
+            params![content, id],
+        )
+        .unwrap();
+    }
+
+    fn reference_remove(conn: &Connection, id: &str) {
+        conn.execute("DELETE FROM engram_fts WHERE engram_id = ?1", params![id])
+            .unwrap();
+    }
+
+    #[test]
+    fn rowid_mirror_matches_scan_delete_reference() {
+        let dir = tempdir().unwrap();
+        let idx = SidecarIndex::open(&dir.path().join("new.sqlite")).unwrap();
+        let reference = Connection::open(dir.path().join("ref.sqlite")).unwrap();
+        reference.execute_batch(SCHEMA).unwrap();
+
+        let words = ["support", "group", "paris", "museum", "dog", "lake", "pizza", "trip"];
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut ids: Vec<Uuid> = Vec::new();
+        for step in 0..600 {
+            let op = next(10);
+            if op < 6 || ids.is_empty() {
+                // fresh write (the experience() path)
+                let id = Uuid::from_u128(u128::from(next(u64::MAX)) << 64 | step as u128);
+                ids.push(id);
+            }
+            let id = if op < 6 {
+                *ids.last().unwrap()
+            } else {
+                ids[next(ids.len() as u64) as usize]
+            };
+            let content: Vec<&str> = (0..1 + next(6))
+                .map(|_| words[next(words.len() as u64) as usize])
+                .collect();
+            let content = format!("{} {step}", content.join(" "));
+            if op == 9 {
+                idx.remove(id).unwrap();
+                reference_remove(&reference, &id.to_string());
+            } else {
+                // op 6..=8 re-upserts an existing id (reconsolidate / re-key path)
+                idx.upsert(id, &content, None).unwrap();
+                reference_upsert(&reference, &id.to_string(), &content);
+            }
+        }
+        let conn = idx.conn.lock().unwrap();
+        let got = fts_dump(&conn);
+        assert_eq!(got, fts_dump(&reference), "FTS rows (incl. rowids) must be identical");
+        let mirror: Vec<(i64, String)> = got.iter().map(|(r, _, id)| (*r, id.clone())).collect();
+        assert_eq!(mirror_dump(&conn), mirror, "mirror must equal (rowid, engram_id)");
+        drop(conn);
+        for cue in ["support group", "paris museum?", "dog, lake", "pizza trip"] {
+            let q = fts5_match_query(cue);
+            let mut stmt = reference
+                .prepare(
+                    "SELECT engram_id FROM engram_fts WHERE engram_fts MATCH ?1 ORDER BY rank LIMIT 50",
+                )
+                .unwrap();
+            let want: Vec<Uuid> = stmt
+                .query_map(params![q], |r| r.get::<_, String>(0))
+                .unwrap()
+                .map(|r| Uuid::parse_str(&r.unwrap()).unwrap())
+                .collect();
+            assert_eq!(idx.fts_search(cue, 50).unwrap(), want, "cue {cue:?}");
+        }
+    }
+
+    #[test]
+    fn rowid_mirror_is_rebuilt_for_sidecars_it_did_not_write() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("recall_index.sqlite");
+        let a = Uuid::from_u128(1);
+        let b = Uuid::from_u128(2);
+        {
+            // A sidecar from before the mirror existed: FTS rows only.
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE VIRTUAL TABLE engram_fts USING fts5(content, engram_id UNINDEXED, tokenize='unicode61');",
+            )
+            .unwrap();
+            reference_upsert(&conn, &a.to_string(), "alpha one");
+            reference_upsert(&conn, &b.to_string(), "beta two");
+        }
+        let idx = SidecarIndex::open(&db).unwrap();
+        idx.upsert(a, "alpha three", None).unwrap();
+        {
+            let conn = idx.conn.lock().unwrap();
+            let rows = fts_dump(&conn);
+            assert_eq!(rows.len(), 2, "re-upsert must replace, not duplicate: {rows:?}");
+            assert!(rows.iter().any(|(_, c, id)| c == "alpha three" && *id == a.to_string()));
+            // An older binary writing to the same file does not maintain the mirror.
+            reference_upsert(&conn, &b.to_string(), "beta four");
+        }
+        drop(idx);
+        let idx = SidecarIndex::open(&db).unwrap();
+        idx.remove(b).unwrap();
+        let conn = idx.conn.lock().unwrap();
+        let rows = fts_dump(&conn);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].2, a.to_string());
+        assert_eq!(mirror_dump(&conn), vec![(rows[0].0, a.to_string())]);
+    }
 
     fn unit_vec(i: usize, dim: usize) -> Vec<f32> {
         let mut v = vec![0.0f32; dim];
