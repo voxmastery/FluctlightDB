@@ -26,6 +26,26 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ---
 
+## [0.5.23] - 2026-12-11
+
+### Added
+
+- MCP registry listing (server.json, mcp-name marker in the PyPI README, fluctlightdb mcp console command, MCP Docker image, publish runbook) and a CrewAI storage backend (integrations/crewai-fluctlightdb).
+- D1/D2 differentiator checks: offline operation with no network calls and no model loaded, and sleep()/provenance audit tests (benchmarks only).
+
+### Changed
+
+- Recall latency on the activate() path: LoCoMo 5.5k median 51.1 ms to 3.43 ms, LongMemEval-S 5k 199.4 ms to 11.19 ms; accuracy within run-to-run drift (benchmarks/results).
+- Write throughput is flat with store size: LoCoMo 5,882 turns 15.25 ms to 3.23 ms median per write; LongMemEval-S 10k now completes (the hot-path O(n^2) compaction merge that stalled near 9.6k writes is replaced by an exact candidate index). Stored content and ordered recall verified identical before and after.
+- With a cue vector, activate() uses an exact cosine candidate lane (up to 50k vectors) and a cosine-dominant blend, and the activation cache is keyed on the cue vector. Frozen 50-cue paraphrase set, hit@5 with the same mpnet vectors: 0/50 to 24/50 (benchmarks/results/m1_paraphrase_fix_2026-12-11.md). The default path without vectors is unchanged (0/50 on paraphrases).
+
+### Fixed
+
+- FTS rowid mirror is rebuilt on open when (rowid, engram_id) pairs differ, not only when count/sum/max differ.
+- CI: py3.9 wheel-smoke pinned to ubuntu-24.04; dependency audit cleared (rusqlite/libsqlite3-sys, serde_json).
+
+---
+
 ## [0.5.22] - 2026-09-30
 
 ### Added

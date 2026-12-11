@@ -3,7 +3,7 @@
   "name": "io.github.voxmastery/fluctlightdb",
   "title": "FluctlightDB",
   "description": "Local embedded agent memory: remember, cue-driven recall, conflict resolution, agent handoffs.",
-  "version": "0.5.22",
+  "version": "0.5.23",
   "websiteUrl": "https://github.com/voxmastery/FluctlightDB/blob/main/docs/MULTI_AGENT.md",
   "repository": {
     "url": "https://github.com/voxmastery/FluctlightDB",
@@ -15,13 +15,13 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "fluctlightdb",
-      "version": "0.5.22",
+      "version": "0.5.23",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
           "type": "named",
           "name": "--with",
-          "value": "fluctlightdb[native,mcp]==0.5.22",
+          "value": "fluctlightdb[native,mcp]==0.5.23",
           "description": "Pull in the native Rust engine and the MCP SDK (the [native,mcp] extras)."
         }
       ],

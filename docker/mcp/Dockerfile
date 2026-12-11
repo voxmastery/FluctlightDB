@@ -12,7 +12,7 @@
 #   docker run -i --rm -v fluctlight-mcp:/data ghcr.io/voxmastery/fluctlightdb-mcp:<version>
 FROM python:3.12-slim-bookworm
 
-ARG FLUCTLIGHTDB_VERSION=0.5.22
+ARG FLUCTLIGHTDB_VERSION=0.5.23
 
 LABEL io.modelcontextprotocol.server.name="io.github.voxmastery/fluctlightdb" \
       org.opencontainers.image.title="FluctlightDB MCP server" \
