@@ -70,7 +70,8 @@ pub fn semantic_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) ->
     // `total_cmp` rather than `partial_cmp(..).unwrap_or(Equal)`: a NaN similarity from a
     // malformed stored vector previously made the ordering non-transitive, which can panic
     // `sort_by` on a strict-weak-ordering violation. Ties break on id for determinism.
-    let by_rank = |a: &(f32, Uuid), b: &(f32, Uuid)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
+    let by_rank =
+        |a: &(f32, Uuid), b: &(f32, Uuid)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
     if scored.len() > k {
         // Partition so the k best come first, then order only those.
         scored.select_nth_unstable_by(k - 1, by_rank);

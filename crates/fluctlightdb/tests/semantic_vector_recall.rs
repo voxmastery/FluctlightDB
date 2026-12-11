@@ -41,7 +41,15 @@ fn episode(content: String, vector: Option<Vec<f32>>) -> Episode {
 
 fn distractor(i: usize) -> String {
     // Every distractor shares cue words ("Jolene", "bracelet", "buy") but says something else.
-    let topics = ["yoga", "snakes", "exams", "gardening", "video games", "surfing", "tea"];
+    let topics = [
+        "yoga",
+        "snakes",
+        "exams",
+        "gardening",
+        "video games",
+        "surfing",
+        "tea",
+    ];
     format!(
         "Jolene: I want to buy a new bracelet for my {} class number {i}, the one with the {} theme.",
         topics[i % topics.len()],
@@ -51,7 +59,10 @@ fn distractor(i: usize) -> String {
 
 /// Returns (brain, cue vector, target engram id). `store` attaches a directory so the
 /// recall index is the persistent sidecar (FTS5 + HNSW); otherwise it is in memory.
-fn build(store: Option<&std::path::Path>, with_vectors: bool) -> (FluctlightBrain, Vec<f32>, uuid::Uuid) {
+fn build(
+    store: Option<&std::path::Path>,
+    with_vectors: bool,
+) -> (FluctlightBrain, Vec<f32>, uuid::Uuid) {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let cue_vec = rng.vector();
     let mut brain = FluctlightBrain::new();
@@ -67,10 +78,7 @@ fn build(store: Option<&std::path::Path>, with_vectors: bool) -> (FluctlightBrai
             .unwrap();
         if i == N_DISTRACTORS / 2 {
             // Near the cue: cosine about 0.95 against the cue, about 0 against distractors.
-            let near: Vec<f32> = cue_vec
-                .iter()
-                .map(|x| x + 0.3 * rng.next_f32())
-                .collect();
+            let near: Vec<f32> = cue_vec.iter().map(|x| x + 0.3 * rng.next_f32()).collect();
             let r = brain
                 .experience(episode(TARGET.to_string(), with_vectors.then_some(near)))
                 .unwrap();
@@ -84,7 +92,12 @@ fn build(store: Option<&std::path::Path>, with_vectors: bool) -> (FluctlightBrai
     (brain, cue_vec, target.unwrap())
 }
 
-fn rank_of(brain: &FluctlightBrain, cue_vec: Option<&[f32]>, target: uuid::Uuid, k: usize) -> Option<usize> {
+fn rank_of(
+    brain: &FluctlightBrain,
+    cue_vec: Option<&[f32]>,
+    target: uuid::Uuid,
+    k: usize,
+) -> Option<usize> {
     brain
         .activate_scoped(CUE, cue_vec, None, k)
         .recalls
@@ -129,7 +142,11 @@ fn zero_overlap_target_not_recalled_without_vector() {
 fn cached_plain_recall_does_not_shadow_vector_recall() {
     let dir = tempfile::tempdir().unwrap();
     let (brain, cue_vec, target) = build(Some(&dir.path().join("b.brain")), true);
-    assert_eq!(rank_of(&brain, None, target, 5), None, "plain recall first (fills the cache)");
+    assert_eq!(
+        rank_of(&brain, None, target, 5),
+        None,
+        "plain recall first (fills the cache)"
+    );
     assert!(
         rank_of(&brain, Some(&cue_vec), target, 5).is_some(),
         "the same cue with a vector must not be served the cached plain result"

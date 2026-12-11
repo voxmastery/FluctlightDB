@@ -137,7 +137,10 @@ mod tests {
         let plain = cache_key("where is it", None, None, 5);
         let a = cache_key("where is it", Some(&[0.1, 0.2]), None, 5);
         let b = cache_key("where is it", Some(&[0.1, 0.3]), None, 5);
-        assert_ne!(plain, a, "a vector recall must not share the plain recall's entry");
+        assert_ne!(
+            plain, a,
+            "a vector recall must not share the plain recall's entry"
+        );
         assert_ne!(a, b, "two different vectors must not share an entry");
         assert_eq!(a, cache_key("where is it", Some(&[0.1, 0.2]), None, 5));
     }

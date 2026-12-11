@@ -278,7 +278,13 @@ pub(crate) fn score_candidates(
     vector_cue: bool,
 ) -> Vec<RecallResult> {
     if vector_cue && !vector_fast && !semantic_sims.is_empty() {
-        return score_candidates_vector_cue(engram_refs, cue_neurons, activation, semantic_sims, top_k);
+        return score_candidates_vector_cue(
+            engram_refs,
+            cue_neurons,
+            activation,
+            semantic_sims,
+            top_k,
+        );
     }
     let cue_counts = crate::engram::CueNeuronCounts::new(cue_neurons);
     // Read-only copy with a cheap hasher: one lookup per neuron of every candidate
@@ -563,16 +569,29 @@ pub(crate) mod tests {
             replay_count: 0,
             is_core: false,
         };
-        let hub: Vec<NeuronId> = (0..12u64).map(|i| NeuronId::from_seeds_with(0, &["hub", &i.to_string()])).collect();
+        let hub: Vec<NeuronId> = (0..12u64)
+            .map(|i| NeuronId::from_seeds_with(0, &["hub", &i.to_string()]))
+            .collect();
         let lexical = mk("graph-heavy distractor", hub.clone());
-        let target = mk("paraphrase target", vec![NeuronId::from_seeds_with(0, &["solo", "x"])]);
+        let target = mk(
+            "paraphrase target",
+            vec![NeuronId::from_seeds_with(0, &["solo", "x"])],
+        );
         let activation: HashMap<NeuronId, f32> = hub.iter().map(|n| (*n, 1.0)).collect();
-        let sims: HashMap<Uuid, f32> = [(lexical.id, 0.20), (target.id, 0.65)].into_iter().collect();
+        let sims: HashMap<Uuid, f32> = [(lexical.id, 0.20), (target.id, 0.65)]
+            .into_iter()
+            .collect();
         let refs = [&lexical, &target];
         let legacy = score_candidates(&refs, &[], &activation, &sims, 2, false, false);
-        assert_eq!(legacy[0].engram_id, lexical.id, "default blend: raw graph sum wins");
+        assert_eq!(
+            legacy[0].engram_id, lexical.id,
+            "default blend: raw graph sum wins"
+        );
         let with_vec = score_candidates(&refs, &[], &activation, &sims, 2, false, true);
-        assert_eq!(with_vec[0].engram_id, target.id, "cue-vector blend: cosine wins");
+        assert_eq!(
+            with_vec[0].engram_id, target.id,
+            "cue-vector blend: cosine wins"
+        );
     }
     use crate::semantic::SemanticField;
     use crate::types::Episode;
