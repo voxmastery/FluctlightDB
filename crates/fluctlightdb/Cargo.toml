@@ -27,6 +27,7 @@ bincode = "1"
 rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
 fast-hnsw = "1.0.1"
 sha2 = "0.10"
+base64 = "0.22"
 fs2 = "0.4"
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }

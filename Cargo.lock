@@ -557,6 +557,7 @@ name = "fluctlightdb"
 version = "0.5.24"
 dependencies = [
  "axum",
+ "base64",
  "bincode",
  "fast-hnsw",
  "fs2",
