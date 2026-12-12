@@ -379,6 +379,7 @@ struct BrainSnapshot {
     life: crate::life::LifeState,
     development: crate::development::DevelopmentState,
     neuromodulators: crate::neuromodulator::Neuromodulators,
+    #[serde(with = "crate::graph::legacy_disk_layout")]
     graph: crate::graph::BrainGraph,
     hippocampus: crate::hippocampus::Hippocampus,
     cortex: crate::cortex::Cortex,
@@ -397,6 +398,7 @@ struct BrainSnapshotV1 {
     life: crate::life::LifeState,
     development: crate::development::DevelopmentState,
     neuromodulators: crate::neuromodulator::Neuromodulators,
+    #[serde(with = "crate::graph::legacy_disk_layout")]
     graph: crate::graph::BrainGraph,
     hippocampus: crate::hippocampus::Hippocampus,
     cortex: crate::cortex::Cortex,
@@ -505,6 +507,7 @@ mod legacy_v2 {
         life: LifeState,
         development: DevelopmentState,
         neuromodulators: Neuromodulators,
+        #[serde(with = "crate::graph::legacy_disk_layout")]
         graph: BrainGraph,
         hippocampus: HippocampusV2,
         cortex: CortexV2,

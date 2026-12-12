@@ -168,6 +168,70 @@ impl SemanticField {
     }
 }
 
+/// Which `engram_vectors` entries a checkpoint must still write, when the rest are re-derived
+/// on load from `Episode::semantic_vector` in the hippocampus segment (see
+/// [`SemanticField::rehydrate_from_hippocampus`]). `None` means the field cannot round-trip
+/// that way and must be written whole.
+///
+/// The write path registers an engram's vector and its EC projection together
+/// ([`SemanticField::register_engram`]) and every removal drops both, so for a normal brain
+/// the vector of each id in `ec_semantic_neurons` is exactly its episode's vector and the
+/// exception list is empty: the 768 floats per engram are stored once, in `hippocampus.seg`.
+pub fn hippocampus_backed_exceptions<'a>(
+    field: &'a SemanticField,
+    hippocampus: &Hippocampus,
+) -> Option<Vec<(&'a Uuid, &'a [f32])>> {
+    let episode_vectors = episode_vector_map(hippocampus);
+    let mut exceptions = Vec::new();
+    for (id, v) in field.engram_vectors.iter() {
+        let reproducible = field.ec_semantic_neurons.contains_key(id)
+            && episode_vectors.get(id).is_some_and(|ev| *ev == v);
+        if !reproducible {
+            exceptions.push((id, v));
+        }
+    }
+    // An id with an EC projection but no stored vector would be resurrected by the
+    // rehydration rule if its episode carries a vector: not representable, write whole.
+    for id in field.ec_semantic_neurons.keys() {
+        if !field.engram_vectors.contains_key(id) && episode_vectors.contains_key(id) {
+            return None;
+        }
+    }
+    Some(exceptions)
+}
+
+/// id -> non-empty episode vector; the first engram wins on a (never expected) duplicate id,
+/// identically on the write and the load side.
+fn episode_vector_map(hippocampus: &Hippocampus) -> HashMap<Uuid, &[f32]> {
+    let mut map = HashMap::with_capacity(hippocampus.engrams.len());
+    for e in &hippocampus.engrams {
+        if let Some(v) = e.episode.semantic_vector.as_deref() {
+            if !v.is_empty() {
+                map.entry(e.id).or_insert(v);
+            }
+        }
+    }
+    map
+}
+
+impl SemanticField {
+    /// Inverse of [`hippocampus_backed_exceptions`]: every id with an EC projection and no
+    /// vector loaded from the segment gets its episode's vector back.
+    pub fn rehydrate_from_hippocampus(&mut self, hippocampus: &Hippocampus) {
+        let episode_vectors = episode_vector_map(hippocampus);
+        for e in &hippocampus.engrams {
+            if self.engram_vectors.contains_key(&e.id)
+                || !self.ec_semantic_neurons.contains_key(&e.id)
+            {
+                continue;
+            }
+            if let Some(v) = episode_vectors.get(&e.id) {
+                self.engram_vectors.insert(e.id, v.to_vec());
+            }
+        }
+    }
+}
+
 /// Random hyperplane projection → sparse EC neuron IDs (entorhinal gateway).
 /// Project a dense vector onto sparse EC semantic neurons via signed random bands.
 ///

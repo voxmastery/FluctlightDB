@@ -27,6 +27,18 @@ pub struct BrainManifest {
     pub fence_generation: u64,
     #[serde(default, rename = "durability_policy")]
     pub durability: Option<crate::placement::DurabilityPolicy>,
+    /// Segment-layout revisions inside format version 4. Both default to `false`, which is
+    /// what every checkpoint written before they existed means, so those keep loading
+    /// through the original shapes. bincode segments are not self-describing; the layout is
+    /// therefore recorded here instead of guessed from the bytes.
+    ///
+    /// `graph.seg` without the derived `(from, to)` pair index (rebuilt on open).
+    #[serde(default)]
+    pub graph_omits_pair_index: bool,
+    /// `semantic.seg` stores only the vectors that cannot be re-derived from
+    /// `Episode::semantic_vector` in `hippocampus.seg`; the rest are rehydrated on open.
+    #[serde(default)]
+    pub semantic_vectors_in_hippocampus: bool,
 }
 
 impl Default for BrainManifest {
@@ -39,6 +51,8 @@ impl Default for BrainManifest {
             writer_epoch: 0,
             fence_generation: 0,
             durability: None,
+            graph_omits_pair_index: false,
+            semantic_vectors_in_hippocampus: false,
             segments: vec![
                 "life".into(),
                 "development".into(),
@@ -201,7 +215,7 @@ fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
     segment::write_segment(dir, "core_memories", &brain.core_memories)?;
     segment::write_segment(dir, "autonomic", &brain.autonomic)?;
     segment::write_segment(dir, "recent_separations", &brain.recent_separations)?;
-    segment::write_segment(dir, "semantic", &brain.semantic)?;
+    let semantic_vectors_in_hippocampus = write_semantic_segment(brain, dir)?;
     // Muon/Tau lanes: persisted so imprints survive a restart. Previously these lived only in
     // process memory, so every restart silently emptied them and recall returned 200 OK with no
     // hits — indistinguishable from "no match" to a client. Both types already derived
@@ -221,6 +235,8 @@ fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
             .map(|value| value.fence_generation)
             .unwrap_or_default(),
         durability: identity.map(|value| value.durability),
+        graph_omits_pair_index: true,
+        semantic_vectors_in_hippocampus,
         ..BrainManifest::default()
     };
     let tmp = manifest_path(dir).with_extension("json.tmp");
@@ -282,20 +298,29 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
             manifest.format_version
         )));
     }
+    let life = crate::life::read_life_segment(dir)?;
+    let development = segment::read_segment(dir, "development")?;
+    let neuromodulators = segment::read_segment(dir, "neuromodulators")?;
+    let graph = read_graph_segment_with(dir, &manifest)?;
+    let hippocampus = crate::legacy_hippocampus::read_hippocampus_segment(dir)?;
+    let mut semantic: crate::semantic::SemanticField = segment::read_segment(dir, "semantic")?;
+    if manifest.semantic_vectors_in_hippocampus {
+        semantic.rehydrate_from_hippocampus(&hippocampus);
+    }
     let mut brain = FluctlightBrain::from_snapshot(
         manifest.wal_seq,
-        crate::life::read_life_segment(dir)?,
-        segment::read_segment(dir, "development")?,
-        segment::read_segment(dir, "neuromodulators")?,
-        segment::read_segment(dir, "graph")?,
-        crate::legacy_hippocampus::read_hippocampus_segment(dir)?,
+        life,
+        development,
+        neuromodulators,
+        graph,
+        hippocampus,
         crate::legacy_cortex::read_cortex_segment(dir)?,
         segment::read_segment(dir, "amygdala")?,
         segment::read_segment(dir, "prefrontal").unwrap_or_default(),
         segment::read_segment(dir, "core_memories")?,
         segment::read_segment(dir, "autonomic")?,
         segment::read_segment(dir, "recent_separations")?,
-        segment::read_segment(dir, "semantic")?,
+        semantic,
     );
     // Lane segments are optional: brains written before lane persistence have no muon/tau
     // segment, so fall back to an empty lane instead of failing the whole load. That keeps
@@ -328,6 +353,74 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
     }
     detect_codec_drift(&mut brain);
     Ok(brain)
+}
+
+/// Write `semantic.seg`, storing each engram vector once: vectors that equal their engram's
+/// `Episode::semantic_vector` (already in `hippocampus.seg`) are left out and rehydrated on
+/// load. Returns whether that dedup applied (recorded in the manifest); a field that cannot
+/// round-trip that way is written whole, exactly as before.
+fn write_semantic_segment(brain: &FluctlightBrain, dir: &Path) -> Result<bool> {
+    use std::collections::HashMap;
+
+    use serde::ser::{Serialize, Serializer};
+
+    use crate::semantic::{hippocampus_backed_exceptions, SemanticCentroid};
+
+    struct ExceptionMap<'a>(Vec<(&'a uuid::Uuid, &'a [f32])>);
+    impl Serialize for ExceptionMap<'_> {
+        fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+            s.collect_map(self.0.iter().map(|(k, v)| (*k, *v)))
+        }
+    }
+    /// Field-for-field the bincode layout of `SemanticField`, borrowing instead of cloning.
+    #[derive(serde::Serialize)]
+    struct SemanticFieldDisk<'a> {
+        dimension: u16,
+        engram_vectors: ExceptionMap<'a>,
+        ec_semantic_neurons: &'a HashMap<uuid::Uuid, Vec<crate::id::NeuronId>>,
+        centroids: &'a Vec<SemanticCentroid>,
+    }
+
+    let field = &brain.semantic;
+    match hippocampus_backed_exceptions(field, &brain.hippocampus) {
+        Some(exceptions) => {
+            let disk = SemanticFieldDisk {
+                dimension: field.dimension,
+                engram_vectors: ExceptionMap(exceptions),
+                ec_semantic_neurons: &field.ec_semantic_neurons,
+                centroids: &field.centroids,
+            };
+            segment::write_segment(dir, "semantic", &disk)?;
+            Ok(true)
+        }
+        None => {
+            segment::write_segment(dir, "semantic", field)?;
+            Ok(false)
+        }
+    }
+}
+
+fn read_graph_segment_with(
+    dir: &Path,
+    manifest: &BrainManifest,
+) -> Result<crate::graph::BrainGraph> {
+    if manifest.graph_omits_pair_index {
+        segment::read_segment(dir, "graph")
+    } else {
+        segment::read_segment::<crate::graph::LegacyBrainGraphDisk>(dir, "graph")
+            .map(crate::graph::BrainGraph::from)
+    }
+}
+
+/// Read `graph.seg` from a brain directory or one of its generation directories, in
+/// whichever layout that checkpoint's manifest records. For offline tools that read the
+/// graph without opening the brain.
+pub fn read_graph_segment(dir: &Path) -> Result<crate::graph::BrainGraph> {
+    let checkpoint = resolve_checkpoint_dir(dir)?;
+    let raw = fs::read_to_string(manifest_path(&checkpoint))?;
+    let manifest: BrainManifest =
+        serde_json::from_str(&raw).map_err(|e| Error::Serde(e.to_string()))?;
+    read_graph_segment_with(&checkpoint, &manifest)
 }
 
 /// Flag every engram for re-keying when stored neuron ids can no longer be reproduced
