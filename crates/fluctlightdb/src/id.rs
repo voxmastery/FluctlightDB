@@ -32,8 +32,25 @@ pub const CODEC_LEGACY_STD: u8 = 0;
 /// `fmix64` avalanche step. Pinned by `flct1_golden_vectors`.
 pub const CODEC_FLCT1: u8 = 1;
 
+/// FLCT1 identity for every token, pair and seed id (same function, same golden vectors, so
+/// graph / hippocampus ids and the drift probes are unchanged), plus an allocation-free EC
+/// semantic projection: band signs come from splitmix64 over the integer halves of the life
+/// and seed UUIDs, 64 signs per hash, instead of one string-formatted FLCT1 hash per
+/// (band, dimension). See `semantic::project_to_ec_neurons`; pinned by
+/// `semantic::tests::flct2_projection_golden`.
+///
+/// A brain records the codec it was born with, so FLCT1 brains keep the FLCT1 projection and
+/// are never queued for re-keying: both codecs are frozen.
+pub const CODEC_FLCT2: u8 = 2;
+
 /// The codec new brains are born with.
-pub const CURRENT_CODEC: u8 = CODEC_FLCT1;
+pub const CURRENT_CODEC: u8 = CODEC_FLCT2;
+
+/// Is `codec` one of the frozen, repository-owned codecs (as opposed to the pre-freeze
+/// `DefaultHasher` identity, or an unknown value)? Only non-frozen brains need re-keying.
+pub fn is_frozen_codec(codec: u8) -> bool {
+    matches!(codec, CODEC_FLCT1 | CODEC_FLCT2)
+}
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -118,21 +135,21 @@ impl NeuronId {
     /// Derive under an explicit codec. Callers hold a brain and pass `life.neuron_codec`.
     pub fn from_token_with(codec: u8, token: &str) -> Self {
         match codec {
-            CODEC_FLCT1 => Self(flct1(&[token])),
+            CODEC_FLCT1 | CODEC_FLCT2 => Self(flct1(&[token])),
             _ => Self::legacy_from_token(token),
         }
     }
 
     pub fn from_pair_with(codec: u8, a: NeuronId, b: NeuronId) -> Self {
         match codec {
-            CODEC_FLCT1 => Self(flct1_u64s(&[a.0, b.0])),
+            CODEC_FLCT1 | CODEC_FLCT2 => Self(flct1_u64s(&[a.0, b.0])),
             _ => Self::legacy_from_pair(a, b),
         }
     }
 
     pub fn from_seeds_with(codec: u8, parts: &[&str]) -> Self {
         match codec {
-            CODEC_FLCT1 => Self(flct1(parts)),
+            CODEC_FLCT1 | CODEC_FLCT2 => Self(flct1(parts)),
             _ => Self::legacy_from_seeds(parts),
         }
     }
@@ -262,6 +279,34 @@ mod tests {
             NeuronId::from_token_with(CODEC_LEGACY_STD, "c:payment"),
             NeuronId::from_token_with(CODEC_FLCT1, "c:payment"),
         );
+    }
+
+    /// FLCT2 changes only the EC semantic projection; every NeuronId derivation must stay
+    /// FLCT1's, or FLCT2 brains would need FLCT1 brains re-keyed to share tooling and probes.
+    #[test]
+    fn flct2_neuron_ids_are_flct1_ids() {
+        let nil = uuid::Uuid::nil().to_string();
+        for parts in [
+            &["ec", "c:payment"][..],
+            &["dg", &nil, "c:payment", "0"],
+            &["x"],
+        ] {
+            assert_eq!(
+                NeuronId::from_seeds_with(CODEC_FLCT2, parts),
+                NeuronId::from_seeds_with(CODEC_FLCT1, parts)
+            );
+        }
+        assert_eq!(
+            NeuronId::from_token_with(CODEC_FLCT2, "c:payment"),
+            NeuronId::from_token_with(CODEC_FLCT1, "c:payment")
+        );
+        let (a, b) = (NeuronId(7), NeuronId(11));
+        assert_eq!(
+            NeuronId::from_pair_with(CODEC_FLCT2, a, b),
+            NeuronId::from_pair_with(CODEC_FLCT1, a, b)
+        );
+        assert!(is_frozen_codec(CODEC_FLCT1) && is_frozen_codec(CODEC_FLCT2));
+        assert!(!is_frozen_codec(CODEC_LEGACY_STD));
     }
 
     #[test]

@@ -424,12 +424,14 @@ pub fn read_graph_segment(dir: &Path) -> Result<crate::graph::BrainGraph> {
 }
 
 /// Flag every engram for re-keying when stored neuron ids can no longer be reproduced
-/// (codec drift) or when the brain is still on the pre-freeze legacy codec.
+/// (codec drift) or when the brain is still on the pre-freeze legacy codec (or an unknown one).
 fn detect_codec_drift(brain: &mut FluctlightBrain) {
     let codec = brain.life.neuron_codec;
     let expected = crate::life::codec_probes_for(codec);
     let drifted = !brain.life.codec_probes.is_empty() && brain.life.codec_probes != expected;
-    let legacy = codec != crate::id::CURRENT_CODEC;
+    // FLCT1 and FLCT2 are both frozen: an FLCT1 brain keeps its codec (and its EC
+    // projection) and is not re-keyed just because new brains are born on FLCT2.
+    let legacy = !crate::id::is_frozen_codec(codec);
     if !drifted && !legacy {
         return;
     }

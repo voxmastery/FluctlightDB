@@ -428,6 +428,38 @@ pub fn migrate_codec(
         }
     }
 
+    // Semantic EC projections are pure functions of the stored vectors — re-derive them
+    // under the new codec, and map each old band neuron to the new one of the same band so
+    // the engram ensembles and graph edges wired to it follow below (FLCT1 -> FLCT2 changes
+    // only these ids). A shared old neuron keeps its first mapping.
+    let sem_targets: Vec<(uuid::Uuid, uuid::Uuid, Vec<f32>)> = brain
+        .hippocampus
+        .engrams
+        .iter()
+        .filter_map(|e| {
+            brain
+                .semantic
+                .engram_vectors
+                .get(&e.id)
+                .map(|v| (e.id, e.life_id, v.to_vec()))
+        })
+        .collect();
+    for (eid, lid, v) in sem_targets {
+        let old_ec = brain
+            .semantic
+            .ec_semantic_neurons
+            .get(&eid)
+            .cloned()
+            .unwrap_or_default();
+        let new_ec = brain.semantic.register_engram(eid, lid, v, CURRENT_CODEC);
+        for (o, n) in old_ec.iter().zip(&new_ec) {
+            if let std::collections::hash_map::Entry::Vacant(slot) = map.entry(*o) {
+                slot.insert(*n);
+                seed_ids_mapped += 1;
+            }
+        }
+    }
+
     // Rewrite engram ensembles in place (order kept — dg adjacency is meaningful).
     let mut engram_ids_unmapped = 0u64;
     for e in &mut brain.hippocampus.engrams {
@@ -474,23 +506,6 @@ pub fn migrate_codec(
                 .unwrap_or((nid, s))
         })
         .collect();
-
-    // Semantic EC projections are pure functions of the stored vectors — re-derive.
-    let sem_targets: Vec<(uuid::Uuid, uuid::Uuid, Vec<f32>)> = brain
-        .hippocampus
-        .engrams
-        .iter()
-        .filter_map(|e| {
-            brain
-                .semantic
-                .engram_vectors
-                .get(&e.id)
-                .map(|v| (e.id, e.life_id, v.to_vec()))
-        })
-        .collect();
-    for (eid, lid, v) in sem_targets {
-        brain.semantic.register_engram(eid, lid, v, CURRENT_CODEC);
-    }
 
     // The recent-separation window carries ensemble vecs too.
     for sep in &mut brain.recent_separations {
