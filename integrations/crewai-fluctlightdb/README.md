@@ -21,14 +21,14 @@ register_storage_factory()                      # process-wide, call at startup
 memory = Memory(storage="fluctlightdb:./.crewai-memory")   # or just "fluctlightdb"
 ```
 
-Status: **alpha, not on PyPI yet.** Install from a checkout:
+Status: **alpha, not on PyPI yet.** Install from a checkout of this repo:
 
 ```bash
-pip install "fluctlightdb[native]>=0.5.22" "crewai>=1.15.51,<2"
+pip install "fluctlightdb[native]>=0.5.24" "crewai>=1.15.51,<2"
 pip install ./integrations/crewai-fluctlightdb
 ```
 
-Tested with crewai 1.15.51, fluctlightdb 0.5.22, fluctlightdb-native 0.5.22, Python 3.13.
+Tested with crewai 1.15.52 and 1.15.51, fluctlightdb 0.5.24, fluctlightdb-native 0.5.24, Python 3.13 (2026-12-12).
 
 ## What it stores where
 
@@ -57,10 +57,12 @@ then only ever forget engrams it created itself.
 - **`search()` is exact cosine over the stored embeddings, not FluctlightDB recall.**
   - CrewAI passes the backend a query *vector* and expects similarity scores, while
     FluctlightDB's recall takes a *text cue*.
-  - A synthetic check with FluctlightDB 0.5.22: 60 random 64-d vectors, queries were
-    noisy copies. `activate("", semantic_vector=q)` put the right episode first in
-    1 of 60 queries; exact cosine did in 60 of 60. Re-run with `scripts/probe_vector_only_activate.py`.
-  - So FluctlightDB's activation is not used for `search()`.
+  - A synthetic check (60 random 64-d vectors, queries were noisy copies, seed 7;
+    `scripts/probe_vector_only_activate.py`): `activate("", semantic_vector=q)` put the right
+    episode first in 1 of 60 queries on FluctlightDB 0.5.22, and in 60 of 60 on 0.5.24.
+    Exact cosine did 60 of 60 on both. This is a design check, not a retrieval benchmark.
+  - `search()` stays on exact cosine anyway: CrewAI needs similarity scores it can threshold
+    with `min_score`, and FluctlightDB activation scores are not cosine.
   - Scores are raw cosine, as in the Qdrant Edge backend, and `min_score` applies to them.
 - **`search()` is a linear scan, with no ANN index.** Latency at large record counts was
   not measured.
@@ -98,7 +100,7 @@ then only ever forget engrams it created itself.
 
 ```bash
 pip install -e ".[test]"
-pytest                                          # this package's tests (16)
+pytest                                          # this package's tests (20)
 scripts/run_crewai_contract_tests.sh 1.15.51    # CrewAI's own backend contract tests
 ```
 

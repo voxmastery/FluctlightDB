@@ -15,7 +15,7 @@ dependencies = [
   # StorageBackend with async methods, EmbeddingDimensionMismatchError and
   # set_memory_storage_factory: tested against 1.15.51.
   "crewai>=1.15.51,<2",
-  "fluctlightdb[native]>=0.5.22",
+  "fluctlightdb[native]>=0.5.24",
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",

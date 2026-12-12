@@ -1,7 +1,9 @@
 # Listing FluctlightDB in the official MCP Registry
 
-Status: prepared locally, **not published**. Only Ganesh can do the steps below:
-they need his GitHub login, and a PyPI release.
+Status: **published.** `io.github.voxmastery/fluctlightdb` `0.5.24` is listed in the official registry
+(checked 2026-12-12 via `https://registry.modelcontextprotocol.io/v0.1/servers?search=fluctlight`).
+The text below is the runbook that was used. It was written against 0.5.22, so version numbers
+in it are historical. Re-publishing a new version needs the same steps, run by Ganesh (GitHub login).
 
 - Server name: `io.github.voxmastery/fluctlightdb`. With GitHub auth, the name
   must start with `io.github.<github-username>/`, and the repo owner is the user `voxmastery`.
@@ -32,9 +34,9 @@ This branch fixes both:
 - The `<!-- mcp-name: … -->` line is in `sdks/python/README.md`.
 - A new `fluctlightdb` console script is added; `fluctlightdb mcp` starts the stdio server.
 
-`server.json` still says **0.5.22**, the version currently released and the one in `Cargo.toml` and
-`sdks/python/pyproject.toml`. **Before publishing, set it to the first release built from this branch
-(probably 0.5.23).** That means three places in `server.json`:
+When this runbook was written, `server.json` said **0.5.22**, then the released version. The first release
+with both fixes was 0.5.24, and `server.json` now says 0.5.24. For every future release, set the same
+three places in `server.json` before publishing:
 - `version`
 - `packages[0].version`
 - the `==V` pin in the `--with` runtime argument
@@ -43,7 +45,7 @@ This branch fixes both:
 
 ## Steps (Ganesh)
 
-1. **Merge this branch and cut the release** (e.g. v0.5.23) the usual way.
+1. **Cut the release** (it was v0.5.24) the usual way.
    - Bump `Cargo.toml` and `sdks/python/pyproject.toml`, and the three `server.json` fields above.
    - Then run `release.yml` / `publish-pypi.yml`.
    - Only `fluctlightdb==V` must exist on PyPI. The `[native]` extra needs `fluctlightdb-native>=0.5.10`.
@@ -76,7 +78,7 @@ This branch fixes both:
    curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=fluctlight"
    curl "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.voxmastery%2Ffluctlightdb/versions/latest"
    ```
-   On 2026-12-11 the search returned `{"servers":[],"metadata":{"count":0}}`, which is the expected state before publishing.
+   On 2026-12-11, before publishing, the search returned `{"servers":[],"metadata":{"count":0}}`. On 2026-12-12 it returns the server at version 0.5.24.
 
 Common errors are listed in the registry quickstart:
 - "Registry validation failed for package": the marker is not in that version's PyPI description.

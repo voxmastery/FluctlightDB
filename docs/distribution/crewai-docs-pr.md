@@ -5,6 +5,13 @@ Status: **draft only, not opened.** Nothing here has been sent to crewAIInc.
 Target: `crewAIInc/crewAI`, branch off `main`. CrewAI's CONTRIBUTING asks for a
 `docs/...` branch name, e.g. `docs/fluctlightdb-memory-backend`.
 
+Update 2026-12-12: the patch still applies cleanly to crewAI main (`a3bed5ba`), and the contract tests
+pass on crewai 1.15.52 and 1.15.51 with fluctlightdb 0.5.24 (see `results/m5-2026-12-12.json`).
+Still not opened. Blockers 1 and 2 below are open. Also note: earlier PRs adding a third-party
+backend to this page (#6277, #6410, #4853, #9370) were all closed unmerged. Two were closed
+for lacking a linked open issue, one was withdrawn by its author, and on #4853 a maintainer said
+external tool additions weren't being accepted. Expect this one may be declined too.
+
 Pages: `docs/edge/{en,pt-BR,ko,ar}/concepts/memory.mdx`, section "Storage Backend". That
 section's "Custom backend" bullet already points to the third-party `crewai-mongodb-memory`
 package. The diff below was made against crewAI commit `ee707938a46f59736d7bf27ed200ee46de884278`
