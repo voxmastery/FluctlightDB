@@ -1,0 +1,31 @@
+{
+  "milestone": "M5 follow-up: crewai-fluctlightdb re-verified against released fluctlightdb 0.5.24",
+  "date": "2026-12-12",
+  "note": "Run locally in a fresh venv. Nothing was published and nothing was sent to crewAIInc.",
+  "environment": {
+    "python": "3.13.5",
+    "fluctlightdb": "0.5.24 (PyPI)",
+    "fluctlightdb_native": "0.5.24 (PyPI)",
+    "crewai": ["1.15.52", "1.15.51"],
+    "crewai_fluctlightdb": "0.1.0, installed from integrations/crewai-fluctlightdb at origin/main 17602c65"
+  },
+  "pypi_state_2026_12_12": {
+    "fluctlightdb": "0.5.24",
+    "fluctlightdb_native": "0.5.24",
+    "crewai_fluctlightdb": "404 (not published)",
+    "crewai_backend_inside_fluctlightdb_wheel": false
+  },
+  "tests": {
+    "crewai_fluctlightdb_package": {"collected": 20, "passed": 20, "failed": 0},
+    "crewai_upstream_contract_1_15_52": {"passed": 41, "failed": 0, "skipped": 41, "skipped_reason": "[qdrant_edge] ids: qdrant-edge-py not installed"},
+    "crewai_upstream_contract_1_15_51": {"passed": 41, "failed": 0, "skipped": 41, "skipped_reason": "[qdrant_edge] ids: qdrant-edge-py not installed"}
+  },
+  "probe_vector_only_activate": {
+    "script": "integrations/crewai-fluctlightdb/scripts/probe_vector_only_activate.py (defaults)",
+    "data": "synthetic: 60 random unit vectors, dim 64, query = vector + 0.1*gaussian noise, seed 7",
+    "fluctlightdb_0_5_22": {"activate_vector_only_top1": 1, "exact_cosine_top1": 60, "out_of": 60},
+    "fluctlightdb_0_5_24": {"activate_vector_only_top1": 60, "exact_cosine_top1": 60, "out_of": 60},
+    "purpose": "design check for how search() is implemented; not a retrieval benchmark"
+  },
+  "crewai_docs_patch": "docs/distribution/crewai-docs-pr.md diff applies cleanly (git apply --check) to crewAIInc/crewAI main a3bed5bab0c9905644b5e0bd63b1ab06cf0bb150 (2026-12-12), all four edge/{en,pt-BR,ko,ar} pages"
+}
