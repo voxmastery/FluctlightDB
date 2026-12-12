@@ -3,38 +3,20 @@
 use uuid::Uuid;
 
 use crate::semantic::SemanticField;
+use crate::vector_slab::{dot, norm};
 
 /// Similarity floor — below this a candidate is not worth seeding into recall.
 const MIN_SIM: f32 = 0.05;
 
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
-    if a.is_empty() || b.len() != a.len() {
-        return 0.0;
-    }
-    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
-    let na: f32 = a.iter().map(|x| x * x).sum::<f32>().sqrt();
-    let nb: f32 = b.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if na > 0.0 && nb > 0.0 {
-        dot / (na * nb)
-    } else {
-        0.0
-    }
-}
-
-/// Cosine of `a` (norm `a_norm > 0`, precomputed) against `b`; 0 on a length mismatch
-/// or a zero `b`, the same contract as [`cosine`].
-fn cosine_with_norm(a: &[f32], a_norm: f32, b: &[f32]) -> f32 {
+/// Cosine of `a` (norm `a_norm > 0`, precomputed) against `b` (norm `b_norm`, precomputed);
+/// 0 on a length mismatch or a zero `b` — the contract the scalar version had.
+#[inline]
+fn cosine_with_norms(a: &[f32], a_norm: f32, b: &[f32], b_norm: f32) -> f32 {
     if b.len() != a.len() {
         return 0.0;
     }
-    let (mut dot, mut nb) = (0.0f32, 0.0f32);
-    for (x, y) in a.iter().zip(b) {
-        dot += x * y;
-        nb += y * y;
-    }
-    let nb = nb.sqrt();
-    if nb > 0.0 {
-        dot / (a_norm * nb)
+    if b_norm > 0.0 {
+        dot(a, b) / (a_norm * b_norm)
     } else {
         0.0
     }
@@ -57,16 +39,30 @@ pub fn semantic_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) ->
     // This is the exact semantic candidate lane for stores up to `EXACT_VECTOR_SCAN_MAX`,
     // so it runs once per vector recall: the cue norm is computed once, and each stored
     // vector is read in a single pass (dot and norm together).
-    let cue_norm = cue_vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    //
+    // The vectors live in one contiguous slab with their norms precomputed at insert, so a
+    // scan is one streaming pass of the 16-lane dot kernel over `n * dim` floats — no
+    // per-row pointer chase into a separate heap allocation, no per-row norm.
+    let cue_norm = norm(cue_vector);
     if cue_norm <= 0.0 {
         return Vec::new();
     }
-    let mut scored: Vec<(f32, Uuid)> = semantic
-        .engram_vectors
-        .iter()
-        .map(|(id, stored)| (cosine_with_norm(cue_vector, cue_norm, stored), *id))
-        .filter(|(sim, _)| *sim >= MIN_SIM)
-        .collect();
+    let slab = &semantic.engram_vectors;
+    let mut scored: Vec<(f32, Uuid)> = Vec::new();
+    if slab.dim() == cue_vector.len() {
+        for (id, row, row_norm) in slab.rows() {
+            let sim = cosine_with_norms(cue_vector, cue_norm, row, row_norm);
+            if sim >= MIN_SIM {
+                scored.push((sim, *id));
+            }
+        }
+    }
+    for (id, row) in slab.odd_rows() {
+        let sim = cosine_with_norms(cue_vector, cue_norm, row, norm(row));
+        if sim >= MIN_SIM {
+            scored.push((sim, *id));
+        }
+    }
     // `total_cmp` rather than `partial_cmp(..).unwrap_or(Equal)`: a NaN similarity from a
     // malformed stored vector previously made the ordering non-transitive, which can panic
     // `sort_by` on a strict-weak-ordering violation. Ties break on id for determinism.
@@ -150,9 +146,13 @@ pub fn semantic_similarities_for(
     if cue_vector.is_empty() {
         return out;
     }
+    let cue_norm = norm(cue_vector);
+    if cue_norm <= 0.0 {
+        return out;
+    }
     for id in ids {
-        if let Some(stored) = semantic.engram_vectors.get(id) {
-            let sim = cosine(cue_vector, stored);
+        if let Some((stored, stored_norm)) = semantic.engram_vectors.get_with_norm(id) {
+            let sim = cosine_with_norms(cue_vector, cue_norm, stored, stored_norm);
             if sim > 0.05 {
                 out.insert(*id, sim);
             }

@@ -647,10 +647,12 @@ impl FluctlightBrain {
             .last()
             .map(|e| e.episode.content.clone())
             .unwrap_or_else(|| episode.content.clone());
-        let vector_for_index = episode
-            .semantic_vector
-            .clone()
-            .or_else(|| self.semantic.engram_vectors.get(&engram_id).cloned());
+        let vector_for_index = episode.semantic_vector.clone().or_else(|| {
+            self.semantic
+                .engram_vectors
+                .get(&engram_id)
+                .map(<[f32]>::to_vec)
+        });
         wl.lap("w.i.index_prep");
         self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
         wl.lap("w.i.index_engram");

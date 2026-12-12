@@ -73,8 +73,7 @@ impl FluctlightBrain {
             let id = e.id.to_string();
             let tick = e.encoded_at_tick;
             let vec = self.semantic.engram_vectors.get(&e.id);
-            self.fabric
-                .insert_rich(&id, &e.episode.content, vec.map(|v| v.as_slice()));
+            self.fabric.insert_rich(&id, &e.episode.content, vec);
             traces.insert(id.clone(), MemoryTrace::new(tick, e.salience));
             self.chronos.add_event(id, tick);
         }

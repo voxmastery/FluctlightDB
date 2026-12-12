@@ -171,7 +171,12 @@ pub fn rekey_engram(brain: &mut crate::brain::FluctlightBrain, engram_id: uuid::
         budget.max_dg_to_ec_links,
     );
 
-    if let Some(v) = brain.semantic.engram_vectors.get(&engram_id).cloned() {
+    if let Some(v) = brain
+        .semantic
+        .engram_vectors
+        .get(&engram_id)
+        .map(<[f32]>::to_vec)
+    {
         brain.semantic.register_engram(engram_id, life_id, v, codec);
     }
     true
@@ -480,7 +485,7 @@ pub fn migrate_codec(
                 .semantic
                 .engram_vectors
                 .get(&e.id)
-                .map(|v| (e.id, e.life_id, v.clone()))
+                .map(|v| (e.id, e.life_id, v.to_vec()))
         })
         .collect();
     for (eid, lid, v) in sem_targets {

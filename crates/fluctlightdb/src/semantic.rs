@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::engram::Engram;
 use crate::hippocampus::Hippocampus;
 use crate::id::NeuronId;
+pub use crate::vector_slab::VectorSlab;
 
 /// Default embedding dimension when callers use hash-projection fallback (MiniLM-compatible).
 pub const DEFAULT_SEMANTIC_DIM: usize = 384;
@@ -22,7 +22,9 @@ const EC_PROJECTION_BANDS: usize = 16;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct SemanticField {
     pub dimension: u16,
-    pub engram_vectors: HashMap<Uuid, Vec<f32>>,
+    /// One dense vector per engram, in a contiguous slab (see [`VectorSlab`]). Serialises
+    /// exactly like the `HashMap<Uuid, Vec<f32>>` it replaced.
+    pub engram_vectors: VectorSlab,
     pub ec_semantic_neurons: HashMap<Uuid, Vec<NeuronId>>,
     pub centroids: Vec<SemanticCentroid>,
 }
@@ -70,20 +72,23 @@ impl SemanticField {
     }
 
     /// Cosine similarity recall boost per engram (hippocampal index lookup).
-    pub fn engram_similarities(
+    ///
+    /// Takes ids rather than engrams: the caller used to clone every candidate engram (its
+    /// episode text and its own copy of the vector) just to read `id` here.
+    pub fn engram_similarities<'a>(
         &self,
         cue_vector: &[f32],
-        engrams: &[Engram],
+        engram_ids: impl IntoIterator<Item = &'a Uuid>,
     ) -> HashMap<Uuid, f32> {
         let mut out = HashMap::new();
         if cue_vector.is_empty() {
             return out;
         }
-        for engram in engrams {
-            if let Some(stored) = self.engram_vectors.get(&engram.id) {
+        for id in engram_ids {
+            if let Some(stored) = self.engram_vectors.get(id) {
                 let sim = cosine_similarity(cue_vector, stored);
                 if sim > 0.05 {
-                    out.insert(engram.id, sim);
+                    out.insert(*id, sim);
                 }
             }
         }
@@ -99,7 +104,7 @@ impl SemanticField {
     ) -> u32 {
         let mut merged = 0u32;
         for engram_id in replay_ids {
-            let Some(vector) = self.engram_vectors.get(engram_id).cloned() else {
+            let Some(vector) = self.engram_vectors.get(engram_id).map(<[f32]>::to_vec) else {
                 continue;
             };
             let Some(engram) = hippocampus.engrams.iter().find(|e| e.id == *engram_id) else {
@@ -194,14 +199,10 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if n == 0 {
         return 0.0;
     }
-    let mut dot = 0.0_f32;
-    let mut na = 0.0_f32;
-    let mut nb = 0.0_f32;
-    for i in 0..n {
-        dot += a[i] * b[i];
-        na += a[i] * a[i];
-        nb += b[i] * b[i];
-    }
+    let (a, b) = (&a[..n], &b[..n]);
+    let dot = crate::vector_slab::dot(a, b);
+    let na = crate::vector_slab::dot(a, a);
+    let nb = crate::vector_slab::dot(b, b);
     if na <= 1e-8 || nb <= 1e-8 {
         return 0.0;
     }
@@ -272,7 +273,7 @@ mod tests {
         let v = vec![0.5, 0.5, 0.0];
         field.register_engram(id, life, v.clone(), crate::id::CURRENT_CODEC);
         let cue = vec![0.48, 0.52, 0.01];
-        let engram = Engram {
+        let engram = crate::engram::Engram {
             id,
             life_id: life,
             neurons: vec![],
@@ -296,7 +297,7 @@ mod tests {
             replay_count: 0,
             is_core: false,
         };
-        let sims = field.engram_similarities(&cue, &[engram]);
+        let sims = field.engram_similarities(&cue, [&engram.id]);
         assert!(sims.get(&id).copied().unwrap_or(0.0) > 0.9);
     }
 }

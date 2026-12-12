@@ -107,6 +107,7 @@ pub mod tenant;
 pub mod test_env;
 pub mod tokenize;
 pub mod types;
+pub mod vector_slab;
 pub mod wal;
 pub mod wal_sync;
 pub mod wm_ring;
