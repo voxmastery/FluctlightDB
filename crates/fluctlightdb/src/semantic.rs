@@ -58,6 +58,11 @@ impl SemanticField {
         ec
     }
 
+    /// Project a cue vector onto EC neurons under `cue_id`'s hyperplanes.
+    ///
+    /// Recall no longer calls this (see `activation::activate_from_hybrid`): projections are
+    /// seeded per id, so a cue projection only matches stored ones when `cue_id` is the
+    /// engram id itself. Kept for API compatibility.
     pub fn cue_ec_neurons(
         &self,
         cue_vector: &[f32],
