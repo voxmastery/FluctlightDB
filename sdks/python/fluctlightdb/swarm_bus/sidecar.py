@@ -50,7 +50,6 @@ KINDS = set(KIND_CODE)
 MAX_BODY = 1 << 20
 BATCH = int(os.environ.get("SWARM_PERSIST_BATCH", "64"))
 IDLE_S = float(os.environ.get("SWARM_PERSIST_IDLE_MS", "20")) / 1000.0
-MAX_WRITE_TRIES = max(1, int(os.environ.get("SWARM_PERSIST_TRIES", "5")))
 CKPT_S = float(os.environ.get("SWARM_CHECKPOINT_S", "2"))
 
 # The engine (fluctlightdb + fluctlightdb-native) is imported in main(), so this module can be
@@ -317,15 +316,12 @@ class Persister(threading.Thread):
                     # (after the backoff below) instead of skipping this seq and saving later progress
                     try:
                         eid, status = self.write(m)
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception:
+                        # never advance past a failed record: retry with backoff (status shows last_error)
                         n = self.write_failures.get(seq, 0) + 1
                         self.write_failures[seq] = n
-                        if n < MAX_WRITE_TRIES:
-                            raise
-                        # give up loudly instead of blocking the bus forever: the message stays in the
-                        # journal and is recorded as rejected in persist.map
-                        log("persist: giving up on seq %d after %d failed brain writes: %s" % (seq, n, exc))
-                        eid, status = "-", "rejected"
+                        time.sleep(min(30.0, 0.5 * (2 ** min(n, 6))))
+                        raise
                     self.write_failures.pop(seq, None)
                     buf = buf[nl + 1:]
                     key = {"ok": "persisted", "salted": "salted", "legacy": "legacy", "dedup": "replay_dedup", "rejected": "rejected"}[status]

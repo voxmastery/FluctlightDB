@@ -40,8 +40,8 @@ skipped). For shared memory across machines use `fluctlight-serve` ([PRODUCTION.
   of acknowledged posts (`SWARM_FSYNC_MS`).
 - The engine's separation gate can reject near-duplicate text; the sidecar retries with a salt line
   (`salted` in `persist.map`). Anything still rejected stays in the journal only (`rejected`).
-- A brain write that keeps failing (e.g. disk errors) is retried `SWARM_PERSIST_TRIES` times (default 5), then
-  recorded as `rejected` and logged; the message stays in the journal.
+- A brain write that fails (e.g. a disk error) is retried with backoff (up to 30 s) and never skipped: persistence
+  waits on that message and `fluctlight-swarm-bus status` shows the lag and `last_error`; the bus itself keeps working.
 - Bus `recall` / `find` is the daemon's BM25 + symbol index over the journal. `--deep` (HTTP `deep=true`)
   runs the real `FluctlightBrain.recall` over what has been persisted.
 - v2 dictionary state per reader lives in daemon memory; after a daemon restart definitions are re-sent.
@@ -76,7 +76,7 @@ with Bus("terminal-a") as bus:                    # one persistent socket
 ```
 
 Environment: `SWARM_ROOT`, `SWARM_BUS_SOCK`, `SWARM_AGENT`, `SWARM_PORT` (sidecar HTTP, default 8765),
-`SWARM_FSYNC_MS` (default 5), `SWARM_PERSIST_TRIES` (default 5), `SWARM_BUS_TRANSPORT=tcp`, `SWARM_BUS_PY` (Python CLI path for the native CLI).
+`SWARM_FSYNC_MS` (default 5), `SWARM_BUS_TRANSPORT=tcp`, `SWARM_BUS_PY` (Python CLI path for the native CLI).
 
 ## Wire protocol
 
