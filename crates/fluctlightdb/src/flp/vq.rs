@@ -208,14 +208,17 @@ impl VectorCode {
         &self.planes[..self.plane_bytes()]
     }
 
-    /// Integer level of rotated coordinate `i` using the first `m` planes.
-    #[inline]
-    fn level(&self, i: usize, m: u8) -> u32 {
+    /// Integer level of every rotated coordinate using the first `m` planes (plane 0 is the
+    /// most significant bit). Unpacks a byte of each plane per 8 coordinates.
+    fn levels(&self, m: u8) -> Vec<u32> {
         let pb = self.plane_bytes();
-        let mut k = 0u32;
-        for plane in 0..m as usize {
-            let bit = (self.planes[plane * pb + i / 8] >> (i % 8)) & 1;
-            k = (k << 1) | u32::from(bit);
+        let mut k = vec![0u32; pb * 8];
+        for plane in self.planes.chunks_exact(pb).take(m as usize) {
+            for (ks, &byte) in k.as_chunks_mut::<8>().0.iter_mut().zip(plane) {
+                for (bit, ki) in ks.iter_mut().enumerate() {
+                    *ki = (*ki << 1) | u32::from((byte >> bit) & 1);
+                }
+            }
         }
         k
     }
@@ -231,7 +234,12 @@ impl VectorCode {
         let p = padded_dim(d);
         let m = m.clamp(1, self.bits);
         let centre = ((1u32 << m) - 1) as f32 / 2.0;
-        let mut v: Vec<f32> = (0..p).map(|i| self.level(i, m) as f32 - centre).collect();
+        debug_assert_eq!(p, self.plane_bytes() * 8);
+        let mut v: Vec<f32> = self
+            .levels(m)
+            .into_iter()
+            .map(|k| k as f32 - centre)
+            .collect();
         let n = crate::vector_slab::norm(&v);
         if n > 0.0 {
             for x in &mut v {
@@ -516,6 +524,32 @@ mod tests {
         assert!(cos(&x, &y) > 0.99, "{}", cos(&x, &y));
         let sign = sign_words(&x, 11);
         assert_eq!(code.sign_plane(), sign[0].to_le_bytes().as_slice());
+    }
+
+    /// The per-coordinate bit walk `levels` replaced: the reference it must match.
+    fn level_reference(c: &VectorCode, i: usize, m: u8) -> u32 {
+        let pb = c.plane_bytes();
+        let mut k = 0u32;
+        for plane in 0..m as usize {
+            let bit = (c.planes[plane * pb + i / 8] >> (i % 8)) & 1;
+            k = (k << 1) | u32::from(bit);
+        }
+        k
+    }
+
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_plane_unpack_matches_bit_walk() {
+        for (d, bits) in [(64usize, 8u8), (100, 3), (130, 1)] {
+            let code = encode(&vector(d as u64, d), 5, bits).unwrap();
+            for m in 1..=bits {
+                let k = code.levels(m);
+                assert_eq!(k.len(), padded_dim(d));
+                for (i, &ki) in k.iter().enumerate() {
+                    assert_eq!(ki, level_reference(&code, i, m), "d={d} m={m} i={i}");
+                }
+            }
+        }
     }
 
     #[test]
