@@ -53,6 +53,12 @@ that inflates to the wrong length is a load error naming the section, never a si
 different brain. The file is written to a temporary name, fsynced and renamed, then the
 manifest is written.
 
+Deflated sections are raw DEFLATE streams written at level 4. The level is not recorded and the
+reader accepts any valid stream, so packs written at another level open unchanged. The
+checkpoint verifies every engram (re-grows its ensembles, decodes its vector code, compares its
+semantic links) and deflates the sections on a few threads; the bytes do not depend on the
+thread count.
+
 ### Sections
 
 | sections | contents |
@@ -108,6 +114,7 @@ ensembles are rebuilt on open.
 | `FLUCTLIGHT_WRITE_FORMAT` | `5` | `4` writes v4 segments (rollback, below) |
 | `FLUCTLIGHT_VECTOR_BITS` | `8` | bits per rotated coordinate for new vectors (1..=8) |
 | `FLUCTLIGHT_VECTOR_CODE` | on | `off` keeps new vectors exact f32 |
+| `FLUCTLIGHT_PACK_THREADS` | available cores, at most 4 | threads a checkpoint uses for the engram checks and deflate; `1` keeps it on the calling thread. Checkpoints of fewer than 128 engrams use one thread |
 | `FLUCTLIGHT_SIGN_SHORTLIST_MIN` | `16384` | slabs this large rank by sign-sketch Hamming distance first and rescore the `max(8k, 1024)` nearest exactly; `0` disables |
 
 ## Recall sidecar: `recall_index.sqlite`
