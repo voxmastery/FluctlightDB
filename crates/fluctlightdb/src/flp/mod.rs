@@ -25,6 +25,7 @@
 pub(crate) mod bytes;
 pub mod container;
 pub(crate) mod genome;
+mod par;
 pub mod vq;
 
 use std::collections::HashMap;
@@ -268,9 +269,21 @@ pub struct PackStats {
     pub exact_vectors: usize,
 }
 
+/// Engrams from which the pack's sections are deflated on more than one thread (below it,
+/// the sections are a few KiB and a thread costs more than it saves).
+const DEFLATE_PARALLEL_MIN_ENGRAMS: usize = 128;
+
+fn deflate_threads(brain: &FluctlightBrain) -> usize {
+    if brain.hippocampus.engrams.len() < DEFLATE_PARALLEL_MIN_ENGRAMS {
+        1
+    } else {
+        par::thread_cap()
+    }
+}
+
 /// Encode a brain as an FLCT5 pack.
 pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
-    let mut pack = PackWriter::new();
+    let mut pack = PackWriter::with_threads(deflate_threads(brain));
     let mut stats = PackStats::default();
     for name in GENERIC {
         let raw = match *name {
@@ -290,14 +303,14 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
             "swarm" => bincode_of(&brain.swarm)?,
             other => unreachable!("generic segment {other}"),
         };
-        pack.section(name, &raw, Store::Compress);
+        pack.section(name, raw, Store::Compress);
     }
     let codec = brain.life.neuron_codec;
     let seed = brain
         .vector_codes
         .seed
         .unwrap_or_else(|| vq::seed_for_life(brain.life.life_id));
-    let threads = pack_threads(brain.hippocampus.engrams.len());
+    let threads = check_threads(brain.hippocampus.engrams.len());
     let checks = engram_checks(brain, codec, seed, threads);
     write_hippocampus(&mut pack, &mut stats, brain, codec, seed, &checks)?;
     let mut table = NeuronTable::from_engrams(&brain.hippocampus.engrams);
@@ -318,7 +331,7 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
     for n in &table.ids[table.derived_len..] {
         w.u64(n.0);
     }
-    pack.section("neurons.extra", &w.finish(), Store::Compress);
+    pack.section("neurons.extra", w.finish(), Store::Compress);
     let (bytes, sections) = pack.finish();
     stats.bytes = bytes.len() as u64;
     stats.sections = sections;
@@ -333,7 +346,7 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
 ///
 /// This is most of the CPU of a checkpoint (re-tokenizing, re-hashing, decoding and projecting
 /// every engram), it reads nothing but the engram and the brain's maps, and each engram is
-/// independent, so [`engram_checks`] spreads it over a few scoped threads.
+/// independent, so [`engram_checks`] spreads it over a few threads ([`par`]).
 #[derive(Debug, PartialEq)]
 struct EngramCheck {
     genome: Genome,
@@ -381,31 +394,21 @@ fn check_engram(
     }
 }
 
-/// Engrams per worker below which the checks stay on the calling thread.
+/// Engrams per thread below which the checks use fewer threads.
 const CHECKS_PER_THREAD_MIN: usize = 64;
-/// Default worker cap: the checks scale to about this many cores on the M1 stores, and a
-/// checkpoint should not take over a shared machine.
-const PACK_THREADS_DEFAULT: usize = 4;
+/// Engrams per work item handed to a thread.
+const CHECKS_PER_ITEM: usize = 32;
 
-/// Worker threads for [`engram_checks`]: `FLUCTLIGHT_PACK_THREADS` (`1` = no threads), else
-/// up to [`PACK_THREADS_DEFAULT`] (fewer on smaller machines), and at least
+/// Threads for [`engram_checks`]: the pack thread cap, and at least
 /// [`CHECKS_PER_THREAD_MIN`] engrams per thread.
-fn pack_threads(engrams: usize) -> usize {
-    let cap = std::env::var("FLUCTLIGHT_PACK_THREADS")
-        .ok()
-        .and_then(|v| v.trim().parse::<usize>().ok())
-        .filter(|&t| t >= 1)
-        .unwrap_or_else(|| {
-            std::thread::available_parallelism()
-                .map_or(1, |p| p.get())
-                .min(PACK_THREADS_DEFAULT)
-        });
-    cap.min(engrams / CHECKS_PER_THREAD_MIN).max(1)
+fn check_threads(engrams: usize) -> usize {
+    par::thread_cap()
+        .min(engrams / CHECKS_PER_THREAD_MIN)
+        .max(1)
 }
 
 /// [`check_engram`] for every engram, in engram order, on up to `threads` threads. The
-/// result does not depend on the thread count. A worker that cannot be spawned is replaced
-/// by doing its share inline.
+/// result does not depend on the thread count.
 fn engram_checks(
     brain: &FluctlightBrain,
     codec: u8,
@@ -414,40 +417,17 @@ fn engram_checks(
 ) -> Vec<EngramCheck> {
     let engrams = &brain.hippocampus.engrams;
     let (codes, field) = (&brain.vector_codes, &brain.semantic);
-    let check_all = |part: &[Engram]| -> Vec<EngramCheck> {
-        part.iter()
+    let items = engrams.len().div_ceil(CHECKS_PER_ITEM);
+    par::map_indexed(items, threads, |item| {
+        let end = ((item + 1) * CHECKS_PER_ITEM).min(engrams.len());
+        engrams[item * CHECKS_PER_ITEM..end]
+            .iter()
             .map(|e| check_engram(e, codec, seed, codes, field))
-            .collect()
-    };
-    if threads <= 1 || engrams.len() < 2 {
-        return check_all(engrams);
-    }
-    let chunk = engrams.len().div_ceil(threads);
-    std::thread::scope(|scope| {
-        let mut parts = engrams.chunks(chunk);
-        // The calling thread takes the first chunk itself.
-        let first = parts.next().unwrap_or(&[]);
-        let workers: Vec<_> = parts
-            .map(|part| {
-                let spawned = std::thread::Builder::new()
-                    .name("flp-check".into())
-                    .spawn_scoped(scope, move || check_all(part));
-                (part, spawned)
-            })
-            .collect();
-        let mut out = check_all(first);
-        out.reserve(engrams.len() - out.len());
-        for (part, spawned) in workers {
-            match spawned {
-                Ok(handle) => match handle.join() {
-                    Ok(checks) => out.extend(checks),
-                    Err(panic) => std::panic::resume_unwind(panic),
-                },
-                Err(_) => out.extend(check_all(part)),
-            }
-        }
-        out
+            .collect::<Vec<_>>()
     })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn write_hippocampus(
@@ -573,25 +553,25 @@ fn write_hippocampus(
     meta.u64(digest.value());
     pack.section(
         "hip.rag",
-        &bincode_of(&brain.hippocampus.rag_index)?,
+        bincode_of(&brain.hippocampus.rag_index)?,
         Store::Compress,
     );
 
-    pack.section("hip.meta", &meta.finish(), Store::Compress);
-    pack.section("hip.life", &life_col.finish(), Store::Compress);
-    pack.section("hip.id", &ids.finish(), Store::Compress);
-    pack.section("hip.genome", &genomes.finish(), Store::Compress);
-    pack.section("hip.explicit", &explicit.finish(), Store::Compress);
-    pack.section("hip.tick", &ticks.finish(), Store::Compress);
-    pack.section("hip.small", &small.finish(), Store::Compress);
-    pack.section("hip.sep_index", &shuffled_f32(&sep_index), Store::Compress);
-    pack.section("hip.salience", &shuffled_f32(&salience), Store::Compress);
-    pack.section("hip.hint", &shuffled_f32(&hint), Store::Compress);
-    pack.section("hip.content", &content.finish(), Store::Compress);
-    pack.section("hip.context", &context.finish(), Store::Compress);
-    pack.section("hip.optional", &optional.finish(), Store::Compress);
-    pack.section("hip.vkind", &vkind.finish(), Store::Compress);
-    pack.section("hip.vexact", &vexact.finish(), Store::Compress);
+    pack.section("hip.meta", meta.finish(), Store::Compress);
+    pack.section("hip.life", life_col.finish(), Store::Compress);
+    pack.section("hip.id", ids.finish(), Store::Compress);
+    pack.section("hip.genome", genomes.finish(), Store::Compress);
+    pack.section("hip.explicit", explicit.finish(), Store::Compress);
+    pack.section("hip.tick", ticks.finish(), Store::Compress);
+    pack.section("hip.small", small.finish(), Store::Compress);
+    pack.section("hip.sep_index", shuffled_f32(&sep_index), Store::Compress);
+    pack.section("hip.salience", shuffled_f32(&salience), Store::Compress);
+    pack.section("hip.hint", shuffled_f32(&hint), Store::Compress);
+    pack.section("hip.content", content.finish(), Store::Compress);
+    pack.section("hip.context", context.finish(), Store::Compress);
+    pack.section("hip.optional", optional.finish(), Store::Compress);
+    pack.section("hip.vkind", vkind.finish(), Store::Compress);
+    pack.section("hip.vexact", vexact.finish(), Store::Compress);
     write_codes(pack, &coded)
 }
 
@@ -612,7 +592,7 @@ fn write_codes(pack: &mut PackWriter, coded: &[&vq::VectorCode]) -> Result<()> {
     }
     head.raw(&shuffled_f32(&norms));
     head.raw(&shuffled_f32(&fid));
-    pack.section("vq.head", &head.finish(), Store::Compress);
+    pack.section("vq.head", head.finish(), Store::Compress);
     for plane in 0..max_bits as usize {
         let mut slab = Vec::new();
         for c in coded {
@@ -621,7 +601,7 @@ fn write_codes(pack: &mut PackWriter, coded: &[&vq::VectorCode]) -> Result<()> {
                 slab.extend_from_slice(&c.planes[plane * pb..(plane + 1) * pb]);
             }
         }
-        pack.section(&format!("vq.plane{plane}"), &slab, Store::Slab);
+        pack.section(&format!("vq.plane{plane}"), slab, Store::Slab);
     }
     Ok(())
 }
@@ -731,8 +711,8 @@ fn write_semantic(
             w.u64(nid.0);
         }
     }
-    pack.section("sem.links", &links.finish(), Store::Compress);
-    pack.section("sem.exceptions", &w.finish(), Store::Compress);
+    pack.section("sem.links", links.finish(), Store::Compress);
+    pack.section("sem.exceptions", w.finish(), Store::Compress);
     write_centroids(pack, &field.centroids, engrams)
 }
 
@@ -771,8 +751,8 @@ fn write_centroids(
             }
         }
     }
-    pack.section("sem.centroids", &w.finish(), Store::Compress);
-    pack.section("sem.centroid_f32", &shuffled_f32(&floats), Store::Compress);
+    pack.section("sem.centroids", w.finish(), Store::Compress);
+    pack.section("sem.centroid_f32", shuffled_f32(&floats), Store::Compress);
     Ok(())
 }
 
@@ -869,7 +849,7 @@ fn write_amygdala(
     let decay: Vec<f32> = amygdala.tags.iter().map(|t| t.decay_rate).collect();
     dict_f32(&mut w, &weights);
     dict_f32(&mut w, &decay);
-    pack.section("amygdala", &w.finish(), Store::Compress);
+    pack.section("amygdala", w.finish(), Store::Compress);
     Ok(())
 }
 
@@ -1001,11 +981,11 @@ fn write_graph(pack: &mut PackWriter, graph: &BrainGraph, table: &mut NeuronTabl
     let mut mapw = ColWriter::new();
     mapw.varint(map.len() as u64);
     mapw.raw(&map);
-    pack.section("graph.ends", &ends.finish(), Store::Compress);
-    pack.section("graph.region", &regions.finish(), Store::Compress);
-    pack.section("graph.coact", &coact.finish(), Store::Compress);
-    pack.section("graph.values", &wv.finish(), Store::Compress);
-    pack.section("graph.neuron_regions", &mapw.finish(), Store::Compress);
+    pack.section("graph.ends", ends.finish(), Store::Compress);
+    pack.section("graph.region", regions.finish(), Store::Compress);
+    pack.section("graph.coact", coact.finish(), Store::Compress);
+    pack.section("graph.values", wv.finish(), Store::Compress);
+    pack.section("graph.neuron_regions", mapw.finish(), Store::Compress);
     Ok(())
 }
 
@@ -1096,9 +1076,9 @@ fn write_cortex(
         eligibility: Default::default(),
         ..cortex.clone()
     };
-    pack.section("cortex.eligibility", &elig.finish(), Store::Compress);
-    pack.section("cortex.tokens", &w.finish(), Store::Compress);
-    pack.section("cortex", &bincode_of(&rest)?, Store::Compress);
+    pack.section("cortex.eligibility", elig.finish(), Store::Compress);
+    pack.section("cortex.tokens", w.finish(), Store::Compress);
+    pack.section("cortex", bincode_of(&rest)?, Store::Compress);
     Ok(())
 }
 
@@ -1171,7 +1151,7 @@ fn write_recent_separations(
         w.varint(u64::from(s.separators_added));
         w.varint(s.token_count as u64);
     }
-    pack.section("recent_separations", &w.finish(), Store::Compress);
+    pack.section("recent_separations", w.finish(), Store::Compress);
     Ok(())
 }
 

@@ -53,14 +53,77 @@ pub struct SectionStat {
     pub deflated: bool,
 }
 
+/// One section as handed to the writer, before it is encoded.
+struct Pending {
+    name: String,
+    raw: Vec<u8>,
+    store: Store,
+}
+
+/// Builds a pack. Sections are queued by [`PackWriter::section`] and encoded by
+/// [`PackWriter::finish`]: deflate of the `Compress` sections runs on up to `threads`
+/// threads, then the sections are laid out in the order they were queued. The bytes do not
+/// depend on the thread count.
 pub(crate) struct PackWriter {
-    out: Vec<u8>,
-    entries: Vec<(String, Codec, u64, u64, u64, u32)>,
+    pending: Vec<Pending>,
+    threads: usize,
+}
+
+/// `raw` deflated, when that makes it smaller.
+fn deflated(raw: &[u8]) -> Option<Vec<u8>> {
+    if raw.len() < 64 {
+        return None;
+    }
+    let packed = miniz_oxide::deflate::compress_to_vec(raw, DEFLATE_LEVEL);
+    (packed.len() < raw.len()).then_some(packed)
 }
 
 impl PackWriter {
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
-        let mut out = Vec::with_capacity(64 * 1024);
+        Self::with_threads(1)
+    }
+
+    pub(crate) fn with_threads(threads: usize) -> Self {
+        Self {
+            pending: Vec::new(),
+            threads: threads.max(1),
+        }
+    }
+
+    pub(crate) fn section(&mut self, name: &str, raw: Vec<u8>, store: Store) {
+        debug_assert!(
+            !self.pending.iter().any(|p| p.name == name),
+            "duplicate {name}"
+        );
+        self.pending.push(Pending {
+            name: name.to_string(),
+            raw,
+            store,
+        });
+    }
+
+    pub(crate) fn finish(self) -> (Vec<u8>, Vec<SectionStat>) {
+        let pending = self.pending;
+        // Deflate the compressible sections, largest first so the threads finish together.
+        let mut order: Vec<usize> = (0..pending.len())
+            .filter(|&i| pending[i].store == Store::Compress)
+            .collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(pending[i].raw.len()));
+        let packed = super::par::map_indexed(order.len(), self.threads, |j| {
+            deflated(&pending[order[j]].raw)
+        });
+        let mut deflate: Vec<Option<Vec<u8>>> = (0..pending.len()).map(|_| None).collect();
+        for (&i, d) in order.iter().zip(packed) {
+            deflate[i] = d;
+        }
+
+        let body: usize = pending
+            .iter()
+            .zip(&deflate)
+            .map(|(p, d)| d.as_ref().map_or(p.raw.len() + SLAB_ALIGN, Vec::len))
+            .sum();
+        let mut out = Vec::with_capacity(HEADER_LEN + body + FOOTER_LEN + 64 * pending.len());
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&VERSION.to_le_bytes());
         out.extend_from_slice(&0u32.to_le_bytes()); // flags
@@ -69,75 +132,43 @@ impl PackWriter {
         let crc = crc32_ieee(&out[..28]);
         out.extend_from_slice(&crc.to_le_bytes());
         debug_assert_eq!(out.len(), HEADER_LEN);
-        Self {
-            out,
-            entries: Vec::new(),
-        }
-    }
 
-    pub(crate) fn section(&mut self, name: &str, raw: &[u8], store: Store) {
-        debug_assert!(
-            !self.entries.iter().any(|e| e.0 == name),
-            "duplicate {name}"
-        );
-        let (codec, stored): (Codec, std::borrow::Cow<'_, [u8]>) = match store {
-            Store::Slab => {
-                let pad = (SLAB_ALIGN - self.out.len() % SLAB_ALIGN) % SLAB_ALIGN;
-                self.out.resize(self.out.len() + pad, 0);
-                (Codec::Raw, raw.into())
-            }
-            Store::Compress => {
-                let packed = if raw.len() >= 64 {
-                    miniz_oxide::deflate::compress_to_vec(raw, DEFLATE_LEVEL)
-                } else {
-                    Vec::new()
-                };
-                if !packed.is_empty() && packed.len() < raw.len() {
-                    (Codec::Deflate, packed.into())
-                } else {
-                    (Codec::Raw, raw.into())
-                }
-            }
-        };
-        let offset = self.out.len() as u64;
-        self.out.extend_from_slice(&stored);
-        self.entries.push((
-            name.to_string(),
-            codec,
-            offset,
-            stored.len() as u64,
-            raw.len() as u64,
-            crc32_ieee(&stored),
-        ));
-    }
-
-    pub(crate) fn finish(mut self) -> (Vec<u8>, Vec<SectionStat>) {
         let mut dir = ColWriter::new();
-        dir.varint(self.entries.len() as u64);
-        let mut stats = Vec::with_capacity(self.entries.len());
-        for (name, codec, offset, stored, raw, crc) in &self.entries {
-            dir.bytes(name.as_bytes());
-            dir.u8(*codec as u8);
-            dir.varint(*offset);
-            dir.varint(*stored);
-            dir.varint(*raw);
-            dir.u32(*crc);
+        dir.varint(pending.len() as u64);
+        let mut stats = Vec::with_capacity(pending.len());
+        for (p, d) in pending.iter().zip(&deflate) {
+            let (codec, stored): (Codec, &[u8]) = match (p.store, d) {
+                (Store::Slab, _) => {
+                    let pad = (SLAB_ALIGN - out.len() % SLAB_ALIGN) % SLAB_ALIGN;
+                    out.resize(out.len() + pad, 0);
+                    (Codec::Raw, &p.raw)
+                }
+                (Store::Compress, Some(packed)) => (Codec::Deflate, packed),
+                (Store::Compress, None) => (Codec::Raw, &p.raw),
+            };
+            let offset = out.len() as u64;
+            out.extend_from_slice(stored);
+            dir.bytes(p.name.as_bytes());
+            dir.u8(codec as u8);
+            dir.varint(offset);
+            dir.varint(stored.len() as u64);
+            dir.varint(p.raw.len() as u64);
+            dir.u32(crc32_ieee(stored));
             stats.push(SectionStat {
-                name: name.clone(),
-                raw_len: *raw,
-                stored_len: *stored,
-                deflated: *codec == Codec::Deflate,
+                name: p.name.clone(),
+                raw_len: p.raw.len() as u64,
+                stored_len: stored.len() as u64,
+                deflated: codec == Codec::Deflate,
             });
         }
         let dir = dir.finish();
-        let dir_offset = self.out.len() as u64;
-        self.out.extend_from_slice(&dir);
-        self.out.extend_from_slice(&dir_offset.to_le_bytes());
-        self.out
-            .extend_from_slice(&(dir.len() as u32).to_le_bytes());
-        self.out.extend_from_slice(&crc32_ieee(&dir).to_le_bytes());
-        self.out.extend_from_slice(END_MAGIC);
-        (self.out, stats)
+        let dir_offset = out.len() as u64;
+        out.extend_from_slice(&dir);
+        out.extend_from_slice(&dir_offset.to_le_bytes());
+        out.extend_from_slice(&(dir.len() as u32).to_le_bytes());
+        out.extend_from_slice(&crc32_ieee(&dir).to_le_bytes());
+        out.extend_from_slice(END_MAGIC);
+        (out, stats)
     }
 }
 
@@ -262,11 +293,11 @@ mod tests {
         let mut w = PackWriter::new();
         w.section(
             "text",
-            "the quick brown fox ".repeat(40).as_bytes(),
+            "the quick brown fox ".repeat(40).into_bytes(),
             Store::Compress,
         );
-        w.section("tiny", b"ab", Store::Compress);
-        w.section("slab", &[7u8; 200], Store::Slab);
+        w.section("tiny", b"ab".to_vec(), Store::Compress);
+        w.section("slab", vec![7u8; 200], Store::Slab);
         w.finish().0
     }
 
@@ -274,8 +305,8 @@ mod tests {
     #[test]
     fn miri_pack_parses_and_rejects_damage() {
         let mut w = PackWriter::new();
-        w.section("a", b"abcabcabcabcabcabc", Store::Compress);
-        w.section("b", &[1u8; 70], Store::Slab);
+        w.section("a", b"abcabcabcabcabcabc".to_vec(), Store::Compress);
+        w.section("b", vec![1u8; 70], Store::Slab);
         let bytes = w.finish().0;
         let r = PackReader::open(&bytes).unwrap();
         assert_eq!(&*r.get("a").unwrap(), b"abcabcabcabcabcabc");
@@ -284,6 +315,32 @@ mod tests {
         let mut bad = bytes.clone();
         bad[9] ^= 1;
         assert!(PackReader::open(&bad).is_err());
+    }
+
+    #[test]
+    fn bytes_do_not_depend_on_deflate_threads() {
+        let build = |threads: usize| {
+            let mut w = PackWriter::with_threads(threads);
+            for i in 0..12usize {
+                let text = format!("section {i} says hello ").repeat(10 + 30 * i);
+                w.section(&format!("t{i}"), text.into_bytes(), Store::Compress);
+                w.section(&format!("s{i}"), vec![i as u8; 65 + i], Store::Slab);
+            }
+            w.section("noise", (0..=255u8).collect(), Store::Compress);
+            w.finish()
+        };
+        let (one, stats) = build(1);
+        assert!(stats.iter().any(|s| s.deflated));
+        assert!(stats.iter().any(|s| s.name == "noise" && !s.deflated));
+        for threads in [2, 4, 9] {
+            assert_eq!(build(threads).0, one, "{threads} threads");
+        }
+        let r = PackReader::open(&one).unwrap();
+        assert_eq!(
+            r.get("t3").unwrap().len(),
+            "section 3 says hello ".len() * 100
+        );
+        assert_eq!(r.entries["s5"].offset % SLAB_ALIGN, 0);
     }
 
     #[test]
