@@ -55,7 +55,17 @@ impl SemanticField {
         let ec = project_to_ec_neurons(&vector, life_id, engram_id, codec);
         self.engram_vectors.insert(engram_id, vector);
         self.ec_semantic_neurons.insert(engram_id, ec.clone());
+        self.maintain_sketches(life_id);
         ec
+    }
+
+    /// Switch on the sign-sketch shortlist lane once the slab is large enough for it.
+    pub fn maintain_sketches(&mut self, life_id: Uuid) {
+        let min = crate::flp::vq::shortlist_min();
+        if min > 0 && self.engram_vectors.len() >= min && self.engram_vectors.sketches().is_none() {
+            self.engram_vectors
+                .enable_sketches(crate::flp::vq::seed_for_life(life_id));
+        }
     }
 
     /// Project a cue vector onto EC neurons under `cue_id`'s hyperplanes.
@@ -280,6 +290,34 @@ fn splitmix64(mut z: u64) -> u64 {
 const FLCT2_SIGN_DOMAIN: u64 = 0x464c_4354_3245_4353; // "FLCT2ECS"
 const FLCT2_SURFACE_DOMAIN: u64 = 0x464c_4354_3245_4e49; // "FLCT2ENI"
 
+/// Signed sum of one FLCT2 band: dimension `i` is negated when bit `i % 64` of
+/// `splitmix64(band_key ^ (i / 64))` is set, accumulated in lane `i % 8` in increasing `i`,
+/// and the lanes are reduced in a fixed order. Whole groups of 8 dimensions are one 8-lane
+/// step, which the compiler vectorizes; the per-lane order is that of the scalar loop it
+/// replaced (`tests::flct2_band_sum_reference`), so the sums are bit-identical.
+fn flct2_band_sum(vector: &[f32], band_key: u64) -> f32 {
+    let mut lanes = [0.0_f32; 8];
+    for (w, chunk) in vector.chunks(64).enumerate() {
+        let bits = splitmix64(band_key ^ w as u64);
+        let (groups, tail) = chunk.as_chunks::<8>();
+        for (g, group) in groups.iter().enumerate() {
+            let byte = (bits >> (8 * g)) as u32;
+            for (lane, (acc, &v)) in lanes.iter_mut().zip(group).enumerate() {
+                // Flip the IEEE sign bit when the hash bit is set: v * (+-1), no branch.
+                let flip = ((byte >> lane) & 1) << 31;
+                *acc += f32::from_bits(v.to_bits() ^ flip);
+            }
+        }
+        for (k, &v) in tail.iter().enumerate() {
+            let j = 8 * groups.len() + k;
+            let flip = (((bits >> j) & 1) as u32) << 31;
+            lanes[j % 8] += f32::from_bits(v.to_bits() ^ flip);
+        }
+    }
+    ((lanes[0] + lanes[4]) + (lanes[2] + lanes[6]))
+        + ((lanes[1] + lanes[5]) + (lanes[3] + lanes[7]))
+}
+
 /// FLCT2 EC projection. Frozen: pinned by `tests::flct2_projection_golden`.
 ///
 /// * key  = splitmix64 chain over `life` (hi, lo) and `seed` (hi, lo) as u64 halves;
@@ -300,18 +338,7 @@ fn project_flct2(vector: &[f32], life_id: Uuid, seed_id: Uuid) -> Vec<NeuronId> 
     }
     let mut neurons = Vec::with_capacity(EC_PROJECTION_BANDS);
     for band in 0..EC_PROJECTION_BANDS as u64 {
-        let band_key = splitmix64(key ^ band);
-        let mut lanes = [0.0_f32; 8];
-        for (w, chunk) in vector.chunks(64).enumerate() {
-            let bits = splitmix64(band_key ^ w as u64);
-            for (j, &v) in chunk.iter().enumerate() {
-                // Flip the IEEE sign bit when the hash bit is set: v * (+-1) without a branch.
-                let flip = (((bits >> j) & 1) as u32) << 31;
-                lanes[j % 8] += f32::from_bits(v.to_bits() ^ flip);
-            }
-        }
-        let acc = ((lanes[0] + lanes[4]) + (lanes[2] + lanes[6]))
-            + ((lanes[1] + lanes[5]) + (lanes[3] + lanes[7]));
+        let acc = flct2_band_sum(vector, splitmix64(key ^ band));
         // `as` saturates and maps NaN to 0, so a malformed vector still yields a stable id.
         let q = (acc * 10_000.0).round() as i64;
         let surface = splitmix64(FLCT2_SURFACE_DOMAIN ^ band);
@@ -434,6 +461,41 @@ mod tests {
             "FLCT1 EC projection changed: FLCT1 brains would stop matching their stored \
              semantic neurons. Add a new codec instead."
         );
+    }
+
+    /// The scalar band loop [`flct2_band_sum`] replaced.
+    fn flct2_band_sum_reference(vector: &[f32], band_key: u64) -> f32 {
+        let mut lanes = [0.0_f32; 8];
+        for (w, chunk) in vector.chunks(64).enumerate() {
+            let bits = splitmix64(band_key ^ w as u64);
+            for (j, &v) in chunk.iter().enumerate() {
+                let flip = (((bits >> j) & 1) as u32) << 31;
+                lanes[j % 8] += f32::from_bits(v.to_bits() ^ flip);
+            }
+        }
+        ((lanes[0] + lanes[4]) + (lanes[2] + lanes[6]))
+            + ((lanes[1] + lanes[5]) + (lanes[3] + lanes[7]))
+    }
+
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_flct2_band_sum_is_bit_identical_to_scalar_loop() {
+        let mut state = 0x0123_4567_89ab_cdefu64;
+        for dim in [0usize, 1, 7, 8, 9, 63, 64, 65, 100, 130, 384] {
+            let v: Vec<f32> = (0..dim)
+                .map(|_| {
+                    state = splitmix64(state);
+                    (state >> 40) as f32 / (1u64 << 20) as f32 - 8.0
+                })
+                .collect();
+            for band_key in [0u64, 1, 0xdead_beef_f00d_cafe] {
+                assert_eq!(
+                    flct2_band_sum(&v, band_key).to_bits(),
+                    flct2_band_sum_reference(&v, band_key).to_bits(),
+                    "dim {dim} key {band_key:#x}"
+                );
+            }
+        }
     }
 
     /// FLCT2's projection, frozen the same way.

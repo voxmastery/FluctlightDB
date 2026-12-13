@@ -1,7 +1,7 @@
 //! CaptureGate — interleaved capture + CF probes (Phase B).
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::engram::Engram;
@@ -33,11 +33,7 @@ pub fn capture_schemas(
         .map(|s| (s.id, s.statement.clone(), s.support_engram_ids.clone()))
         .collect();
 
-    let tagged_engrams: Vec<Engram> = engrams
-        .iter()
-        .filter(|e| tagged.contains(&e.id))
-        .cloned()
-        .collect();
+    let tagged_engrams: Vec<&Engram> = engrams.iter().filter(|e| tagged.contains(&e.id)).collect();
 
     if tagged_engrams.is_empty() {
         return Ok(CaptureReport {
@@ -47,14 +43,20 @@ pub fn capture_schemas(
         });
     }
 
+    // First engram per id (what a front-to-back search finds), for the lookups below.
+    let mut by_id: HashMap<Uuid, &Engram> = HashMap::with_capacity(engrams.len());
+    for e in engrams {
+        by_id.entry(e.id).or_insert(e);
+    }
+
     // Interleave: tagged new + supports of existing schemas touching same keys
     let mut pool = tagged_engrams;
     let mut seen: HashSet<Uuid> = pool.iter().map(|e| e.id).collect();
     for s in store.active() {
         for id in &s.support_engram_ids {
             if seen.insert(*id) {
-                if let Some(e) = engrams.iter().find(|e| e.id == *id) {
-                    pool.push(e.clone());
+                if let Some(e) = by_id.get(id) {
+                    pool.push(e);
                 }
             }
         }
@@ -68,7 +70,7 @@ pub fn capture_schemas(
     let mut breach = false;
     for (_id, _stmt, supports) in &before_active {
         for sid in supports {
-            if !engrams.iter().any(|e| e.id == *sid) {
+            if !by_id.contains_key(sid) {
                 breach = true;
                 break;
             }

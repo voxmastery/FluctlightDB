@@ -1,0 +1,2130 @@
+{
+ "date": "2026-12-13",
+ "title": "Step 2: FLCT5 pack (format 5) + text-only recall sidecar, M1 before/after",
+ "setup": {
+  "before_commit": "6bb34740323ce6463d2c8d55b7ac70f7f0d5976c (main)",
+  "after_commit": "95009081 (feat/step2-novel-storage-format; Rust sources of the measured wheel; later commits on the branch change docs and these results only)",
+  "hardware": "8 vCPU Intel(R) Xeon(R) Processor, 15 GiB RAM, Linux 6.12.115+, shared VM (1-min load average 2.1-2.85 at the start of run A, see uptime_before per rep for run B)",
+  "toolchain": "Python 3.13.5, rustc 1.100.1 stable, maturin 1.16.0 `develop --release`, one venv per side",
+  "harness": "h2h_mem0.py (M1 worktree copy), cues_v1.json (50 paraphrase + 50 original cues), MPNet vector cache emb_mpnet.npz, LoCoMo-10: 10 stores, 5,882 writes per run",
+  "command": "M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --vec-cache emb_mpnet.npz --raw-dir R --system {fl_vectors|fl_default} --rep {1,2,3} [--original]",
+  "order": "serial, interleaved: for each (rep, system, cue set) both sides back to back; rep 1 and 3 before-then-after, rep 2 after-then-before",
+  "reps": 3,
+  "disk_measurement": "bytes of every file of each store after sleep() and `del b`, summed over the 10 stores, including files beside the store directory named <store>.* . main writes a new store's recall sidecar and WAL segments there (<store>.flct.index.sqlite, <store>.flct.wal.NNN); the step-1 results counted the directory only",
+  "metrics": "write = one experience() per turn (5,882 samples); recall = activate(limit=5) after sleep() (50 samples); hit@5 out of 50; sleep = sleep() per store (10 samples); sleep p50/p95 are over the 10 stores of a run",
+  "prev_after_commit": "6e10d945 (the measured wheel of the first version of these results)",
+  "runs": "two interleaved 24-run sets: run A = main 6bb34740 vs 6e10d945 (raw before/), run B = main 6bb34740 again vs 95009081 (raw before_rerun/ and after/). Each 'after' is compared with the main runs it was interleaved with"
+ },
+ "m1": {
+  "fl_vectors": {
+   "para": {
+    "before": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 116335111,
+       "disk_bytes_conv26": 8615308,
+       "write_p50_ms": 2.752,
+       "write_p95_ms": 4.508,
+       "recall_p50_ms": 3.163,
+       "recall_p95_ms": 5.008,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 25.414,
+       "wall_s": 17.4,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:09:35 up 1 day,  4:21,  0 users,  load average: 2.45, 4.58, 13.29",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 116173097,
+       "disk_bytes_conv26": 8589364,
+       "write_p50_ms": 2.692,
+       "write_p95_ms": 4.274,
+       "recall_p50_ms": 3.284,
+       "recall_p95_ms": 4.912,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 24.368,
+       "wall_s": 16.6,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:11:55 up 1 day,  4:24,  0 users,  load average: 2.85, 3.84, 11.78",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 116300823,
+       "disk_bytes_conv26": 8605526,
+       "write_p50_ms": 2.636,
+       "write_p95_ms": 4.274,
+       "recall_p50_ms": 3.309,
+       "recall_p95_ms": 4.548,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 23.411,
+       "wall_s": 16.7,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:13:40 up 1 day,  4:26,  0 users,  load average: 2.46, 3.40, 10.77",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 116300823,
+      "disk_bytes_conv26": 8605526,
+      "write_p50_ms": 2.692,
+      "write_p95_ms": 4.274,
+      "recall_p50_ms": 3.284,
+      "recall_p95_ms": 4.912,
+      "hit_at_5": 23,
+      "sleep_p50_ms_per_store": 24.368,
+      "wall_s": 16.7
+     }
+    },
+    "prev_after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 8808069,
+       "disk_bytes_conv26": 668898,
+       "write_p50_ms": 2.691,
+       "write_p95_ms": 4.297,
+       "recall_p50_ms": 3.069,
+       "recall_p95_ms": 5.066,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 91.412,
+       "wall_s": 17.6,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:09:53 up 1 day,  4:22,  0 users,  load average: 2.58, 4.51, 13.12",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 8782876,
+       "disk_bytes_conv26": 669670,
+       "write_p50_ms": 2.693,
+       "write_p95_ms": 4.367,
+       "recall_p50_ms": 3.176,
+       "recall_p95_ms": 4.563,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 86.248,
+       "wall_s": 17.4,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:11:38 up 1 day,  4:24,  0 users,  load average: 2.12, 3.76, 11.93",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 8786295,
+       "disk_bytes_conv26": 663244,
+       "write_p50_ms": 2.704,
+       "write_p95_ms": 4.45,
+       "recall_p50_ms": 3.112,
+       "recall_p95_ms": 4.578,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 85.099,
+       "wall_s": 17.7,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:13:57 up 1 day,  4:26,  0 users,  load average: 2.35, 3.34, 10.63",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 8786295,
+      "disk_bytes_conv26": 668898,
+      "write_p50_ms": 2.693,
+      "write_p95_ms": 4.367,
+      "recall_p50_ms": 3.112,
+      "recall_p95_ms": 4.578,
+      "hit_at_5": 23,
+      "sleep_p50_ms_per_store": 86.248,
+      "wall_s": 17.6
+     }
+    },
+    "before_rerun": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 116797311,
+       "disk_bytes_conv26": 8644741,
+       "write_p50_ms": 2.637,
+       "write_p95_ms": 4.266,
+       "recall_p50_ms": 3.05,
+       "recall_p95_ms": 4.445,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 25.997,
+       "sleep_p95_ms_per_store": 33.004,
+       "wall_s": 16.6,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:01:23 up 1 day,  6:13,  0 users,  load average: 2.81, 3.10, 3.68",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 116325579,
+       "disk_bytes_conv26": 8545131,
+       "write_p50_ms": 2.633,
+       "write_p95_ms": 4.425,
+       "recall_p50_ms": 3.092,
+       "recall_p95_ms": 4.942,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 24.419,
+       "sleep_p95_ms_per_store": 29.21,
+       "wall_s": 17.0,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:03:40 up 1 day,  6:16,  0 users,  load average: 2.43, 2.83, 3.50",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 116608456,
+       "disk_bytes_conv26": 8630004,
+       "write_p50_ms": 2.62,
+       "write_p95_ms": 4.265,
+       "recall_p50_ms": 3.041,
+       "recall_p95_ms": 4.392,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 22.185,
+       "sleep_p95_ms_per_store": 27.694,
+       "wall_s": 16.5,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:05:22 up 1 day,  6:17,  0 users,  load average: 2.16, 2.64, 3.36",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 116608456,
+      "disk_bytes_conv26": 8630004,
+      "write_p50_ms": 2.633,
+      "write_p95_ms": 4.266,
+      "recall_p50_ms": 3.05,
+      "recall_p95_ms": 4.445,
+      "hit_at_5": 24,
+      "sleep_p50_ms_per_store": 24.419,
+      "sleep_p95_ms_per_store": 29.21,
+      "wall_s": 16.6
+     }
+    },
+    "after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 8819595,
+       "disk_bytes_conv26": 672205,
+       "write_p50_ms": 2.524,
+       "write_p95_ms": 4.046,
+       "recall_p50_ms": 3.076,
+       "recall_p95_ms": 4.622,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 22.258,
+       "sleep_p95_ms_per_store": 28.306,
+       "wall_s": 15.9,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:01:40 up 1 day,  6:14,  0 users,  load average: 2.78, 3.08, 3.66",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 8830151,
+       "disk_bytes_conv26": 671231,
+       "write_p50_ms": 2.567,
+       "write_p95_ms": 4.143,
+       "recall_p50_ms": 3.368,
+       "recall_p95_ms": 5.185,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 23.134,
+       "sleep_p95_ms_per_store": 31.069,
+       "wall_s": 16.3,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:03:23 up 1 day,  6:15,  0 users,  load average: 2.41, 2.86, 3.52",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 8832424,
+       "disk_bytes_conv26": 672191,
+       "write_p50_ms": 2.538,
+       "write_p95_ms": 4.106,
+       "recall_p50_ms": 3.096,
+       "recall_p95_ms": 4.472,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 24.536,
+       "sleep_p95_ms_per_store": 27.178,
+       "wall_s": 16.0,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:05:39 up 1 day,  6:18,  0 users,  load average: 2.27, 2.63, 3.34",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 8830151,
+      "disk_bytes_conv26": 672191,
+      "write_p50_ms": 2.538,
+      "write_p95_ms": 4.106,
+      "recall_p50_ms": 3.096,
+      "recall_p95_ms": 4.622,
+      "hit_at_5": 24,
+      "sleep_p50_ms_per_store": 23.134,
+      "sleep_p95_ms_per_store": 28.306,
+      "wall_s": 16.0
+     }
+    }
+   },
+   "orig": {
+    "before": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 116496382,
+       "disk_bytes_conv26": 8606137,
+       "write_p50_ms": 2.643,
+       "write_p95_ms": 4.335,
+       "recall_p50_ms": 4.162,
+       "recall_p95_ms": 5.725,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 23.347,
+       "wall_s": 16.7,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:10:10 up 1 day,  4:22,  0 users,  load average: 2.41, 4.34, 12.88",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 116505961,
+       "disk_bytes_conv26": 8631320,
+       "write_p50_ms": 2.647,
+       "write_p95_ms": 4.362,
+       "recall_p50_ms": 4.125,
+       "recall_p95_ms": 5.969,
+       "hit_at_5": 21,
+       "sleep_p50_ms_per_store": 24.827,
+       "wall_s": 16.7,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:12:30 up 1 day,  4:24,  0 users,  load average: 2.41, 3.62, 11.41",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 116356312,
+       "disk_bytes_conv26": 8555896,
+       "write_p50_ms": 2.694,
+       "write_p95_ms": 4.326,
+       "recall_p50_ms": 4.287,
+       "recall_p95_ms": 5.691,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 25.128,
+       "wall_s": 16.9,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:14:15 up 1 day,  4:26,  0 users,  load average: 2.41, 3.28, 10.45",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 116496382,
+      "disk_bytes_conv26": 8606137,
+      "write_p50_ms": 2.647,
+      "write_p95_ms": 4.335,
+      "recall_p50_ms": 4.162,
+      "recall_p95_ms": 5.725,
+      "hit_at_5": 22,
+      "sleep_p50_ms_per_store": 24.827,
+      "wall_s": 16.7
+     }
+    },
+    "prev_after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 8795971,
+       "disk_bytes_conv26": 668938,
+       "write_p50_ms": 2.656,
+       "write_p95_ms": 4.194,
+       "recall_p50_ms": 4.061,
+       "recall_p95_ms": 6.0,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 85.038,
+       "wall_s": 17.2,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:10:27 up 1 day,  4:22,  0 users,  load average: 2.24, 4.21, 12.70",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 8808623,
+       "disk_bytes_conv26": 669354,
+       "write_p50_ms": 2.688,
+       "write_p95_ms": 4.277,
+       "recall_p50_ms": 4.041,
+       "recall_p95_ms": 6.385,
+       "hit_at_5": 21,
+       "sleep_p50_ms_per_store": 83.328,
+       "wall_s": 17.3,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:12:12 up 1 day,  4:24,  0 users,  load average: 2.58, 3.73, 11.62",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 8803995,
+       "disk_bytes_conv26": 669377,
+       "write_p50_ms": 2.664,
+       "write_p95_ms": 4.411,
+       "recall_p50_ms": 4.371,
+       "recall_p95_ms": 6.153,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 84.551,
+       "wall_s": 17.7,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:14:32 up 1 day,  4:26,  0 users,  load average: 2.39, 3.23, 10.32",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 8803995,
+      "disk_bytes_conv26": 669354,
+      "write_p50_ms": 2.664,
+      "write_p95_ms": 4.277,
+      "recall_p50_ms": 4.061,
+      "recall_p95_ms": 6.153,
+      "hit_at_5": 22,
+      "sleep_p50_ms_per_store": 84.551,
+      "wall_s": 17.3
+     }
+    },
+    "before_rerun": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 116518116,
+       "disk_bytes_conv26": 8606498,
+       "write_p50_ms": 2.794,
+       "write_p95_ms": 4.444,
+       "recall_p50_ms": 4.243,
+       "recall_p95_ms": 5.95,
+       "hit_at_5": 24,
+       "sleep_p50_ms_per_store": 23.843,
+       "sleep_p95_ms_per_store": 36.855,
+       "wall_s": 17.4,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:01:56 up 1 day,  6:14,  0 users,  load average: 2.53, 3.01, 3.63",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 116554452,
+       "disk_bytes_conv26": 8623178,
+       "write_p50_ms": 2.714,
+       "write_p95_ms": 4.516,
+       "recall_p50_ms": 4.373,
+       "recall_p95_ms": 6.116,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 25.238,
+       "sleep_p95_ms_per_store": 28.94,
+       "wall_s": 17.3,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:04:13 up 1 day,  6:16,  0 users,  load average: 2.53, 2.82, 3.47",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 116489823,
+       "disk_bytes_conv26": 8536388,
+       "write_p50_ms": 2.656,
+       "write_p95_ms": 4.571,
+       "recall_p50_ms": 4.103,
+       "recall_p95_ms": 5.682,
+       "hit_at_5": 23,
+       "sleep_p50_ms_per_store": 25.344,
+       "sleep_p95_ms_per_store": 32.314,
+       "wall_s": 17.0,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:05:55 up 1 day,  6:18,  0 users,  load average: 2.13, 2.59, 3.31",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 116518116,
+      "disk_bytes_conv26": 8606498,
+      "write_p50_ms": 2.714,
+      "write_p95_ms": 4.516,
+      "recall_p50_ms": 4.243,
+      "recall_p95_ms": 5.95,
+      "hit_at_5": 23,
+      "sleep_p50_ms_per_store": 25.238,
+      "sleep_p95_ms_per_store": 32.314,
+      "wall_s": 17.3
+     }
+    },
+    "after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 8829772,
+       "disk_bytes_conv26": 671092,
+       "write_p50_ms": 2.575,
+       "write_p95_ms": 4.368,
+       "recall_p50_ms": 4.226,
+       "recall_p95_ms": 6.052,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 25.393,
+       "sleep_p95_ms_per_store": 31.571,
+       "wall_s": 16.6,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:02:14 up 1 day,  6:14,  0 users,  load average: 2.39, 2.94, 3.59",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 8826849,
+       "disk_bytes_conv26": 668915,
+       "write_p50_ms": 2.499,
+       "write_p95_ms": 4.118,
+       "recall_p50_ms": 4.14,
+       "recall_p95_ms": 5.878,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 25.433,
+       "sleep_p95_ms_per_store": 27.929,
+       "wall_s": 15.9,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:03:57 up 1 day,  6:16,  0 users,  load average: 2.41, 2.81, 3.48",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 8817919,
+       "disk_bytes_conv26": 671710,
+       "write_p50_ms": 2.52,
+       "write_p95_ms": 4.123,
+       "recall_p50_ms": 4.151,
+       "recall_p95_ms": 6.184,
+       "hit_at_5": 22,
+       "sleep_p50_ms_per_store": 23.265,
+       "sleep_p95_ms_per_store": 54.297,
+       "wall_s": 16.0,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:06:12 up 1 day,  6:18,  0 users,  load average: 2.25, 2.59, 3.30",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 8826849,
+      "disk_bytes_conv26": 671092,
+      "write_p50_ms": 2.52,
+      "write_p95_ms": 4.123,
+      "recall_p50_ms": 4.151,
+      "recall_p95_ms": 6.052,
+      "hit_at_5": 22,
+      "sleep_p50_ms_per_store": 25.393,
+      "sleep_p95_ms_per_store": 31.571,
+      "wall_s": 16.0
+     }
+    }
+   }
+  },
+  "fl_default": {
+   "para": {
+    "before": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 42859023,
+       "disk_bytes_conv26": 3361358,
+       "write_p50_ms": 2.045,
+       "write_p95_ms": 3.602,
+       "recall_p50_ms": 1.491,
+       "recall_p95_ms": 2.454,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 15.926,
+       "wall_s": 12.9,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:10:45 up 1 day,  4:23,  0 users,  load average: 2.17, 4.07, 12.47",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 42764029,
+       "disk_bytes_conv26": 3338644,
+       "write_p50_ms": 2.078,
+       "write_p95_ms": 3.598,
+       "recall_p50_ms": 1.423,
+       "recall_p95_ms": 3.229,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 16.235,
+       "wall_s": 13.1,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:13:00 up 1 day,  4:25,  0 users,  load average: 2.56, 3.54, 11.14",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 42696481,
+       "disk_bytes_conv26": 3340849,
+       "write_p50_ms": 2.028,
+       "write_p95_ms": 3.627,
+       "recall_p50_ms": 1.635,
+       "recall_p95_ms": 2.875,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 15.646,
+       "wall_s": 12.9,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:14:50 up 1 day,  4:27,  0 users,  load average: 2.52, 3.20, 10.16",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 42764029,
+      "disk_bytes_conv26": 3340849,
+      "write_p50_ms": 2.045,
+      "write_p95_ms": 3.602,
+      "recall_p50_ms": 1.491,
+      "recall_p95_ms": 2.875,
+      "hit_at_5": 0,
+      "sleep_p50_ms_per_store": 15.926,
+      "wall_s": 12.9
+     }
+    },
+    "prev_after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 3817234,
+       "disk_bytes_conv26": 314567,
+       "write_p50_ms": 2.058,
+       "write_p95_ms": 3.678,
+       "recall_p50_ms": 1.399,
+       "recall_p95_ms": 3.042,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 55.967,
+       "wall_s": 13.4,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:10:58 up 1 day,  4:23,  0 users,  load average: 2.22, 4.01, 12.37",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 3816791,
+       "disk_bytes_conv26": 314581,
+       "write_p50_ms": 2.037,
+       "write_p95_ms": 3.673,
+       "recall_p50_ms": 1.428,
+       "recall_p95_ms": 3.112,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 57.178,
+       "wall_s": 13.3,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:12:47 up 1 day,  4:25,  0 users,  load average: 2.63, 3.60, 11.28",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 3819174,
+       "disk_bytes_conv26": 314136,
+       "write_p50_ms": 2.038,
+       "write_p95_ms": 3.651,
+       "recall_p50_ms": 1.415,
+       "recall_p95_ms": 3.253,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 53.49,
+       "wall_s": 13.3,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:15:03 up 1 day,  4:27,  0 users,  load average: 2.56, 3.18, 10.04",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 3817234,
+      "disk_bytes_conv26": 314567,
+      "write_p50_ms": 2.038,
+      "write_p95_ms": 3.673,
+      "recall_p50_ms": 1.415,
+      "recall_p95_ms": 3.112,
+      "hit_at_5": 0,
+      "sleep_p50_ms_per_store": 55.967,
+      "wall_s": 13.3
+     }
+    },
+    "before_rerun": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 42785727,
+       "disk_bytes_conv26": 3370893,
+       "write_p50_ms": 2.104,
+       "write_p95_ms": 3.756,
+       "recall_p50_ms": 1.415,
+       "recall_p95_ms": 2.647,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 16.438,
+       "sleep_p95_ms_per_store": 23.063,
+       "wall_s": 13.2,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:02:31 up 1 day,  6:14,  0 users,  load average: 2.67, 2.98, 3.60",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 42803192,
+       "disk_bytes_conv26": 3372683,
+       "write_p50_ms": 2.072,
+       "write_p95_ms": 3.597,
+       "recall_p50_ms": 1.426,
+       "recall_p95_ms": 2.873,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 15.738,
+       "sleep_p95_ms_per_store": 19.253,
+       "wall_s": 12.9,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:04:43 up 1 day,  6:17,  0 users,  load average: 2.32, 2.74, 3.42",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 42791734,
+       "disk_bytes_conv26": 3352274,
+       "write_p50_ms": 2.052,
+       "write_p95_ms": 3.651,
+       "recall_p50_ms": 1.502,
+       "recall_p95_ms": 3.087,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 17.423,
+       "sleep_p95_ms_per_store": 20.82,
+       "wall_s": 13.2,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:06:28 up 1 day,  6:18,  0 users,  load average: 2.36, 2.59, 3.29",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 42791734,
+      "disk_bytes_conv26": 3370893,
+      "write_p50_ms": 2.072,
+      "write_p95_ms": 3.651,
+      "recall_p50_ms": 1.426,
+      "recall_p95_ms": 2.873,
+      "hit_at_5": 0,
+      "sleep_p50_ms_per_store": 16.438,
+      "sleep_p95_ms_per_store": 20.82,
+      "wall_s": 13.2
+     }
+    },
+    "after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 3840309,
+       "disk_bytes_conv26": 316071,
+       "write_p50_ms": 1.935,
+       "write_p95_ms": 3.428,
+       "recall_p50_ms": 1.421,
+       "recall_p95_ms": 2.882,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 15.383,
+       "sleep_p95_ms_per_store": 35.801,
+       "wall_s": 12.2,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:02:44 up 1 day,  6:15,  0 users,  load average: 2.52, 2.93, 3.57",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 3834796,
+       "disk_bytes_conv26": 315830,
+       "write_p50_ms": 1.933,
+       "write_p95_ms": 3.457,
+       "recall_p50_ms": 1.417,
+       "recall_p95_ms": 4.111,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 15.046,
+       "sleep_p95_ms_per_store": 31.037,
+       "wall_s": 12.2,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:04:30 up 1 day,  6:16,  0 users,  load average: 2.38, 2.76, 3.44",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 3840367,
+       "disk_bytes_conv26": 315279,
+       "write_p50_ms": 1.937,
+       "write_p95_ms": 3.409,
+       "recall_p50_ms": 1.387,
+       "recall_p95_ms": 2.689,
+       "hit_at_5": 0,
+       "sleep_p50_ms_per_store": 17.091,
+       "sleep_p95_ms_per_store": 25.279,
+       "wall_s": 12.2,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:06:42 up 1 day,  6:19,  0 users,  load average: 2.28, 2.56, 3.27",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 3840309,
+      "disk_bytes_conv26": 315830,
+      "write_p50_ms": 1.935,
+      "write_p95_ms": 3.428,
+      "recall_p50_ms": 1.417,
+      "recall_p95_ms": 2.882,
+      "hit_at_5": 0,
+      "sleep_p50_ms_per_store": 15.383,
+      "sleep_p95_ms_per_store": 31.037,
+      "wall_s": 12.2
+     }
+    }
+   },
+   "orig": {
+    "before": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 42803405,
+       "disk_bytes_conv26": 3334455,
+       "write_p50_ms": 2.062,
+       "write_p95_ms": 3.636,
+       "recall_p50_ms": 2.524,
+       "recall_p95_ms": 3.643,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 15.495,
+       "wall_s": 12.9,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:11:11 up 1 day,  4:23,  0 users,  load average: 2.10, 3.90, 12.19",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 42583979,
+       "disk_bytes_conv26": 3321202,
+       "write_p50_ms": 2.061,
+       "write_p95_ms": 3.644,
+       "recall_p50_ms": 2.502,
+       "recall_p95_ms": 3.768,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 16.183,
+       "wall_s": 13.0,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:13:27 up 1 day,  4:25,  0 users,  load average: 2.69, 3.50, 10.92",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 42745324,
+       "disk_bytes_conv26": 3345917,
+       "write_p50_ms": 2.076,
+       "write_p95_ms": 3.71,
+       "recall_p50_ms": 2.481,
+       "recall_p95_ms": 3.558,
+       "hit_at_5": 13,
+       "sleep_p50_ms_per_store": 17.616,
+       "wall_s": 13.3,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:15:17 up 1 day,  4:27,  0 users,  load average: 2.78, 3.20, 9.97",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 42745324,
+      "disk_bytes_conv26": 3334455,
+      "write_p50_ms": 2.062,
+      "write_p95_ms": 3.644,
+      "recall_p50_ms": 2.502,
+      "recall_p95_ms": 3.643,
+      "hit_at_5": 14,
+      "sleep_p50_ms_per_store": 16.183,
+      "wall_s": 13.0
+     }
+    },
+    "prev_after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 3819916,
+       "disk_bytes_conv26": 314665,
+       "write_p50_ms": 2.073,
+       "write_p95_ms": 3.634,
+       "recall_p50_ms": 2.477,
+       "recall_p95_ms": 4.157,
+       "hit_at_5": 13,
+       "sleep_p50_ms_per_store": 56.25,
+       "wall_s": 13.4,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:11:24 up 1 day,  4:23,  0 users,  load average: 2.15, 3.82, 12.04",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 3822776,
+       "disk_bytes_conv26": 314647,
+       "write_p50_ms": 2.051,
+       "write_p95_ms": 3.628,
+       "recall_p50_ms": 2.554,
+       "recall_p95_ms": 4.821,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 53.324,
+       "wall_s": 13.3,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:13:14 up 1 day,  4:25,  0 users,  load average: 2.73, 3.53, 11.01",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 3815913,
+       "disk_bytes_conv26": 314937,
+       "write_p50_ms": 2.06,
+       "write_p95_ms": 3.75,
+       "recall_p50_ms": 2.513,
+       "recall_p95_ms": 4.024,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 54.597,
+       "wall_s": 13.6,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "08:15:30 up 1 day,  4:27,  0 users,  load average: 2.59, 3.14, 9.85",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 3819916,
+      "disk_bytes_conv26": 314665,
+      "write_p50_ms": 2.06,
+      "write_p95_ms": 3.634,
+      "recall_p50_ms": 2.513,
+      "recall_p95_ms": 4.157,
+      "hit_at_5": 14,
+      "sleep_p50_ms_per_store": 54.597,
+      "wall_s": 13.4
+     }
+    },
+    "before_rerun": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 42538836,
+       "disk_bytes_conv26": 3368796,
+       "write_p50_ms": 2.107,
+       "write_p95_ms": 3.88,
+       "recall_p50_ms": 2.546,
+       "recall_p95_ms": 4.349,
+       "hit_at_5": 13,
+       "sleep_p50_ms_per_store": 16.918,
+       "sleep_p95_ms_per_store": 20.616,
+       "wall_s": 13.7,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:02:57 up 1 day,  6:15,  0 users,  load average: 2.44, 2.90, 3.55",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 42718036,
+       "disk_bytes_conv26": 3371073,
+       "write_p50_ms": 2.044,
+       "write_p95_ms": 3.582,
+       "recall_p50_ms": 2.528,
+       "recall_p95_ms": 4.293,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 16.07,
+       "sleep_p95_ms_per_store": 20.481,
+       "wall_s": 12.9,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:05:09 up 1 day,  6:17,  0 users,  load average: 2.19, 2.67, 3.37",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 42754596,
+       "disk_bytes_conv26": 3329592,
+       "write_p50_ms": 2.04,
+       "write_p95_ms": 3.571,
+       "recall_p50_ms": 2.377,
+       "recall_p95_ms": 3.184,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 16.759,
+       "sleep_p95_ms_per_store": 23.88,
+       "wall_s": 12.9,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:06:54 up 1 day,  6:19,  0 users,  load average: 2.29, 2.55, 3.25",
+       "file": "/tmp/fluctlight-step2-work/h2h/before/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 42718036,
+      "disk_bytes_conv26": 3368796,
+      "write_p50_ms": 2.044,
+      "write_p95_ms": 3.582,
+      "recall_p50_ms": 2.528,
+      "recall_p95_ms": 4.293,
+      "hit_at_5": 14,
+      "sleep_p50_ms_per_store": 16.759,
+      "sleep_p95_ms_per_store": 20.616,
+      "wall_s": 12.9
+     }
+    },
+    "after": {
+     "per_rep": [
+      {
+       "disk_bytes_total": 3842701,
+       "disk_bytes_conv26": 316168,
+       "write_p50_ms": 1.991,
+       "write_p95_ms": 3.486,
+       "recall_p50_ms": 2.379,
+       "recall_p95_ms": 3.49,
+       "hit_at_5": 14,
+       "sleep_p50_ms_per_store": 16.27,
+       "sleep_p95_ms_per_store": 25.49,
+       "wall_s": 12.6,
+       "rep": 1,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:03:10 up 1 day,  6:15,  0 users,  load average: 2.49, 2.89, 3.54",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r1.json"
+      },
+      {
+       "disk_bytes_total": 3850729,
+       "disk_bytes_conv26": 316308,
+       "write_p50_ms": 1.964,
+       "write_p95_ms": 3.436,
+       "recall_p50_ms": 2.341,
+       "recall_p95_ms": 3.612,
+       "hit_at_5": 13,
+       "sleep_p50_ms_per_store": 16.233,
+       "sleep_p95_ms_per_store": 24.66,
+       "wall_s": 12.7,
+       "rep": 2,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:04:56 up 1 day,  6:17,  0 users,  load average: 2.25, 2.70, 3.40",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r2.json"
+      },
+      {
+       "disk_bytes_total": 3834839,
+       "disk_bytes_conv26": 315389,
+       "write_p50_ms": 1.968,
+       "write_p95_ms": 3.446,
+       "recall_p50_ms": 2.401,
+       "recall_p95_ms": 3.53,
+       "hit_at_5": 13,
+       "sleep_p50_ms_per_store": 17.263,
+       "sleep_p95_ms_per_store": 24.703,
+       "wall_s": 12.4,
+       "rep": 3,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "uptime_before": "10:07:07 up 1 day,  6:19,  0 users,  load average: 2.32, 2.55, 3.25",
+       "file": "/tmp/fluctlight-step2-work/h2h/after/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median_of_3": {
+      "disk_bytes_total": 3842701,
+      "disk_bytes_conv26": 316168,
+      "write_p50_ms": 1.968,
+      "write_p95_ms": 3.446,
+      "recall_p50_ms": 2.379,
+      "recall_p95_ms": 3.53,
+      "hit_at_5": 13,
+      "sleep_p50_ms_per_store": 16.27,
+      "sleep_p95_ms_per_store": 24.703,
+      "wall_s": 12.6
+     }
+    }
+   }
+  }
+ },
+ "conv26_disk_by_file": {
+  "method": "scripts/build_stores.py --only conv-26 [--vectors] into an empty directory per side, then du_breakdown.py; 419 turns",
+  "fl_vectors": {
+   "before": [
+    {
+     "file": "generations/*/hippocampus.seg",
+     "bytes": 3141177
+    },
+    {
+     "file": "<store>.flct.wal.*",
+     "bytes": 2070660
+    },
+    {
+     "file": "<store>.flct.index.sqlite",
+     "bytes": 1978368
+    },
+    {
+     "file": "generations/*/graph.seg",
+     "bytes": 1115144
+    },
+    {
+     "file": "generations/*/semantic.seg",
+     "bytes": 90807
+    },
+    {
+     "file": "generations/*/cortex.seg",
+     "bytes": 68996
+    },
+    {
+     "file": "generations/*/recent_separations.seg",
+     "bytes": 50424
+    },
+    {
+     "file": "generations/*/amygdala.seg",
+     "bytes": 13416
+    },
+    {
+     "file": "generations/*/tau.seg",
+     "bytes": 696
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 623
+    },
+    {
+     "file": "generations/*/muon.seg",
+     "bytes": 336
+    },
+    {
+     "file": "generations/*/life.seg",
+     "bytes": 110
+    },
+    {
+     "file": "generations/*/predictive_loop.seg",
+     "bytes": 92
+    },
+    {
+     "file": "generations/*/global_workspace.seg",
+     "bytes": 79
+    },
+    {
+     "file": "generations/*/worldview.seg",
+     "bytes": 67
+    },
+    {
+     "file": "generations/*/autonomic.seg",
+     "bytes": 61
+    },
+    {
+     "file": "generations/*/development.seg",
+     "bytes": 52
+    },
+    {
+     "file": "generations/*/attention_schema.seg",
+     "bytes": 38
+    },
+    {
+     "file": "generations/*/swarm.seg",
+     "bytes": 36
+    },
+    {
+     "file": "generations/*/prefrontal.seg",
+     "bytes": 26
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "generations/*/neuromodulators.seg",
+     "bytes": 16
+    },
+    {
+     "file": "generations/*/core_memories.seg",
+     "bytes": 8
+    },
+    {
+     "file": "generations/*/connectome.seg",
+     "bytes": 1
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 8531258
+    }
+   ],
+   "after": [
+    {
+     "file": "generations/*/brain.flp",
+     "bytes": 416911
+    },
+    {
+     "file": "recall_index.sqlite",
+     "bytes": 249856
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 687
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 667479
+    }
+   ]
+  },
+  "fl_default": {
+   "before": [
+    {
+     "file": "generations/*/hippocampus.seg",
+     "bytes": 1797025
+    },
+    {
+     "file": "generations/*/graph.seg",
+     "bytes": 829500
+    },
+    {
+     "file": "<store>.flct.wal.*",
+     "bytes": 350744
+    },
+    {
+     "file": "<store>.flct.index.sqlite",
+     "bytes": 258048
+    },
+    {
+     "file": "generations/*/cortex.seg",
+     "bytes": 65900
+    },
+    {
+     "file": "generations/*/recent_separations.seg",
+     "bytes": 50424
+    },
+    {
+     "file": "generations/*/amygdala.seg",
+     "bytes": 13416
+    },
+    {
+     "file": "generations/*/tau.seg",
+     "bytes": 696
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 623
+    },
+    {
+     "file": "generations/*/muon.seg",
+     "bytes": 336
+    },
+    {
+     "file": "generations/*/life.seg",
+     "bytes": 110
+    },
+    {
+     "file": "generations/*/predictive_loop.seg",
+     "bytes": 92
+    },
+    {
+     "file": "generations/*/global_workspace.seg",
+     "bytes": 79
+    },
+    {
+     "file": "generations/*/worldview.seg",
+     "bytes": 67
+    },
+    {
+     "file": "generations/*/autonomic.seg",
+     "bytes": 61
+    },
+    {
+     "file": "generations/*/development.seg",
+     "bytes": 52
+    },
+    {
+     "file": "generations/*/attention_schema.seg",
+     "bytes": 38
+    },
+    {
+     "file": "generations/*/swarm.seg",
+     "bytes": 36
+    },
+    {
+     "file": "generations/*/prefrontal.seg",
+     "bytes": 26
+    },
+    {
+     "file": "generations/*/semantic.seg",
+     "bytes": 26
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "generations/*/neuromodulators.seg",
+     "bytes": 16
+    },
+    {
+     "file": "generations/*/core_memories.seg",
+     "bytes": 8
+    },
+    {
+     "file": "generations/*/connectome.seg",
+     "bytes": 1
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 3367349
+    }
+   ],
+   "after": [
+    {
+     "file": "recall_index.sqlite",
+     "bytes": 249856
+    },
+    {
+     "file": "generations/*/brain.flp",
+     "bytes": 63312
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 686
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 313879
+    }
+   ]
+  },
+  "after_95009081": {
+   "fl_vectors": [
+    {
+     "file": "generations/*/brain.flp",
+     "bytes": 420193
+    },
+    {
+     "file": "recall_index.sqlite",
+     "bytes": 249856
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 687
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 670761
+    }
+   ],
+   "fl_default": [
+    {
+     "file": "recall_index.sqlite",
+     "bytes": 249856
+    },
+    {
+     "file": "generations/*/brain.flp",
+     "bytes": 65467
+    },
+    {
+     "file": "generations/*/manifest.json",
+     "bytes": 686
+    },
+    {
+     "file": "CURRENT",
+     "bytes": 25
+    },
+    {
+     "file": "<store>.lock",
+     "bytes": 0
+    },
+    {
+     "file": "total",
+     "bytes": 316034
+    }
+   ]
+  },
+  "note": "before/after: 6bb34740 vs 6e10d945; after_95009081: same method on this build (deflate level 4)"
+ },
+ "cold_recall_latency_diagnostic": {
+  "method": "FLUCTLIGHT_ACTIVATE_CACHE=0; same stores and cues as the harness; after sleep() every cue of a store is recalled 20 times (1,000 recalls per run); two runs per side, interleaved",
+  "runs": {
+   "def_para": {
+    "before": [
+     {
+      "file": "def_para_venv-before_1.json",
+      "n": 1000,
+      "p50_ms": 1.326,
+      "p95_ms": 2.985,
+      "p99_ms": 3.799
+     },
+     {
+      "file": "def_para_venv-before_2.json",
+      "n": 1000,
+      "p50_ms": 1.52,
+      "p95_ms": 2.692,
+      "p99_ms": 3.163
+     }
+    ],
+    "after": [
+     {
+      "file": "def_para_venv_1.json",
+      "n": 1000,
+      "p50_ms": 1.356,
+      "p95_ms": 2.959,
+      "p99_ms": 4.384
+     },
+     {
+      "file": "def_para_venv_2.json",
+      "n": 1000,
+      "p50_ms": 1.276,
+      "p95_ms": 3.006,
+      "p99_ms": 3.124
+     }
+    ]
+   },
+   "def_orig": {
+    "before": [
+     {
+      "file": "def_orig_venv-before_1.json",
+      "n": 1000,
+      "p50_ms": 2.385,
+      "p95_ms": 3.416,
+      "p99_ms": 4.357
+     },
+     {
+      "file": "def_orig_venv-before_2.json",
+      "n": 1000,
+      "p50_ms": 2.445,
+      "p95_ms": 3.559,
+      "p99_ms": 4.507
+     }
+    ],
+    "after": [
+     {
+      "file": "def_orig_venv_1.json",
+      "n": 1000,
+      "p50_ms": 2.42,
+      "p95_ms": 3.654,
+      "p99_ms": 3.907
+     },
+     {
+      "file": "def_orig_venv_2.json",
+      "n": 1000,
+      "p50_ms": 2.317,
+      "p95_ms": 4.185,
+      "p99_ms": 4.835
+     }
+    ]
+   },
+   "vec_para": {
+    "before": [
+     {
+      "file": "vec_para_venv-before_1.json",
+      "n": 1000,
+      "p50_ms": 2.842,
+      "p95_ms": 4.211,
+      "p99_ms": 5.109
+     },
+     {
+      "file": "vec_para_venv-before_2.json",
+      "n": 1000,
+      "p50_ms": 2.855,
+      "p95_ms": 4.565,
+      "p99_ms": 4.955
+     }
+    ],
+    "after": [
+     {
+      "file": "vec_para_venv_1.json",
+      "n": 1000,
+      "p50_ms": 2.864,
+      "p95_ms": 4.371,
+      "p99_ms": 4.779
+     },
+     {
+      "file": "vec_para_venv_2.json",
+      "n": 1000,
+      "p50_ms": 2.838,
+      "p95_ms": 4.354,
+      "p99_ms": 4.585
+     }
+    ]
+   },
+   "vec_orig": {
+    "before": [
+     {
+      "file": "vec_orig_venv-before_1.json",
+      "n": 1000,
+      "p50_ms": 3.965,
+      "p95_ms": 5.862,
+      "p99_ms": 6.261
+     },
+     {
+      "file": "vec_orig_venv-before_2.json",
+      "n": 1000,
+      "p50_ms": 3.804,
+      "p95_ms": 5.14,
+      "p99_ms": 5.643
+     }
+    ],
+    "after": [
+     {
+      "file": "vec_orig_venv_1.json",
+      "n": 1000,
+      "p50_ms": 3.859,
+      "p95_ms": 5.133,
+      "p99_ms": 6.796
+     },
+     {
+      "file": "vec_orig_venv_2.json",
+      "n": 1000,
+      "p50_ms": 3.781,
+      "p95_ms": 4.961,
+      "p99_ms": 5.736
+     }
+    ]
+   }
+  },
+  "fl_default_orig_three_builds": {
+   "builds": {
+    "before": "6bb34740",
+    "presidecar": "6694be5a",
+    "after": "6e10d945"
+   },
+   "runs": {
+    "before": [
+     {
+      "file": "def_orig_venv-before_1.json",
+      "n": 1000,
+      "p50_ms": 2.397,
+      "p95_ms": 3.501,
+      "p99_ms": 4.315
+     },
+     {
+      "file": "def_orig_venv-before_2.json",
+      "n": 1000,
+      "p50_ms": 2.407,
+      "p95_ms": 3.449,
+      "p99_ms": 4.622
+     },
+     {
+      "file": "def_orig_venv-before_3.json",
+      "n": 1000,
+      "p50_ms": 2.376,
+      "p95_ms": 3.617,
+      "p99_ms": 4.928
+     }
+    ],
+    "presidecar": [
+     {
+      "file": "def_orig_venv-presidecar_1.json",
+      "n": 1000,
+      "p50_ms": 2.345,
+      "p95_ms": 3.981,
+      "p99_ms": 4.992
+     },
+     {
+      "file": "def_orig_venv-presidecar_2.json",
+      "n": 1000,
+      "p50_ms": 2.299,
+      "p95_ms": 3.676,
+      "p99_ms": 5.41
+     },
+     {
+      "file": "def_orig_venv-presidecar_3.json",
+      "n": 1000,
+      "p50_ms": 2.342,
+      "p95_ms": 3.403,
+      "p99_ms": 4.632
+     }
+    ],
+    "after": [
+     {
+      "file": "def_orig_venv_1.json",
+      "n": 1000,
+      "p50_ms": 2.364,
+      "p95_ms": 3.488,
+      "p99_ms": 4.596
+     },
+     {
+      "file": "def_orig_venv_2.json",
+      "n": 1000,
+      "p50_ms": 2.35,
+      "p95_ms": 3.825,
+      "p99_ms": 4.407
+     },
+     {
+      "file": "def_orig_venv_3.json",
+      "n": 1000,
+      "p50_ms": 2.318,
+      "p95_ms": 3.68,
+      "p99_ms": 4.456
+     }
+    ]
+   }
+  }
+ },
+ "raw_files": "step2_flp_v5_2026-12-13_raw/{before,before_rerun,after}/*.json",
+ "pre_fix_reference": {
+  "what": "after-side fl_vectors para, rep 1 of an aborted run of the same harness before the sidecar fix (sidecar still held engram_vec); directory-only du, which is complete for this build (nothing beside the directory); 1-min load 16.79 at its start",
+  "disk_bytes_total": 33189731,
+  "hit_at_5": 23
+ },
+ "target_check_medians": {
+  "fl_vectors/para": {
+   "sleep_p50_ms_per_store": {
+    "main": 24.419,
+    "after": 23.134,
+    "after_at_or_below_main": true
+   },
+   "recall_p50_ms": {
+    "main": 3.05,
+    "after": 3.096,
+    "after_at_or_below_main": false
+   },
+   "recall_p95_ms": {
+    "main": 4.445,
+    "after": 4.622,
+    "after_at_or_below_main": false
+   },
+   "write_p50_ms": {
+    "main": 2.633,
+    "after": 2.538,
+    "after_at_or_below_main": true
+   },
+   "hit_at_5": {
+    "main": 24,
+    "after": 24,
+    "after_not_below_main": true,
+    "main_reps": [
+     24,
+     23,
+     24
+    ],
+    "after_reps": [
+     24,
+     24,
+     24
+    ]
+   }
+  },
+  "fl_vectors/orig": {
+   "sleep_p50_ms_per_store": {
+    "main": 25.238,
+    "after": 25.393,
+    "after_at_or_below_main": false
+   },
+   "recall_p50_ms": {
+    "main": 4.243,
+    "after": 4.151,
+    "after_at_or_below_main": true
+   },
+   "recall_p95_ms": {
+    "main": 5.95,
+    "after": 6.052,
+    "after_at_or_below_main": false
+   },
+   "write_p50_ms": {
+    "main": 2.714,
+    "after": 2.52,
+    "after_at_or_below_main": true
+   },
+   "hit_at_5": {
+    "main": 23,
+    "after": 22,
+    "after_not_below_main": false,
+    "main_reps": [
+     24,
+     23,
+     23
+    ],
+    "after_reps": [
+     22,
+     22,
+     22
+    ]
+   }
+  },
+  "fl_default/para": {
+   "sleep_p50_ms_per_store": {
+    "main": 16.438,
+    "after": 15.383,
+    "after_at_or_below_main": true
+   },
+   "recall_p50_ms": {
+    "main": 1.426,
+    "after": 1.417,
+    "after_at_or_below_main": true
+   },
+   "recall_p95_ms": {
+    "main": 2.873,
+    "after": 2.882,
+    "after_at_or_below_main": false
+   },
+   "write_p50_ms": {
+    "main": 2.072,
+    "after": 1.935,
+    "after_at_or_below_main": true
+   },
+   "hit_at_5": {
+    "main": 0,
+    "after": 0,
+    "after_not_below_main": true,
+    "main_reps": [
+     0,
+     0,
+     0
+    ],
+    "after_reps": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "fl_default/orig": {
+   "sleep_p50_ms_per_store": {
+    "main": 16.759,
+    "after": 16.27,
+    "after_at_or_below_main": true
+   },
+   "recall_p50_ms": {
+    "main": 2.528,
+    "after": 2.379,
+    "after_at_or_below_main": true
+   },
+   "recall_p95_ms": {
+    "main": 4.293,
+    "after": 3.53,
+    "after_at_or_below_main": true
+   },
+   "write_p50_ms": {
+    "main": 2.044,
+    "after": 1.968,
+    "after_at_or_below_main": true
+   },
+   "hit_at_5": {
+    "main": 14,
+    "after": 13,
+    "after_not_below_main": false,
+    "main_reps": [
+     13,
+     14,
+     14
+    ],
+    "after_reps": [
+     14,
+     13,
+     13
+    ]
+   }
+  }
+ },
+ "m1_note": "before / prev_after: run A (prev_after raw files are in git history of this directory, commit before this update). before_rerun / after: run B.",
+ "target_check_note": "run B medians: after (95009081) vs the main runs interleaved with it",
+ "sleep_three_way": {
+  "fl_vectors/para": {
+   "main_run_A": 24.368,
+   "prev_pr_run_A": 86.248,
+   "main_run_B": 24.419,
+   "this_pr_run_B": 23.134
+  },
+  "fl_vectors/orig": {
+   "main_run_A": 24.827,
+   "prev_pr_run_A": 84.551,
+   "main_run_B": 25.238,
+   "this_pr_run_B": 25.393
+  },
+  "fl_default/para": {
+   "main_run_A": 15.926,
+   "prev_pr_run_A": 55.967,
+   "main_run_B": 16.438,
+   "this_pr_run_B": 15.383
+  },
+  "fl_default/orig": {
+   "main_run_A": 16.183,
+   "prev_pr_run_A": 54.597,
+   "main_run_B": 16.759,
+   "this_pr_run_B": 16.27
+  }
+ },
+ "sleep_profile": {
+  "method": "temporary env-gated Instant laps (not committed) around sleep() stages; harness flow per store (fresh store, one experience() per turn, one sleep()); 10 LoCoMo stores; medians per lap over the 10 sleeps; M1_THREADS=4. The two builds use different lap cuts because the pack writer was restructured",
+  "python_sleep_p50_ms": {
+   "before_5aaaa13c": {
+    "fl_vectors": 90.761,
+    "fl_default": 55.932
+   },
+   "after_95009081": {
+    "fl_vectors": 23.651,
+    "fl_default": 17.366
+   }
+  },
+  "fl_vectors": {
+   "before_5aaaa13c": {
+    "ckpt.prune_generations": 0.018,
+    "ckpt.save_locked": 85.087,
+    "crc32_sections": 1.599,
+    "gen.CURRENT_write_fsync_rename_dirfsync": 0.283,
+    "gen.fsync_generations_dir": 0.071,
+    "gen.fsync_tmpdir": 0.003,
+    "gen.rename": 0.015,
+    "gen.setup": 0.106,
+    "gen.write_checkpoint_dir": 83.76,
+    "hip.genome_classify": 34.361,
+    "hip.vq_decode_check": 9.768,
+    "pack.amygdala+recent_sep_total": 0.11,
+    "pack.cortex_total": 0.871,
+    "pack.extra+finish": 0.012,
+    "pack.generic_bincode+sections": 0.163,
+    "pack.graph_total": 8.867,
+    "pack.hippocampus_total": 51.271,
+    "pack.neuron_table": 10.033,
+    "pack.semantic_total": 8.974,
+    "packB.amygdala": 969.0,
+    "packB.attention_schema": 0.0,
+    "packB.autonomic": 0.0,
+    "packB.connectome": 0.0,
+    "packB.core_memories": 0.0,
+    "packB.cortex": 10532.0,
+    "packB.cortex.eligibility": 0.0,
+    "packB.cortex.tokens": 1422.0,
+    "packB.development": 0.0,
+    "packB.global_workspace": 20.0,
+    "packB.graph.coact": 1135.5,
+    "packB.graph.ends": 37619.5,
+    "packB.graph.neuron_regions": 4145.5,
+    "packB.graph.region": 1047.5,
+    "packB.graph.values": 3917.0,
+    "packB.hip.content": 28321.5,
+    "packB.hip.context": 25.0,
+    "packB.hip.explicit": 0.0,
+    "packB.hip.genome": 44.0,
+    "packB.hip.hint": 22.5,
+    "packB.hip.id": 10333.0,
+    "packB.hip.life": 17.0,
+    "packB.hip.meta": 0.0,
+    "packB.hip.optional": 17.0,
+    "packB.hip.rag": 0.0,
+    "packB.hip.salience": 22.5,
+    "packB.hip.sep_index": 1913.5,
+    "packB.hip.small": 26.0,
+    "packB.hip.tick": 18.0,
+    "packB.hip.vexact": 0.0,
+    "packB.hip.vkind": 17.0,
+    "packB.life": 115.0,
+    "packB.muon": 36.0,
+    "packB.neuromodulators": 0.0,
+    "packB.neurons.extra": 0.0,
+    "packB.predictive_loop": 30.0,
+    "packB.prefrontal": 0.0,
+    "packB.recent_separations": 183.5,
+    "packB.sem.centroid_f": 28874.0,
+    "packB.sem.centroids": 690.5,
+    "packB.sem.exceptions": 0.0,
+    "packB.sem.links": 17.5,
+    "packB.swarm": 0.0,
+    "packB.tau": 54.0,
+    "packB.vq.head": 2827.5,
+    "packB.worldview": 16.0,
+    "rawB.amygdala": 2469.0,
+    "rawB.attention_schema": 38.0,
+    "rawB.autonomic": 61.0,
+    "rawB.connectome": 1.0,
+    "rawB.core_memories": 8.0,
+    "rawB.cortex": 17240.5,
+    "rawB.cortex.eligibility": 2.0,
+    "rawB.cortex.tokens": 7590.0,
+    "rawB.development": 52.0,
+    "rawB.global_workspace": 79.0,
+    "rawB.graph.coact": 23831.0,
+    "rawB.graph.ends": 75209.5,
+    "rawB.graph.neuron_regions": 147421.5,
+    "rawB.graph.region": 23827.0,
+    "rawB.graph.values": 47990.0,
+    "rawB.hip.content": 82784.0,
+    "rawB.hip.context": 2582.0,
+    "rawB.hip.explicit": 0.0,
+    "rawB.hip.genome": 645.5,
+    "rawB.hip.hint": 2582.0,
+    "rawB.hip.id": 10328.0,
+    "rawB.hip.life": 645.5,
+    "rawB.hip.meta": 37.0,
+    "rawB.hip.optional": 645.5,
+    "rawB.hip.rag": 8.0,
+    "rawB.hip.salience": 2582.0,
+    "rawB.hip.sep_index": 2582.0,
+    "rawB.hip.small": 1936.5,
+    "rawB.hip.tick": 645.5,
+    "rawB.hip.vexact": 0.0,
+    "rawB.hip.vkind": 645.5,
+    "rawB.life": 110.0,
+    "rawB.muon": 336.0,
+    "rawB.neuromodulators": 16.0,
+    "rawB.neurons.extra": 1.0,
+    "rawB.predictive_loop": 92.0,
+    "rawB.prefrontal": 26.0,
+    "rawB.recent_separations": 207.0,
+    "rawB.sem.centroid_f": 32298.0,
+    "rawB.sem.centroids": 923.0,
+    "rawB.sem.exceptions": 6.0,
+    "rawB.sem.links": 645.5,
+    "rawB.swarm": 36.0,
+    "rawB.tau": 696.0,
+    "rawB.vq.head": 7102.5,
+    "rawB.worldview": 67.0,
+    "save.save_atomic": 84.259,
+    "save.wal_flush": 0.007,
+    "save.wal_truncate": 0.831,
+    "sem.project_ec_check": 7.026,
+    "sleep.capture_schemas": 3.553,
+    "sleep.derive_drain": 0.0,
+    "sleep.dev_autonomic": 0.001,
+    "sleep.fabric": 0.002,
+    "sleep.internal_total": 90.416,
+    "sleep.seal_total": 85.107,
+    "sleep.sleep_cycle": 1.755,
+    "sleep.wal_append": 0.148,
+    "v5.manifest_write_fsync_rename_dirfsync": 0.314,
+    "v5.pack_bytes(n)": 633300.0,
+    "v5.pack_create_write": 0.462,
+    "v5.pack_dir_fsync": 0.094,
+    "v5.pack_fsync": 0.943,
+    "v5.pack_rename": 0.029,
+    "v5.write_pack_total": 81.905
+   },
+   "after_95009081": {
+    "gen.publish(rename,fsyncs,CURRENT)": 0.319,
+    "gen.write_checkpoint_dir": 18.795,
+    "pack.amygdala_recent_extra": 0.035,
+    "pack.checks+table": 9.453,
+    "pack.cortex": 0.229,
+    "pack.finish(deflate+layout+crc)": 2.412,
+    "pack.generic": 0.077,
+    "pack.graph": 2.538,
+    "pack.hippocampus": 1.712,
+    "pack.semantic": 0.14,
+    "save.save_atomic": 19.228,
+    "save.wal_flush": 0.005,
+    "save.wal_truncate": 0.696,
+    "sleep.capture_schemas": 1.537,
+    "sleep.derive_drain": 0.0,
+    "sleep.dev_compact_fabric": 0.002,
+    "sleep.internal_total": 23.425,
+    "sleep.seal_total": 20.012,
+    "sleep.sleep_cycle": 1.652,
+    "sleep.wal_append": 0.126,
+    "v5.pack_create_write": 0.393,
+    "v5.pack_fsync": 0.726,
+    "v5.write_pack_total": 17.227
+   }
+  },
+  "fl_default": {
+   "before_5aaaa13c": {
+    "ckpt.prune_generations": 0.016,
+    "ckpt.save_locked": 51.852,
+    "crc32_sections": 0.226,
+    "gen.CURRENT_write_fsync_rename_dirfsync": 0.234,
+    "gen.fsync_generations_dir": 0.061,
+    "gen.fsync_tmpdir": 0.003,
+    "gen.rename": 0.014,
+    "gen.setup": 0.1,
+    "gen.write_checkpoint_dir": 51.044,
+    "hip.genome_classify": 26.306,
+    "pack.amygdala+recent_sep_total": 0.106,
+    "pack.cortex_total": 0.793,
+    "pack.extra+finish": 0.01,
+    "pack.generic_bincode+sections": 0.139,
+    "pack.graph_total": 6.322,
+    "pack.hippocampus_total": 32.007,
+    "pack.neuron_table": 7.522,
+    "pack.semantic_total": 0.098,
+    "packB.amygdala": 969.0,
+    "packB.attention_schema": 0.0,
+    "packB.autonomic": 0.0,
+    "packB.connectome": 0.0,
+    "packB.core_memories": 0.0,
+    "packB.cortex": 7396.5,
+    "packB.cortex.eligibility": 0.0,
+    "packB.cortex.tokens": 1399.0,
+    "packB.development": 0.0,
+    "packB.global_workspace": 20.0,
+    "packB.graph.coact": 963.0,
+    "packB.graph.ends": 25656.0,
+    "packB.graph.neuron_regions": 4011.5,
+    "packB.graph.region": 728.0,
+    "packB.graph.values": 3186.0,
+    "packB.hip.content": 28321.5,
+    "packB.hip.context": 25.0,
+    "packB.hip.explicit": 0.0,
+    "packB.hip.genome": 43.0,
+    "packB.hip.hint": 22.5,
+    "packB.hip.id": 10333.0,
+    "packB.hip.life": 17.0,
+    "packB.hip.meta": 0.0,
+    "packB.hip.optional": 17.0,
+    "packB.hip.rag": 0.0,
+    "packB.hip.salience": 22.5,
+    "packB.hip.sep_index": 1913.5,
+    "packB.hip.small": 26.0,
+    "packB.hip.tick": 18.0,
+    "packB.hip.vexact": 0.0,
+    "packB.hip.vkind": 17.0,
+    "packB.life": 115.0,
+    "packB.muon": 36.0,
+    "packB.neuromodulators": 0.0,
+    "packB.neurons.extra": 0.0,
+    "packB.predictive_loop": 30.0,
+    "packB.prefrontal": 0.0,
+    "packB.recent_separations": 183.5,
+    "packB.sem.centroid_f": 0.0,
+    "packB.sem.centroids": 0.0,
+    "packB.sem.exceptions": 0.0,
+    "packB.sem.links": 17.0,
+    "packB.swarm": 0.0,
+    "packB.tau": 54.0,
+    "packB.vq.head": 0.0,
+    "packB.worldview": 16.0,
+    "rawB.amygdala": 2469.0,
+    "rawB.attention_schema": 38.0,
+    "rawB.autonomic": 61.0,
+    "rawB.connectome": 1.0,
+    "rawB.core_memories": 8.0,
+    "rawB.cortex": 14168.5,
+    "rawB.cortex.eligibility": 2.0,
+    "rawB.cortex.tokens": 7592.5,
+    "rawB.development": 52.0,
+    "rawB.global_workspace": 79.0,
+    "rawB.graph.coact": 8886.0,
+    "rawB.graph.ends": 37597.5,
+    "rawB.graph.neuron_regions": 137747.5,
+    "rawB.graph.region": 8878.0,
+    "rawB.graph.values": 18102.0,
+    "rawB.hip.content": 82784.0,
+    "rawB.hip.context": 2582.0,
+    "rawB.hip.explicit": 0.0,
+    "rawB.hip.genome": 645.5,
+    "rawB.hip.hint": 2582.0,
+    "rawB.hip.id": 10328.0,
+    "rawB.hip.life": 645.5,
+    "rawB.hip.meta": 37.0,
+    "rawB.hip.optional": 645.5,
+    "rawB.hip.rag": 8.0,
+    "rawB.hip.salience": 2582.0,
+    "rawB.hip.sep_index": 2582.0,
+    "rawB.hip.small": 1936.5,
+    "rawB.hip.tick": 645.5,
+    "rawB.hip.vexact": 0.0,
+    "rawB.hip.vkind": 645.5,
+    "rawB.life": 110.0,
+    "rawB.muon": 336.0,
+    "rawB.neuromodulators": 16.0,
+    "rawB.neurons.extra": 1.0,
+    "rawB.predictive_loop": 92.0,
+    "rawB.prefrontal": 26.0,
+    "rawB.recent_separations": 207.0,
+    "rawB.sem.centroid_f": 0.0,
+    "rawB.sem.centroids": 1.0,
+    "rawB.sem.exceptions": 6.0,
+    "rawB.sem.links": 645.5,
+    "rawB.swarm": 36.0,
+    "rawB.tau": 696.0,
+    "rawB.vq.head": 1.0,
+    "rawB.worldview": 67.0,
+    "save.save_atomic": 51.471,
+    "save.wal_flush": 0.005,
+    "save.wal_truncate": 0.388,
+    "sleep.capture_schemas": 2.233,
+    "sleep.derive_drain": 0.0,
+    "sleep.dev_autonomic": 0.001,
+    "sleep.fabric": 0.002,
+    "sleep.internal_total": 55.681,
+    "sleep.seal_total": 51.869,
+    "sleep.sleep_cycle": 1.364,
+    "sleep.wal_append": 0.118,
+    "v5.manifest_write_fsync_rename_dirfsync": 0.264,
+    "v5.pack_bytes(n)": 88292.5,
+    "v5.pack_create_write": 0.132,
+    "v5.pack_dir_fsync": 0.069,
+    "v5.pack_fsync": 0.361,
+    "v5.pack_rename": 0.022,
+    "v5.write_pack_total": 50.204
+   },
+   "after_95009081": {
+    "gen.publish(rename,fsyncs,CURRENT)": 0.303,
+    "gen.write_checkpoint_dir": 13.164,
+    "pack.amygdala_recent_extra": 0.033,
+    "pack.checks+table": 7.318,
+    "pack.cortex": 0.23,
+    "pack.finish(deflate+layout+crc)": 1.893,
+    "pack.generic": 0.074,
+    "pack.graph": 1.814,
+    "pack.hippocampus": 1.376,
+    "pack.semantic": 0.054,
+    "save.save_atomic": 13.771,
+    "save.wal_flush": 0.005,
+    "save.wal_truncate": 0.336,
+    "sleep.capture_schemas": 1.478,
+    "sleep.derive_drain": 0.0,
+    "sleep.dev_compact_fabric": 0.001,
+    "sleep.internal_total": 17.181,
+    "sleep.seal_total": 14.227,
+    "sleep.sleep_cycle": 1.267,
+    "sleep.wal_append": 0.116,
+    "v5.pack_create_write": 0.102,
+    "v5.pack_fsync": 0.332,
+    "v5.write_pack_total": 12.401
+   }
+  }
+ }
+}

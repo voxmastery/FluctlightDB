@@ -77,7 +77,7 @@ print(brain.activate("dark mode"))  # typically sub-ms to low-ms with sidecar in
 | **Long conv eval** | `connect_conv()` | LoCoMo / LongMemEval harness |
 | **Remote / shared brain** | `FluctlightClient` + `activate-lite` | Multi-tenant; slower than embedded |
 
-After bulk ingest, rebuild the FTS5+HNSW sidecar: `fluctlight index rebuild --path <brain>`.  
+The FTS5 recall sidecar (`<brain>/recall_index.sqlite`) is rebuilt from the brain on open when it is missing or stale; to force a rebuild, delete it while the store is closed.  
 Research-backed tuning (SYNAPSE, SwiftMem, Zep, Mem0) and env vars: **[FAST_PATH.md](FAST_PATH.md)**.
 
 Or from this repo: `./scripts/install-python-client.sh` (HTTP client); add `[native]` for embedded.

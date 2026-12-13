@@ -1,0 +1,32 @@
+{
+ "_comment": "Top-5 recall without a cue vector once the recall sidecar indexes every engram of this fixture. The fixture ships without recall_index.sqlite; the original build opened it with an empty sidecar, so its no-vector lists in expected_main.json only reflect the three WAL-replayed engrams that were upserted during replay. These lists were recorded with the step-2 build, which rebuilds a missing sidecar from the brain on open.",
+ "without_vector": {
+  "Bob dog": [
+   "b03bf7bd-85d7-4652-87cc-4c240f69d09d",
+   "5a2aeb1f-a668-4136-a8c7-ddd3c931cd7e",
+   "8ebd6a47-a384-4b5e-ae97-41821b666d2c",
+   "3b40af85-0fdf-45fb-9c68-5bb9bad2e035"
+  ],
+  "Melanie painting": [
+   "c77886d5-0683-47b3-ae89-4149be3e252e",
+   "4b9c2585-66ae-4ef3-8bb4-09cb8b8eefe4",
+   "205c90b6-79d8-4902-bafc-9fb83bc1f31e",
+   "47a12a87-06a6-46e1-b0f3-b11ebd0c3c8e"
+  ],
+  "backup retry": [
+   "1efb7614-5294-4a9b-989e-ee9328211905",
+   "5df53598-0d58-4410-a9b9-d4863190d57d"
+  ],
+  "payment gateway timeout": [
+   "cc1de9ab-1ec6-476e-b3a6-faf8ccf2e4c3",
+   "1efb7614-5294-4a9b-989e-ee9328211905",
+   "5df53598-0d58-4410-a9b9-d4863190d57d"
+  ],
+  "what did Caroline research": [
+   "7ab39973-6d32-4600-8b94-73a09d0d3ae3",
+   "0e3ffd03-9b8e-49a9-852c-ca78508a8fe0",
+   "202626e4-9c60-4f94-9bb5-1c5832d3e2f7",
+   "0ba0fab7-c8fc-459d-a2ea-32fbdb520946"
+  ]
+ }
+}

@@ -150,6 +150,11 @@ pub struct FluctlightBrain {
     /// shared process-wide, so opening a second brain silently retuned the first.
     #[serde(skip)]
     pub(crate) tuning: crate::config::RecallTuning,
+    /// Bit-plane codes of the vectors this brain ingested (FLCT5 vector lane). The brain
+    /// recalls with the decoded vectors; the pack writes these codes. Runtime state: a v5
+    /// pack restores it, anything else starts empty (vectors then stay exact f32).
+    #[serde(skip)]
+    pub(crate) vector_codes: crate::flp::vq::VectorCodes,
 }
 
 pub(crate) enum BrainStoreLock {
@@ -215,7 +220,9 @@ impl FluctlightBrain {
             chorus: crate::chorus_runtime::new_chorus_field(),
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
+            vector_codes: crate::flp::vq::VectorCodes::default(),
         };
+        brain.vector_codes = crate::flp::vq::VectorCodes::for_life(brain.life.life_id);
         brain.development.on_tick();
         brain.prefrontal.unlocked = brain.development.pfc_unlocked();
         brain
@@ -448,6 +455,16 @@ impl FluctlightBrain {
             }
         }
 
+        // FLCT5 vector lane: the brain experiences the decoded bit-plane code of the vector,
+        // so everything derived from it (EC projection, recall, the sidecar) is identical
+        // before and after a checkpoint round-trip. WAL replay re-runs this on the original
+        // vector and gets the same code.
+        let mut episode = episode;
+        let vector_code = episode
+            .semantic_vector
+            .as_mut()
+            .and_then(|v| self.vector_codes.quantize(v));
+
         let salience =
             (episode.salience_hint + self.amygdala.weight_for(Uuid::nil())).clamp(0.0, 1.0);
 
@@ -502,9 +519,12 @@ impl FluctlightBrain {
                 engram.ec_neurons.extend(ec_sem);
             }
             self.amygdala.tag(engram_id, salience);
+            if let Some(code) = vector_code {
+                self.vector_codes.by_engram.insert(engram_id, code);
+            }
             self.hippocampus.encode(engram);
             let vector_for_index = episode.semantic_vector.clone();
-            self.index_engram(engram_id, &episode.content, vector_for_index.as_deref());
+            self.index_engram(engram_id, &episode.content);
             self.activation_cache.lock().unwrap().invalidate();
             self.development.on_experience(salience);
             self.prefrontal.unlocked = self.development.pfc_unlocked();
@@ -634,6 +654,9 @@ impl FluctlightBrain {
         wl.lap("w.i.pressure_compact");
         let engram_id = engram.id;
         self.amygdala.tag(engram_id, salience);
+        if let Some(code) = vector_code {
+            self.vector_codes.by_engram.insert(engram_id, code);
+        }
         self.hippocampus.encode(engram);
         wl.lap("w.i.hippocampus_encode");
         // An engram written mid-migration was encoded under the still-legacy codec. Queue it
@@ -662,7 +685,7 @@ impl FluctlightBrain {
                 .map(<[f32]>::to_vec)
         });
         wl.lap("w.i.index_prep");
-        self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
+        self.index_engram(engram_id, &content_for_index);
         wl.lap("w.i.index_engram");
         self.activation_cache.lock().unwrap().invalidate();
 
@@ -757,12 +780,10 @@ impl FluctlightBrain {
             }
         }
         // Autonomous worldview agent: beliefs + workspace broadcast (no user query).
-        if self.worldview.enabled {
-            if self.worldview.advance_autonomic_gate() {
-                // Worldview state persists via segment; do not experience() snapshots
-                // into hippocampus (they polluted beliefs/seeds as [worldview] meta).
-                let _ = self.worldview_step(last_dream.as_ref());
-            }
+        // Worldview state persists via segment; do not experience() snapshots
+        // into hippocampus (they polluted beliefs/seeds as [worldview] meta).
+        if self.worldview.enabled && self.worldview.advance_autonomic_gate() {
+            let _ = self.worldview_step(last_dream.as_ref());
         }
         // Global workspace: specialists compete → single ignition broadcast.
         if self.global_workspace.enabled {
@@ -828,6 +849,7 @@ impl FluctlightBrain {
 
     /// Opt-in schema lane: episodic `activate` unchanged + matching active schemas
     /// + **query-time** compositional hops ([`compose_schemas_for_cue`]).
+    ///
     /// Does not alter default `activate()` ranking.
     pub fn activate_with_schemas(&self, cue: &str) -> crate::schema::SchemaAwareActivation {
         let episodic = self.activate(cue);
@@ -2008,7 +2030,7 @@ impl FluctlightBrain {
 
     pub fn attach_store_path(&mut self, path: PathBuf) {
         self.store_path = Some(path.clone());
-        self.recall_index = RecallIndex::open_sidecar(&path)
+        self.recall_index = RecallIndex::open_for_brain(self, &path)
             .or_else(|_| RecallIndex::rebuild(self))
             .ok();
     }
@@ -2017,12 +2039,12 @@ impl FluctlightBrain {
         self.store_lock = Some(lock);
     }
 
-    fn index_engram(&mut self, engram_id: Uuid, content: &str, vector: Option<&[f32]>) {
+    fn index_engram(&mut self, engram_id: Uuid, content: &str) {
         if self.recall_index.is_none() {
             self.recall_index = RecallIndex::rebuild(self).ok();
         }
         if let Some(ref idx) = self.recall_index {
-            let _ = idx.upsert_engram(engram_id, content, vector);
+            let _ = idx.upsert_engram(engram_id, content);
         }
     }
 
@@ -2106,6 +2128,9 @@ impl FluctlightBrain {
         if hippocampus.rag_index.is_empty() && !hippocampus.engrams.is_empty() {
             hippocampus.rebuild_rag_index();
         }
+        let vector_codes = crate::flp::vq::VectorCodes::for_life(life.life_id);
+        let mut semantic = semantic;
+        semantic.maintain_sketches(life.life_id);
         Self {
             wal_seq,
             life,
@@ -2147,6 +2172,7 @@ impl FluctlightBrain {
             chorus: crate::chorus_runtime::new_chorus_field(),
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
+            vector_codes,
         }
     }
 }
@@ -2205,6 +2231,7 @@ impl Clone for FluctlightBrain {
             chorus: self.chorus.clone(),
             rekey_pending: self.rekey_pending.clone(),
             tuning: self.tuning,
+            vector_codes: self.vector_codes.clone(),
         }
     }
 }
@@ -2515,6 +2542,35 @@ pub struct BrainStatus {
     pub rekey_pending: u64,
 }
 
+/// Compaction inside experience() runs with the brain write lock held; on a large brain one
+/// pass takes minutes, so under sustained pressure every single write stalled for minutes and
+/// starved all recall (production: 280s+ per experience). Rate-limit the hot path — sleep-time
+/// consolidation remains the proper home for bulk work. FLUCTLIGHT_HOTPATH_COMPACT=0 disables.
+fn hotpath_compact_allowed() -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    if std::env::var("FLUCTLIGHT_HOTPATH_COMPACT")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let last = LAST.load(Ordering::Relaxed);
+    let min_gap = std::env::var("FLUCTLIGHT_HOTPATH_COMPACT_GAP_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(600);
+    if now.saturating_sub(last) < min_gap {
+        return false;
+    }
+    LAST.store(now, Ordering::Relaxed);
+    true
+}
+
 #[cfg(test)]
 #[path = "brain_write_fingerprint.rs"]
 mod write_fingerprint;
@@ -2630,7 +2686,7 @@ mod tests {
     }
 
     /// With a cue vector and no lexical match, the semantic lane is the exact cosine top-k
-    /// in rank order (exact scan below `EXACT_VECTOR_SCAN_MAX` vectors, not HNSW).
+    /// in rank order (the in-memory slab is scanned; the sidecar holds no vectors).
     #[test]
     fn cue_vector_semantic_lane_is_exact_cosine_rank() {
         let (_dir, brain, ids) = sidecar_brain_with_vectors(64);
@@ -3144,33 +3200,4 @@ mod tests {
             .unwrap();
         assert_eq!(brain.semantic.engram_vectors.len(), 1);
     }
-}
-
-/// Compaction inside experience() runs with the brain write lock held; on a large brain one
-/// pass takes minutes, so under sustained pressure every single write stalled for minutes and
-/// starved all recall (production: 280s+ per experience). Rate-limit the hot path — sleep-time
-/// consolidation remains the proper home for bulk work. FLUCTLIGHT_HOTPATH_COMPACT=0 disables.
-fn hotpath_compact_allowed() -> bool {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static LAST: AtomicU64 = AtomicU64::new(0);
-    if std::env::var("FLUCTLIGHT_HOTPATH_COMPACT")
-        .map(|v| v == "0")
-        .unwrap_or(false)
-    {
-        return false;
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let last = LAST.load(Ordering::Relaxed);
-    let min_gap = std::env::var("FLUCTLIGHT_HOTPATH_COMPACT_GAP_SECS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(600);
-    if now.saturating_sub(last) < min_gap {
-        return false;
-    }
-    LAST.store(now, Ordering::Relaxed);
-    true
 }

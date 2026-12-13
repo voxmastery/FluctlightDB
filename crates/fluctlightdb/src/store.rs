@@ -17,17 +17,58 @@ const VERSION: u32 = 3;
 const HEADER_LEN: usize = 28;
 const LEGACY_HEADER_LEN: usize = 12;
 
-fn crc32_ieee(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in data {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xEDB8_8320
+/// Slice-by-8 tables for the reflected IEEE polynomial, built at compile time.
+/// `CRC_TABLES[0]` is the classic byte table; table `k` advances a byte through `k` more
+/// zero bytes, so eight input bytes fold in with eight lookups.
+const CRC_TABLES: [[u32; 256]; 8] = {
+    let mut t = [[0u32; 256]; 8];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0xEDB8_8320
             } else {
-                crc >> 1
+                c >> 1
             };
+            k += 1;
         }
+        t[0][i] = c;
+        i += 1;
+    }
+    let mut i = 0;
+    while i < 256 {
+        let mut k = 1;
+        while k < 8 {
+            let prev = t[k - 1][i];
+            t[k][i] = (prev >> 8) ^ t[0][(prev & 0xff) as usize];
+            k += 1;
+        }
+        i += 1;
+    }
+    t
+};
+
+/// CRC-32 (IEEE 802.3, reflected, as in zlib). Same values as the bit-at-a-time loop it
+/// replaced (`crc32_bitwise` in the tests), several times faster on pack-sized inputs.
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
+    let t = &CRC_TABLES;
+    let mut crc = 0xFFFF_FFFFu32;
+    let (chunks, tail) = data.as_chunks::<8>();
+    for c in chunks {
+        let lo = crc ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        crc = t[7][(lo & 0xff) as usize]
+            ^ t[6][((lo >> 8) & 0xff) as usize]
+            ^ t[5][((lo >> 16) & 0xff) as usize]
+            ^ t[4][(lo >> 24) as usize]
+            ^ t[3][c[4] as usize]
+            ^ t[2][c[5] as usize]
+            ^ t[1][c[6] as usize]
+            ^ t[0][c[7] as usize];
+    }
+    for &b in tail {
+        crc = (crc >> 8) ^ t[0][((crc ^ u32::from(b)) & 0xff) as usize];
     }
     !crc
 }
@@ -359,9 +400,88 @@ fn load_inner(path: &Path, persist_wal_replay: bool) -> Result<FluctlightBrain> 
 
 pub fn load(path: &Path) -> Result<FluctlightBrain> {
     let lock = StoreLock::acquire(path).map_err(Error::Io)?;
+    adopt_store_dir(path)?;
     let mut brain = load_inner(path, true)?;
     brain.attach_store_lock(BrainStoreLock::Exclusive(lock));
     Ok(brain)
+}
+
+/// Make a directory store self-contained before it is opened for writing.
+///
+/// A new store used to come into existence as sibling files (`<path>.flct.wal.NNN` and
+/// `<path>.flct.index.sqlite`) because the brain directory only appeared at the first
+/// checkpoint. After that checkpoint the WAL moved into `<path>/wal/` and the sibling WAL
+/// segments were never read or deleted again, and the sidecar was copied (not moved) into the
+/// directory on the next open. Now the directory is created up front, and leftovers from
+/// stores written that way are adopted:
+///
+/// * sibling WAL segments of a directory that has no checkpoint yet still hold the only copy
+///   of those writes: they are moved into `<path>/wal/` (when it is empty) and replayed;
+/// * once a checkpoint exists they are fully covered by it (every one of their records was
+///   applied before the checkpoint that created the directory) and are deleted.
+fn adopt_store_dir(path: &Path) -> Result<()> {
+    if !path.exists() {
+        if !storage::should_use_v4(path) {
+            return Ok(());
+        }
+        crate::segment::create_private_dir_all(path)?;
+    }
+    if !path.is_dir() {
+        return Ok(());
+    }
+    let sibling_base = path.with_extension("flct.wal");
+    let parent = sibling_base.parent().unwrap_or(Path::new("."));
+    let Some(stem) = sibling_base.file_name().and_then(|s| s.to_str()) else {
+        return Ok(());
+    };
+    let prefix = format!("{stem}.");
+    let mut siblings: Vec<(u64, std::path::PathBuf)> = Vec::new();
+    if let Ok(read) = fs::read_dir(parent) {
+        for entry in read.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if let Some(suffix) = name.strip_prefix(&prefix) {
+                if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
+                    if let Ok(index) = suffix.parse::<u64>() {
+                        siblings.push((index, entry.path()));
+                    }
+                }
+            }
+        }
+    }
+    if siblings.is_empty() && sibling_base.is_file() {
+        // Pre-segmentation single-file WAL.
+        siblings.push((0, sibling_base.clone()));
+    }
+    if siblings.is_empty() {
+        return Ok(());
+    }
+    siblings.sort_by_key(|(index, _)| *index);
+    if crate::manifest::checkpoint_exists(path) {
+        for (_, sibling) in &siblings {
+            fs::remove_file(sibling)?;
+        }
+        crate::segment::sync_parent_dir(&siblings[0].1)?;
+        return Ok(());
+    }
+    if !wal::list_segments(path).is_empty() {
+        return Err(Error::Store(format!(
+            "{} has WAL segments both beside and inside the brain directory and no \
+             checkpoint; refusing to guess their order",
+            path.display()
+        )));
+    }
+    let base = wal::wal_base(path);
+    if let Some(dir) = base.parent() {
+        crate::segment::create_private_dir_all(dir)?;
+    }
+    for (index, sibling) in &siblings {
+        let target = std::path::PathBuf::from(format!("{}.{:03}", base.display(), index));
+        fs::rename(sibling, &target)?;
+    }
+    crate::segment::sync_parent_dir(&base)?;
+    crate::segment::sync_parent_dir(&siblings[0].1)?;
+    Ok(())
 }
 
 /// Read-only open — shared flock; replays WAL in memory but does not checkpoint.
@@ -638,6 +758,47 @@ mod tests {
     use crate::swarm::{BeginSwarm, SwarmTransaction, WorkerSlot, WorkerStatus};
     use crate::types::Episode;
     use tempfile::tempdir;
+
+    /// The bit-at-a-time CRC the table version replaced: the reference it must match.
+    fn crc32_bitwise(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_crc32_table_matches_bitwise_reference() {
+        assert_eq!(crc32_ieee(b""), 0);
+        // Standard check value for CRC-32/ISO-HDLC.
+        assert_eq!(crc32_ieee(b"123456789"), 0xCBF4_3926);
+        let mut state = 0x1234_5678_9abc_def0u64;
+        let data: Vec<u8> = (0..300)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            })
+            .collect();
+        // Every length 0..300 exercises each tail length and chunk count.
+        for len in 0..data.len() {
+            assert_eq!(
+                crc32_ieee(&data[..len]),
+                crc32_bitwise(&data[..len]),
+                "len {len}"
+            );
+        }
+    }
 
     #[test]
     #[cfg_attr(miri, ignore = "opens brain (sqlite3 FFI)")]

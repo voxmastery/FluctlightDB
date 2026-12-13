@@ -1,4 +1,4 @@
-//! Hybrid recall index — FTS5 sidecar + HNSW semantic seeds.
+//! Hybrid recall index: FTS5 sidecar (lexical lane) + the brain's vector slab (semantic lane).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,8 @@ use lexical::LexicalIndex;
 use semantic::{semantic_similarities_for, semantic_top_k};
 use sidecar::SidecarIndex;
 
+pub use semantic::semantic_top_k_with;
+
 pub const DEFAULT_CANDIDATE_CAP: usize = 128;
 /// Absolute ceiling for caller-supplied candidate caps (memory safety valve).
 pub const MAX_CANDIDATE_CAP: usize = 4096;
@@ -36,19 +38,6 @@ fn semantic_seed_limit(cap: usize) -> usize {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| SEMANTIC_SEED_LIMIT.max(cap).min(512))
-}
-
-/// Stores with at most this many semantic vectors get an exact cosine top-k for the
-/// semantic candidate lane instead of the approximate HNSW search. One scan is
-/// O(n · dim): 6k x 768 floats is a few ms. Override with
-/// `FLUCTLIGHT_EXACT_VECTOR_SCAN_MAX` (0 = always HNSW).
-pub const EXACT_VECTOR_SCAN_MAX: usize = 50_000;
-
-fn exact_vector_scan_max() -> usize {
-    std::env::var("FLUCTLIGHT_EXACT_VECTOR_SCAN_MAX")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(EXACT_VECTOR_SCAN_MAX)
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -101,6 +90,31 @@ impl RecallIndex {
         })
     }
 
+    /// Open the store's sidecar and make sure it indexes exactly the brain's engrams,
+    /// rebuilding it from the brain when it does not (missing file, a sidecar left over from
+    /// another state of the store, duplicate rows). The sidecar is derived state: the brain
+    /// snapshot is the source of truth for both text and vectors.
+    pub fn open_for_brain(brain: &FluctlightBrain, brain_path: &Path) -> Result<Self> {
+        let idx = Self::open_sidecar(brain_path)?;
+        {
+            let guard = idx
+                .backend
+                .lock()
+                .map_err(|e| crate::error::Error::Store(format!("recall index lock: {e}")))?;
+            if let IndexBackend::Sidecar(ref s) = *guard {
+                let expected: HashSet<Uuid> = brain
+                    .hippocampus
+                    .engrams_for_life(brain.life.life_id)
+                    .map(|e| e.id)
+                    .collect();
+                if !s.indexes_exactly(&expected)? {
+                    s.rebuild_from_brain(brain)?;
+                }
+            }
+        }
+        Ok(idx)
+    }
+
     pub fn sidecar_path(brain_path: &Path) -> PathBuf {
         if brain_path.is_dir() {
             brain_path.join("recall_index.sqlite")
@@ -136,7 +150,22 @@ impl RecallIndex {
             if let Some(parent) = primary.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let _ = std::fs::copy(&legacy, &primary);
+            // Move rather than copy: the sibling is never read again once the directory has
+            // its own sidecar, so a copy only doubled the index on disk. (Derived state: if
+            // the move fails the index is simply rebuilt.)
+            // SQLite's own `-wal` / `-shm` companions travel with the database file.
+            for suffix in ["-wal", "-shm"] {
+                let mut from = legacy.clone().into_os_string();
+                from.push(suffix);
+                let mut to = primary.clone().into_os_string();
+                to.push(suffix);
+                if std::path::Path::new(&from).exists() {
+                    let _ = std::fs::rename(&from, &to);
+                }
+            }
+            if std::fs::rename(&legacy, &primary).is_err() {
+                let _ = std::fs::copy(&legacy, &primary);
+            }
             return primary;
         }
         primary
@@ -167,18 +196,13 @@ impl RecallIndex {
         Ok(idx)
     }
 
-    pub fn upsert_engram(
-        &self,
-        engram_id: Uuid,
-        content: &str,
-        vector: Option<&[f32]>,
-    ) -> Result<()> {
+    pub fn upsert_engram(&self, engram_id: Uuid, content: &str) -> Result<()> {
         let guard = self
             .backend
             .lock()
             .map_err(|e| crate::error::Error::Store(format!("recall index lock: {e}")))?;
         match &*guard {
-            IndexBackend::Sidecar(s) => s.upsert(engram_id, content, vector),
+            IndexBackend::Sidecar(s) => s.upsert(engram_id, content),
             IndexBackend::Memory(lex) => lex
                 .lock()
                 .map_err(|e| crate::error::Error::Store(format!("lexical lock: {e}")))?
@@ -200,7 +224,7 @@ impl RecallIndex {
         }
     }
 
-    /// Union of FTS hits and HNSW / semantic top-k, **in rank order**, capped.
+    /// Union of FTS hits and semantic top-k, **in rank order**, capped.
     ///
     /// Both source lanes return their hits best-first. Interleaving them round-robin and
     /// truncating by rank means an overflowing candidate set drops its *weakest* members.
@@ -224,37 +248,23 @@ impl RecallIndex {
             .backend
             .lock()
             .map_err(|e| crate::error::Error::Store(format!("recall index lock: {e}")))?;
-        let (lexical, semantic_hits) = match &*guard {
-            IndexBackend::Sidecar(s) => {
-                let lex = s.fts_search(cue, lex_limit)?;
-                let sem = match cue_vector {
-                    // Exact scan over the in-memory vectors while the store is small enough
-                    // for it to cost a few ms. The HNSW graph is approximate: on 400-700
-                    // engram LoCoMo stores it never returned some engrams, not even for a
-                    // query equal to the engram's own vector, so a paraphrase whose gold
-                    // turn was the 2nd-nearest neighbour could not enter the pool.
-                    Some(vec) if semantic.engram_vectors.len() <= exact_vector_scan_max() => {
-                        semantic_top_k(semantic, vec, sem_limit)
-                    }
-                    Some(vec) => s.semantic_search(vec, sem_limit)?,
-                    None => Vec::new(),
-                };
-                (lex, sem)
-            }
-            IndexBackend::Memory(lex) => {
-                let lex_guard = lex
-                    .lock()
-                    .map_err(|e| crate::error::Error::Store(format!("lexical lock: {e}")))?;
-                let lex_hits = lex_guard.search(cue, lex_limit)?;
-                drop(lex_guard);
-                let sem = match cue_vector {
-                    Some(vec) => semantic_top_k(semantic, vec, sem_limit),
-                    None => Vec::new(),
-                };
-                (lex_hits, sem)
-            }
+        let lexical = match &*guard {
+            IndexBackend::Sidecar(s) => s.fts_search(cue, lex_limit)?,
+            IndexBackend::Memory(lex) => lex
+                .lock()
+                .map_err(|e| crate::error::Error::Store(format!("lexical lock: {e}")))?
+                .search(cue, lex_limit)?,
         };
         drop(guard);
+        // The semantic lane never touches the sidecar: it ranks the brain's in-memory slab
+        // (exact cosine scan, or the sign-sketch shortlist + exact rescore once the slab is
+        // large enough for it). The sidecar used to hold a second copy of every vector and an
+        // HNSW graph built from it for stores above 50,000 vectors; on 400-700 engram LoCoMo
+        // stores that graph never returned some engrams, not even for their own vector.
+        let semantic_hits = match cue_vector {
+            Some(vec) => semantic_top_k(semantic, vec, sem_limit),
+            None => Vec::new(),
+        };
 
         Ok(interleave_by_rank(&lexical, &semantic_hits, cap))
     }

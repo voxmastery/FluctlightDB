@@ -159,5 +159,5 @@ fn maybe_reload(path: &Path, brain: &mut FluctlightBrain, loaded_mtime: &mut Sys
 }
 
 fn io_err(e: impl std::fmt::Display) -> io::Error {
-    io::Error::new(io::ErrorKind::Other, e.to_string())
+    io::Error::other(e.to_string())
 }

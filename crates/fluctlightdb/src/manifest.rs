@@ -1,4 +1,7 @@
-//! FLCTLTDB v4 manifest + segmented brain layout.
+//! Brain directory layout: `CURRENT` -> `generations/gen-N/` holding a `manifest.json` and
+//! either the FLCT5 pack `brain.flp` (format version 5, the default) or the v4 `*.seg`
+//! bincode segments (format version 4, still read, and written when
+//! `FLUCTLIGHT_WRITE_FORMAT=4`).
 
 use std::fs;
 use std::io::Write;
@@ -12,6 +15,30 @@ use crate::segment;
 use crate::store;
 
 const V4_VERSION: u32 = 4;
+/// FLCT5 pack (see [`crate::flp`]).
+pub const V5_VERSION: u32 = 5;
+pub const PACK_FILE: &str = "brain.flp";
+
+/// The pack file of a v5 checkpoint and its exact length (a cheap truncation check before
+/// the pack's own CRCs run).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PackRef {
+    pub file: String,
+    pub bytes: u64,
+}
+
+/// Format version new checkpoints are written in: 5 unless `FLUCTLIGHT_WRITE_FORMAT=4`
+/// asks for the v4 segment layout (for rolling back to a build that cannot read v5).
+pub fn write_format() -> u32 {
+    match std::env::var("FLUCTLIGHT_WRITE_FORMAT")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+    {
+        Some("4") | Some("v4") => V4_VERSION,
+        _ => V5_VERSION,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrainManifest {
@@ -39,6 +66,23 @@ pub struct BrainManifest {
     /// `Episode::semantic_vector` in `hippocampus.seg`; the rest are rehydrated on open.
     #[serde(default)]
     pub semantic_vectors_in_hippocampus: bool,
+    /// Format version 5 only: the FLCT5 pack holding every segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<PackRef>,
+}
+
+impl BrainManifest {
+    /// Files of this checkpoint inside its generation directory, `manifest.json` excluded.
+    pub fn checkpoint_files(&self) -> Vec<String> {
+        match &self.pack {
+            Some(pack) if self.format_version == V5_VERSION => vec![pack.file.clone()],
+            _ => self
+                .segments
+                .iter()
+                .map(|name| format!("{name}.seg"))
+                .collect(),
+        }
+    }
 }
 
 impl Default for BrainManifest {
@@ -53,6 +97,7 @@ impl Default for BrainManifest {
             durability: None,
             graph_omits_pair_index: false,
             semantic_vectors_in_hippocampus: false,
+            pack: None,
             segments: vec![
                 "life".into(),
                 "development".into(),
@@ -83,7 +128,19 @@ pub fn manifest_path(dir: &Path) -> PathBuf {
     dir.join("manifest.json")
 }
 
+/// Publish a checkpoint generation in the configured format ([`write_format`]). The name
+/// predates v5 and is kept for API compatibility: new stores get a v5 pack.
 pub fn save_v4_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
+    save_dir_as(brain, dir, write_format())
+}
+
+/// Publish a checkpoint generation in an explicit format version (4 or 5).
+pub fn save_dir_as(brain: &FluctlightBrain, dir: &Path, format_version: u32) -> Result<()> {
+    if format_version != V4_VERSION && format_version != V5_VERSION {
+        return Err(Error::Store(format!(
+            "cannot write brain format version {format_version}"
+        )));
+    }
     segment::create_private_dir_all(dir)?;
     let generations = dir.join("generations");
     segment::create_private_dir_all(&generations)?;
@@ -93,7 +150,7 @@ pub fn save_v4_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
     if temporary.exists() {
         fs::remove_dir_all(&temporary)?;
     }
-    write_checkpoint_dir(brain, &temporary)?;
+    write_checkpoint_dir(brain, &temporary, format_version)?;
     segment::sync_parent_dir(&temporary.join("checkpoint.complete"))?;
     crate::checkpoint_fault::hit("generation.before_rename");
     fs::rename(&temporary, &generation)?;
@@ -197,7 +254,78 @@ fn generation_number(name: &str) -> Option<u64> {
     suffix.parse().ok()
 }
 
-fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
+fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path, format_version: u32) -> Result<()> {
+    if format_version == V5_VERSION {
+        write_checkpoint_dir_v5(brain, dir)
+    } else {
+        write_checkpoint_dir_v4(brain, dir)
+    }
+}
+
+fn manifest_for(brain: &FluctlightBrain, format_version: u32) -> BrainManifest {
+    let identity = brain.wal_identity();
+    BrainManifest {
+        format_version,
+        wal_seq: brain.wal_seq,
+        wal_checkpoint_seq: brain.wal_seq,
+        tenant_uuid: identity.map(|value| value.tenant_uuid),
+        writer_epoch: identity.map(|value| value.writer_epoch).unwrap_or_default(),
+        fence_generation: identity
+            .map(|value| value.fence_generation)
+            .unwrap_or_default(),
+        durability: identity.map(|value| value.durability),
+        ..BrainManifest::default()
+    }
+}
+
+fn write_manifest(dir: &Path, manifest: &BrainManifest) -> Result<()> {
+    let tmp = manifest_path(dir).with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(manifest).map_err(|e| Error::Serde(e.to_string()))?;
+    let mut file = segment::create_private_file(&tmp)?;
+    crate::checkpoint_fault::hit("generation.before_file_write");
+    file.write_all(json.as_bytes())?;
+    crate::checkpoint_fault::hit("generation.after_file_write");
+    file.sync_all()?;
+    crate::checkpoint_fault::hit("generation.after_file_fsync");
+    drop(file);
+    fs::rename(tmp, manifest_path(dir))?;
+    crate::checkpoint_fault::hit("generation.after_file_rename");
+    segment::sync_parent_dir(&manifest_path(dir))?;
+    crate::checkpoint_fault::hit("generation.after_file_dir_fsync");
+    Ok(())
+}
+
+/// One FLCT5 pack plus its manifest. The pack is fsynced and renamed into place before the
+/// manifest that names it is written, and the generation directory itself is only published
+/// (renamed, then pointed to by `CURRENT`) after both.
+fn write_checkpoint_dir_v5(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
+    segment::create_private_dir_all(dir)?;
+    let (bytes, _stats) = crate::flp::write_pack(brain)?;
+    let path = dir.join(PACK_FILE);
+    let tmp = path.with_extension("flp.tmp");
+    let mut file = segment::create_private_file(&tmp)?;
+    crate::checkpoint_fault::hit("generation.before_file_write");
+    file.write_all(&bytes)?;
+    crate::checkpoint_fault::hit("generation.after_file_write");
+    file.sync_all()?;
+    crate::checkpoint_fault::hit("generation.after_file_fsync");
+    drop(file);
+    fs::rename(&tmp, &path)?;
+    crate::checkpoint_fault::hit("generation.after_file_rename");
+    segment::sync_parent_dir(&path)?;
+    crate::checkpoint_fault::hit("generation.after_file_dir_fsync");
+    let manifest = BrainManifest {
+        segments: crate::flp::logical_segments(),
+        pack: Some(PackRef {
+            file: PACK_FILE.into(),
+            bytes: bytes.len() as u64,
+        }),
+        ..manifest_for(brain, V5_VERSION)
+    };
+    write_manifest(dir, &manifest)
+}
+
+fn write_checkpoint_dir_v4(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
     segment::create_private_dir_all(dir)?;
     segment::write_segment(dir, "life", &brain.life)?;
     segment::write_segment(dir, "development", &brain.development)?;
@@ -224,35 +352,12 @@ fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path) -> Result<()> {
     segment::write_segment(dir, "tau", &brain.tau)?;
     segment::write_segment(dir, "swarm", &brain.swarm)?;
 
-    let identity = brain.wal_identity();
     let manifest = BrainManifest {
-        format_version: V4_VERSION,
-        wal_seq: brain.wal_seq,
-        wal_checkpoint_seq: brain.wal_seq,
-        tenant_uuid: identity.map(|value| value.tenant_uuid),
-        writer_epoch: identity.map(|value| value.writer_epoch).unwrap_or_default(),
-        fence_generation: identity
-            .map(|value| value.fence_generation)
-            .unwrap_or_default(),
-        durability: identity.map(|value| value.durability),
         graph_omits_pair_index: true,
         semantic_vectors_in_hippocampus,
-        ..BrainManifest::default()
+        ..manifest_for(brain, V4_VERSION)
     };
-    let tmp = manifest_path(dir).with_extension("json.tmp");
-    let json = serde_json::to_string_pretty(&manifest).map_err(|e| Error::Serde(e.to_string()))?;
-    let mut file = segment::create_private_file(&tmp)?;
-    crate::checkpoint_fault::hit("generation.before_file_write");
-    file.write_all(json.as_bytes())?;
-    crate::checkpoint_fault::hit("generation.after_file_write");
-    file.sync_all()?;
-    crate::checkpoint_fault::hit("generation.after_file_fsync");
-    drop(file);
-    fs::rename(tmp, manifest_path(dir))?;
-    crate::checkpoint_fault::hit("generation.after_file_rename");
-    segment::sync_parent_dir(&manifest_path(dir))?;
-    crate::checkpoint_fault::hit("generation.after_file_dir_fsync");
-    Ok(())
+    write_manifest(dir, &manifest)
 }
 
 pub fn load_v4_dir(dir: &Path) -> Result<FluctlightBrain> {
@@ -292,16 +397,48 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
     let raw = fs::read_to_string(manifest_path(dir))?;
     let manifest: BrainManifest =
         serde_json::from_str(&raw).map_err(|e| Error::Serde(e.to_string()))?;
-    if manifest.format_version != V4_VERSION {
+    let mut brain = match manifest.format_version {
+        V4_VERSION => load_v4_segments(dir, &manifest)?,
+        V5_VERSION => load_v5_pack(dir, &manifest)?,
+        other => {
+            return Err(Error::Store(format!(
+                "unsupported brain format version {other} (this build reads 4 and 5)"
+            )))
+        }
+    };
+    apply_manifest_identity(&mut brain, &manifest)?;
+    detect_codec_drift(&mut brain);
+    Ok(brain)
+}
+
+fn load_v5_pack(dir: &Path, manifest: &BrainManifest) -> Result<FluctlightBrain> {
+    let pack = manifest
+        .pack
+        .as_ref()
+        .ok_or_else(|| Error::Store("v5 manifest names no pack file".into()))?;
+    if pack.file.contains('/') || pack.file.contains('\\') || pack.file.starts_with('.') {
         return Err(Error::Store(format!(
-            "unsupported v4 format version {}",
-            manifest.format_version
+            "invalid v5 pack file name {:?}",
+            pack.file
         )));
     }
+    let bytes = fs::read(dir.join(&pack.file))?;
+    if bytes.len() as u64 != pack.bytes {
+        return Err(Error::Store(format!(
+            "v5 pack {} is {} bytes, manifest records {} (truncated or replaced)",
+            pack.file,
+            bytes.len(),
+            pack.bytes
+        )));
+    }
+    crate::flp::read_pack(&bytes, manifest.wal_seq)
+}
+
+fn load_v4_segments(dir: &Path, manifest: &BrainManifest) -> Result<FluctlightBrain> {
     let life = crate::life::read_life_segment(dir)?;
     let development = segment::read_segment(dir, "development")?;
     let neuromodulators = segment::read_segment(dir, "neuromodulators")?;
-    let graph = read_graph_segment_with(dir, &manifest)?;
+    let graph = read_graph_segment_with(dir, manifest)?;
     let hippocampus = crate::legacy_hippocampus::read_hippocampus_segment(dir)?;
     let mut semantic: crate::semantic::SemanticField = segment::read_segment(dir, "semantic")?;
     if manifest.semantic_vectors_in_hippocampus {
@@ -335,6 +472,10 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
     brain.connectome = segment::read_segment(dir, "connectome").unwrap_or_default();
     brain.agent = segment::read_segment(dir, "agent").unwrap_or_default();
     brain.governance = segment::read_segment(dir, "governance").unwrap_or_default();
+    Ok(brain)
+}
+
+fn apply_manifest_identity(brain: &mut FluctlightBrain, manifest: &BrainManifest) -> Result<()> {
     match (manifest.tenant_uuid, manifest.durability) {
         (Some(tenant_uuid), Some(durability)) => {
             brain.set_wal_identity(Some(crate::wal::WalIdentity {
@@ -347,12 +488,11 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
         (None, None) => {}
         _ => {
             return Err(Error::Store(
-                "incomplete fencing identity in v4 manifest".into(),
+                "incomplete fencing identity in brain manifest".into(),
             ))
         }
     }
-    detect_codec_drift(&mut brain);
-    Ok(brain)
+    Ok(())
 }
 
 /// Write `semantic.seg`, storing each engram vector once: vectors that equal their engram's
@@ -420,6 +560,10 @@ pub fn read_graph_segment(dir: &Path) -> Result<crate::graph::BrainGraph> {
     let raw = fs::read_to_string(manifest_path(&checkpoint))?;
     let manifest: BrainManifest =
         serde_json::from_str(&raw).map_err(|e| Error::Serde(e.to_string()))?;
+    if manifest.format_version == V5_VERSION {
+        let mut brain = load_v5_pack(&checkpoint, &manifest)?;
+        return Ok(std::mem::take(&mut brain.graph));
+    }
     read_graph_segment_with(&checkpoint, &manifest)
 }
 
@@ -572,7 +716,7 @@ mod tests {
         save_v4_dir(&published, &v4).unwrap();
 
         let unpublished = v4.join("generations").join("gen-00000000000000000002");
-        write_checkpoint_dir(&FluctlightBrain::new(), &unpublished).unwrap();
+        write_checkpoint_dir(&FluctlightBrain::new(), &unpublished, write_format()).unwrap();
 
         let loaded = load_v4_dir(&v4).unwrap();
         assert_eq!(loaded.hippocampus.engrams.len(), 1);
@@ -582,7 +726,7 @@ mod tests {
     fn v4_loads_legacy_in_place_checkpoint_without_current() {
         let dir = tempdir().unwrap();
         let v4 = dir.path().join("legacy_v4");
-        write_checkpoint_dir(&FluctlightBrain::new(), &v4).unwrap();
+        write_checkpoint_dir(&FluctlightBrain::new(), &v4, write_format()).unwrap();
         assert!(!v4.join("CURRENT").exists());
         load_v4_dir(&v4).unwrap();
     }
@@ -591,7 +735,7 @@ mod tests {
     fn v4_rejects_invalid_current_instead_of_falling_back() {
         let dir = tempdir().unwrap();
         let v4 = dir.path().join("brain_v4");
-        write_checkpoint_dir(&FluctlightBrain::new(), &v4).unwrap();
+        write_checkpoint_dir(&FluctlightBrain::new(), &v4, write_format()).unwrap();
         fs::write(v4.join("CURRENT"), "../legacy").unwrap();
         let err = load_v4_dir(&v4).unwrap_err();
         assert!(err.to_string().contains("invalid v4 CURRENT"), "{err}");
@@ -670,10 +814,12 @@ mod tests {
         let v4 = dir.path().join("brain_v4");
         save_v4_dir(&FluctlightBrain::new(), &v4).unwrap();
         let checkpoint = resolve_checkpoint_dir(&v4).unwrap();
-        for path in [
-            manifest_path(&checkpoint),
-            segment::segment_path(&checkpoint, "life"),
-        ] {
+        let files: Vec<_> = fs::read_dir(&checkpoint)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert!(files.len() >= 2, "manifest plus checkpoint data");
+        for path in files {
             let mode = fs::metadata(path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }

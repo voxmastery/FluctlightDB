@@ -110,8 +110,8 @@ pub fn detect_exact_query(cue: &str) -> bool {
     }
 
     // Status / boolean queries
-    if low.starts_with("is ") || low.starts_with("was ") || low.starts_with("did ") {
-        if any_substr(
+    if (low.starts_with("is ") || low.starts_with("was ") || low.starts_with("did "))
+        && any_substr(
             &low,
             &[
                 "pending",
@@ -121,9 +121,9 @@ pub fn detect_exact_query(cue: &str) -> bool {
                 "approved",
                 "rejected",
             ],
-        ) {
-            return true;
-        }
+        )
+    {
+        return true;
     }
 
     false
@@ -209,7 +209,7 @@ impl UnifiedRecallHit {
 }
 
 /// Merge and rerank hits from multiple lanes (RRF-lite).
-pub fn merge_hits(mut lanes: Vec<Vec<UnifiedRecallHit>>, k: usize) -> Vec<UnifiedRecallHit> {
+pub fn merge_hits(lanes: Vec<Vec<UnifiedRecallHit>>, k: usize) -> Vec<UnifiedRecallHit> {
     let mut scores: std::collections::HashMap<String, (UnifiedRecallHit, f32)> =
         std::collections::HashMap::new();
     for lane_hits in lanes {

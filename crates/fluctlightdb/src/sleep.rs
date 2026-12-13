@@ -17,6 +17,7 @@ use crate::types::Region::{HippocampusCa1, HippocampusCa3, HippocampusDg};
 use crate::types::{Episode, SleepReport};
 
 /// Offline processing — sharp-wave replay, consolidation, pruning (Wilson/McNaughton).
+#[allow(clippy::too_many_arguments)]
 pub fn sleep_cycle(
     hippocampus: &mut Hippocampus,
     cortex: &mut Cortex,

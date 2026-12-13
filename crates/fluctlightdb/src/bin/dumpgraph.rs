@@ -1,7 +1,7 @@
 //! Dump a brain's synapse graph as a flat binary buffer numpy can mmap zero-copy.
 //!
-//! Reads `graph.seg` directly through the engine's own segment reader (in the layout the
-//! generation's manifest records) — no brain open,
+//! Reads the generation directly through the engine's own reader (v4 `graph.seg` or the
+//! v5 `brain.flp` pack, whichever the manifest records) — no brain open,
 //! so it takes no store lock and a live serve is undisturbed.
 //!
 //! Record layout, little-endian, tightly packed, 20 bytes per synapse:
@@ -25,7 +25,7 @@ fn main() {
     let graph: BrainGraph = match fluctlightdb::manifest::read_graph_segment(&dir) {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("read graph.seg failed: {e}");
+            eprintln!("read graph failed: {e}");
             std::process::exit(1);
         }
     };
@@ -41,8 +41,12 @@ fn main() {
     // Optional: engrams as JSONL (id, content, dg neuron code) so the graph's own
     // structure can be scored against the text that produced it.
     if let Some(eout) = args.next() {
-        let hip: fluctlightdb::hippocampus::Hippocampus =
-            fluctlightdb::segment::read_segment(&dir, "hippocampus").expect("read hippocampus.seg");
+        let hip: fluctlightdb::hippocampus::Hippocampus = if dir.join("hippocampus.seg").exists() {
+            fluctlightdb::segment::read_segment(&dir, "hippocampus").expect("read hippocampus.seg")
+        } else {
+            let mut brain = fluctlightdb::manifest::load_v4_dir(&dir).expect("read generation");
+            std::mem::take(&mut brain.hippocampus)
+        };
         let f = std::fs::File::create(&eout).expect("create engram out");
         let mut ew = BufWriter::new(f);
         for e in &hip.engrams {

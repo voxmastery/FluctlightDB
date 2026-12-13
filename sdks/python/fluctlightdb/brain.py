@@ -226,8 +226,9 @@ class FluctlightBrain:
         """Agent memory with research-backed fast recall (hybrid index + shallow spread).
 
         Keeps full episodic write path (dentate, provenance, graph wiring). For recall,
-        pre-filters via FTS5+HNSW sidecar (``FLUCTLIGHT_CANDIDATE_CAP``) and limits graph
-        spread to 1 hop. Rebuild sidecar after bulk ingest: ``fluctlight index rebuild``.
+        pre-filters via the FTS5 sidecar and the vector slab (``FLUCTLIGHT_CANDIDATE_CAP``)
+        and limits graph spread to 1 hop. The sidecar is rebuilt on open when missing or
+        stale.
         """
         cls._enable_agent_fast_mode()
         native = _require_native()

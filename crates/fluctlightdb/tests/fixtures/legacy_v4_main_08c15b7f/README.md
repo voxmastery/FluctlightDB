@@ -20,3 +20,10 @@ Regenerate (only ever with the original code): copy `make_fixture.rs.txt` to
 `crates/fluctlightdb/tests/zz_mkfixture.rs` in a checkout of `08c15b7f` and run
 `FIXTURE_OUT=<dir> cargo test --release -p fluctlightdb --test zz_mkfixture -- --ignored`,
 then keep `<dir>/brain` (CURRENT generation only) and `<dir>/expected_main.json`.
+
+The fixture deliberately ships without `recall_index.sqlite`. The original build opened it
+with an empty sidecar (it did not rebuild a missing one), so its no-vector top-5 lists in
+`expected_main.json` reflect only the three WAL-replayed engrams, which were indexed during
+replay. A current build rebuilds a missing sidecar from the brain on open.
+`expected_full_sidecar.json` holds the no-vector lists with every engram indexed, recorded by
+the step-2 build. The with-vector lists still have to match `expected_main.json` exactly.

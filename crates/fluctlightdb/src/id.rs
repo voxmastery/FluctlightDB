@@ -78,17 +78,20 @@ fn fmix64(mut k: u64) -> u64 {
 /// `["ab", "c"]` and `["a", "bc"]` cannot collide — the separator-free concatenation
 /// ambiguity is what would otherwise let a token boundary shift alias two distinct engram
 /// codes onto the same neuron.
-fn flct1(parts: &[&str]) -> u64 {
-    let mut h = FNV_OFFSET;
-    for p in parts {
-        for b in (p.len() as u64).to_le_bytes() {
-            h = fnv1a_byte(h, b);
-        }
-        for &b in p.as_bytes() {
-            h = fnv1a_byte(h, b);
-        }
+/// FNV-1a state `h` advanced over one seed part: its length (u64 LE), then its bytes.
+#[inline]
+fn flct1_part(mut h: u64, part: &str) -> u64 {
+    for b in (part.len() as u64).to_le_bytes() {
+        h = fnv1a_byte(h, b);
     }
-    fmix64(h)
+    for &b in part.as_bytes() {
+        h = fnv1a_byte(h, b);
+    }
+    h
+}
+
+fn flct1(parts: &[&str]) -> u64 {
+    fmix64(parts.iter().fold(FNV_OFFSET, |h, p| flct1_part(h, p)))
 }
 
 fn flct1_u64s(values: &[u64]) -> u64 {
@@ -195,6 +198,62 @@ impl NeuronId {
     }
 }
 
+/// The seed hash of a fixed leading run of parts, to derive many ids that share it.
+///
+/// `SeedPrefix::new(codec, a).then(b).id(c)` equals `NeuronId::from_seeds_with(codec, a ++ b
+/// ++ c)` bit for bit: both hashes are streamed part by part (FNV-1a for the frozen codecs,
+/// `DefaultHasher` for legacy), so the state after the prefix is simply carried over.
+/// Granule and EC ids repeat the same prefix (`"dg"`, life id, token) for every token of
+/// every engram; this hashes it once.
+#[derive(Clone)]
+pub struct SeedPrefix(PrefixState);
+
+#[derive(Clone)]
+enum PrefixState {
+    Flct(u64),
+    Legacy(std::collections::hash_map::DefaultHasher),
+}
+
+impl SeedPrefix {
+    pub fn new(codec: u8, parts: &[&str]) -> Self {
+        let state = match codec {
+            CODEC_FLCT1 | CODEC_FLCT2 => PrefixState::Flct(FNV_OFFSET),
+            _ => PrefixState::Legacy(std::collections::hash_map::DefaultHasher::new()),
+        };
+        let mut prefix = SeedPrefix(state);
+        for part in parts {
+            prefix.push(part);
+        }
+        prefix
+    }
+
+    fn push(&mut self, part: &str) {
+        match &mut self.0 {
+            PrefixState::Flct(h) => *h = flct1_part(*h, part),
+            PrefixState::Legacy(hasher) => part.hash(hasher),
+        }
+    }
+
+    /// This prefix extended by `part`.
+    pub fn then(&self, part: &str) -> Self {
+        let mut out = self.clone();
+        out.push(part);
+        out
+    }
+
+    /// The id of this prefix followed by `part`.
+    pub fn id(&self, part: &str) -> NeuronId {
+        match &self.0 {
+            PrefixState::Flct(h) => NeuronId(fmix64(flct1_part(*h, part))),
+            PrefixState::Legacy(hasher) => {
+                let mut hasher = hasher.clone();
+                part.hash(&mut hasher);
+                NeuronId(hasher.finish())
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct EngramId(pub uuid::Uuid);
 
@@ -219,6 +278,32 @@ mod tests {
     /// These literals pin the on-disk identity function. If a change to `flct1` perturbs any
     /// derivation by one byte, this fails here rather than silently emptying recall on every
     /// brain in the field. The seed shapes mirror the real ones in `dentate.rs`.
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_seed_prefix_equals_whole_seed_hash() {
+        let life = uuid::Uuid::from_u128(0x1234_5678_9abc_def0_1122_3344_5566_7788).to_string();
+        for codec in [CODEC_LEGACY_STD, CODEC_FLCT1, CODEC_FLCT2] {
+            for token in ["c:caroline", "bg:c:pottery_class", "", "x:\u{e9}t\u{e9}"] {
+                let base = SeedPrefix::new(codec, &["dg", &life]).then(token);
+                for g in ["0", "1", "17"] {
+                    assert_eq!(
+                        base.id(g),
+                        NeuronId::from_seeds_with(codec, &["dg", &life, token, g]),
+                        "codec {codec} token {token:?} g {g}"
+                    );
+                }
+                assert_eq!(
+                    SeedPrefix::new(codec, &["ec"]).id(token),
+                    NeuronId::from_seeds_with(codec, &["ec", token])
+                );
+                assert_eq!(
+                    SeedPrefix::new(codec, &[]).id(token),
+                    NeuronId::from_seeds_with(codec, &[token])
+                );
+            }
+        }
+    }
+
     #[test]
     fn flct1_golden_vectors() {
         let nil = uuid::Uuid::nil().to_string();
