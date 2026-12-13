@@ -60,6 +60,7 @@ class TestEntryPoint(unittest.TestCase):
     def test_console_script_declared(self) -> None:
         text = (_PKG / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('fluctlightdb = "fluctlightdb.__main__:main"', text)
+        self.assertIn('fluctlight-git = "fluctlightdb.fluct_git:main"', text)
 
 
 class TestMcpRegistryOwnership(unittest.TestCase):
