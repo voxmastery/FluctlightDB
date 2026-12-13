@@ -222,9 +222,14 @@ struct NeuronTable {
 
 impl NeuronTable {
     fn from_engrams(engrams: &[Engram]) -> Self {
+        // Every list entry is an upper bound on the distinct neurons: size once, no rehash.
+        let mentions: usize = engrams
+            .iter()
+            .map(|e| e.ec_neurons.len() + e.dg_neurons.len() + e.neurons.len())
+            .sum();
         let mut t = NeuronTable {
-            ids: Vec::new(),
-            ord: crate::id::NeuronMap::default(),
+            ids: Vec::with_capacity(mentions),
+            ord: crate::id::NeuronMap::with_capacity_and_hasher(mentions, Default::default()),
             derived_len: 0,
         };
         for e in engrams {
@@ -311,9 +316,8 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
         .seed
         .unwrap_or_else(|| vq::seed_for_life(brain.life.life_id));
     let threads = check_threads(brain.hippocampus.engrams.len());
-    let checks = engram_checks(brain, codec, seed, threads);
+    let (checks, mut table) = engram_checks(brain, codec, seed, threads);
     write_hippocampus(&mut pack, &mut stats, brain, codec, seed, &checks)?;
-    let mut table = NeuronTable::from_engrams(&brain.hippocampus.engrams);
     write_semantic(&mut pack, brain, &checks)?;
     write_graph(&mut pack, &brain.graph, &mut table)?;
     let ords = EngramOrdinals::new(&brain.hippocampus.engrams);
@@ -407,27 +411,48 @@ fn check_threads(engrams: usize) -> usize {
         .max(1)
 }
 
-/// [`check_engram`] for every engram, in engram order, on up to `threads` threads. The
-/// result does not depend on the thread count.
+/// One work item of [`engram_checks`].
+enum Checked {
+    Table(NeuronTable),
+    Engrams(Vec<EngramCheck>),
+}
+
+/// [`check_engram`] for every engram, in engram order, and the canonical neuron table, on up
+/// to `threads` threads. The table reads only the engrams' lists, so it is built as one more
+/// work item next to the blocks of checks (item 0, claimed first, as it is the largest).
+/// The result does not depend on the thread count.
 fn engram_checks(
     brain: &FluctlightBrain,
     codec: u8,
     seed: u64,
     threads: usize,
-) -> Vec<EngramCheck> {
+) -> (Vec<EngramCheck>, NeuronTable) {
     let engrams = &brain.hippocampus.engrams;
     let (codes, field) = (&brain.vector_codes, &brain.semantic);
-    let items = engrams.len().div_ceil(CHECKS_PER_ITEM);
-    par::map_indexed(items, threads, |item| {
-        let end = ((item + 1) * CHECKS_PER_ITEM).min(engrams.len());
-        engrams[item * CHECKS_PER_ITEM..end]
-            .iter()
-            .map(|e| check_engram(e, codec, seed, codes, field))
-            .collect::<Vec<_>>()
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+    let blocks = engrams.len().div_ceil(CHECKS_PER_ITEM);
+    let done = par::map_indexed(1 + blocks, threads, |item| match item {
+        0 => Checked::Table(NeuronTable::from_engrams(engrams)),
+        block => {
+            let start = (block - 1) * CHECKS_PER_ITEM;
+            let end = (start + CHECKS_PER_ITEM).min(engrams.len());
+            Checked::Engrams(
+                engrams[start..end]
+                    .iter()
+                    .map(|e| check_engram(e, codec, seed, codes, field))
+                    .collect(),
+            )
+        }
+    });
+    let mut table = None;
+    let mut checks = Vec::with_capacity(engrams.len());
+    for item in done {
+        match item {
+            Checked::Table(t) => table = Some(t),
+            Checked::Engrams(block) => checks.extend(block),
+        }
+    }
+    let table = table.unwrap_or_else(|| NeuronTable::from_engrams(engrams));
+    (checks, table)
 }
 
 fn write_hippocampus(
@@ -1597,7 +1622,11 @@ pub(crate) mod tests {
         brain.semantic.engram_vectors.insert(id, v);
         let codec = brain.life.neuron_codec;
         let seed = brain.vector_codes.seed.unwrap();
-        let one = engram_checks(&brain, codec, seed, 1);
+        let (one, table) = engram_checks(&brain, codec, seed, 1);
+        assert_eq!(
+            table.ids,
+            NeuronTable::from_engrams(&brain.hippocampus.engrams).ids
+        );
         assert_eq!(one.len(), 260);
         assert_eq!(one[7].genome, Genome::Explicit);
         assert_eq!(one[130].genome, Genome::Explicit);
@@ -1606,11 +1635,10 @@ pub(crate) mod tests {
         assert!(one.iter().filter(|c| c.coded).count() > 150);
         assert!(one.iter().filter(|c| c.sem_flags == 3).count() > 150);
         for threads in [2, 3, 4, 7] {
-            assert_eq!(
-                engram_checks(&brain, codec, seed, threads),
-                one,
-                "{threads}"
-            );
+            let (checks, t) = engram_checks(&brain, codec, seed, threads);
+            assert_eq!(checks, one, "{threads}");
+            assert_eq!(t.ids, table.ids, "{threads}");
+            assert_eq!(t.derived_len, table.derived_len);
         }
     }
 
