@@ -1,0 +1,6139 @@
+{
+ "date": "2026-12-13",
+ "title": "CALM vector recall (z-scored dense + gated BM25 + speaker + same-stream neighbours): M1 and held-out LoCoMo, main vs this branch",
+ "setup": {
+  "before_commit": "b621d75b3ba84dae57c6eb5100ab23cea68ad078 (main)",
+  "after_commit": "615cae294859f56ddc31dc00da692a040fa499e8 (feat/retrieval-breakthrough): the sources of the measured build; later commits change benchmark tooling, docs and these results only",
+  "hardware": "8 vCPU Intel(R) Xeon(R) Processor (1 thread/core), 15 GiB RAM, Linux 6.12.115+, shared VM; every run records its load average (uptime_before)",
+  "toolchain": "Python 3.13.5, numpy 2.5.5, rustc 1.100.1 stable, maturin 1.16.0 `develop --release`, one venv per side",
+  "harness": "benchmarks/paraphrase/h2h_mem0.py, unchanged: connect_embedded() with default settings, experience(text, salience=0.5, semantic_vector=v) per turn, sleep(), activate(cue, limit=5, semantic_vector=q); one store per LoCoMo conversation, 10 stores, 5,882 writes per run",
+  "sides": {
+   "before": "main b621d75b",
+   "after": "this branch, default settings: recall_mode calm, embedding_metric cosine",
+   "after_dot": "this branch with FLUCTLIGHT_EMBEDDING_METRIC=dot (label fl_vectors_calm_dot); nothing else differs"
+  },
+  "data_sha256": {
+   "locomo10.json": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+   "cues_v1.json": "d1f00b2f04beb1d4254746ce97d5503d7c5a74ebe49577852c4a19c08c8d8932",
+   "emb_mpnet.npz": "da9ff86e733b1e249bc8bfd0e36ae5da4061b3735d1e697c2814b815ac7e9a28",
+   "heldout_cues.json": "e013632b10417a5bb098922798783cb3dd5b5df58bed6db2f67c20c19374a5ac",
+   "heldout_vec.npz": "a5fb8762eba85222e49d1b4b1cd30077602bd0e859f72c9e683a19bc326f98fb",
+   "heldout_multi_cues.json": "03da8ba54a6fdef8a3252b578ffee794596927d5fec709db70ff4a4fa1f80071",
+   "heldout_multi_vec.npz": "18642b18a2b4886b2237570b582dd4aa4b7871130d77edc48a221fe7dcefc83e"
+  },
+  "commands": {
+   "m1": "M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --vec-cache emb_mpnet.npz --raw-dir R --system {fl_vectors|fl_default} --rep {1,2,3} [--original]",
+   "m1_dot": "FLUCTLIGHT_EMBEDDING_METRIC=dot M1_THREADS=4 python h2h_mem0.py ... --system fl_vectors ... (after build)",
+   "heldout_cues": "python heldout_cues.py build --locomo locomo10.json --out DIR (both cue files; byte-identical to the files used, sha256 above)",
+   "heldout": "M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --cues heldout_cues.json --vec-cache heldout_vec.npz --raw-dir R --system fl_vectors --rep {1,2,3}",
+   "heldout_multi": "same with --cues heldout_multi_cues.json --vec-cache heldout_multi_vec.npz; scored with python heldout_cues.py score --cues heldout_multi_cues.json RAW.json"
+  },
+  "heldout_vectors": "turn vectors are the M1 cache (emb_mpnet.npz); question vectors were encoded with the same embedder (sentence-transformers multi-qa-mpnet-base-dot-v1, CPU) by the run that tuned the weights; embed_cache.py --cues builds the same kind of cache (not compared bit for bit)",
+  "order": "serial, interleaved: for each (rep, system, cue set) all sides back to back; reps 1 and 3 run before -> after -> after_dot, rep 2 the reverse (after_dot for fl_vectors only); M1 first, then the held-out sets (single, multi) per rep",
+  "reps": 3,
+  "metrics": "hit@5 = gold turn in the top 5 (multi-evidence: any gold turn); write = one experience() per turn (5,882 samples); recall = activate(limit=5) after sleep() (50 per M1 run, 1,071 / 409 per held-out run); sleep = one sleep() per store (10 samples), p50/p95 over the 10 stores of a run; disk = bytes of every file of each store after sleep() and `del b`, summed over the 10 stores",
+  "load_average": "1-min load average at run start: see uptime_before per rep (shared VM)"
+ },
+ "m1": {
+  "fl_vectors": {
+   "para": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 24,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.554,
+       "write_p95_ms": 4.106,
+       "recall_p50_ms": 3.166,
+       "recall_p95_ms": 5.109,
+       "sleep_p50_ms_per_store": 20.854,
+       "sleep_p95_ms_per_store": 25.222,
+       "disk_bytes_total": 8824587,
+       "disk_bytes_conv26": 664891,
+       "wall_s": 16.2,
+       "uptime_before": "15:35:21 up 1 day, 11:11,  0 users,  load average: 4.00, 5.78, 4.23",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 23,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.591,
+       "write_p95_ms": 4.235,
+       "recall_p50_ms": 3.193,
+       "recall_p95_ms": 6.092,
+       "sleep_p50_ms_per_store": 21.094,
+       "sleep_p95_ms_per_store": 30.709,
+       "disk_bytes_total": 8809514,
+       "disk_bytes_conv26": 670180,
+       "wall_s": 16.6,
+       "uptime_before": "15:38:23 up 1 day, 11:14,  0 users,  load average: 2.39, 4.22, 3.89",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 24,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.59,
+       "write_p95_ms": 4.113,
+       "recall_p50_ms": 3.196,
+       "recall_p95_ms": 4.941,
+       "sleep_p50_ms_per_store": 21.511,
+       "sleep_p95_ms_per_store": 27.647,
+       "disk_bytes_total": 8827453,
+       "disk_bytes_conv26": 671610,
+       "wall_s": 16.1,
+       "uptime_before": "15:40:23 up 1 day, 11:16,  0 users,  load average: 1.97, 3.50, 3.67",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 24,
+      "write_p50_ms": 2.59,
+      "write_p95_ms": 4.113,
+      "recall_p50_ms": 3.193,
+      "recall_p95_ms": 5.109,
+      "sleep_p50_ms_per_store": 21.094,
+      "sleep_p95_ms_per_store": 27.647,
+      "disk_bytes_total": 8824587,
+      "disk_bytes_conv26": 670180
+     }
+    },
+    "after": {
+     "label": "CALM, cosine (default)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 22,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.6,
+       "write_p95_ms": 4.16,
+       "recall_p50_ms": 0.274,
+       "recall_p95_ms": 0.562,
+       "sleep_p50_ms_per_store": 22.471,
+       "sleep_p95_ms_per_store": 25.396,
+       "disk_bytes_total": 8830663,
+       "disk_bytes_conv26": 672610,
+       "wall_s": 16.2,
+       "uptime_before": "15:35:37 up 1 day, 11:11,  0 users,  load average: 3.79, 5.64, 4.21",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 22,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.596,
+       "write_p95_ms": 4.207,
+       "recall_p50_ms": 0.268,
+       "recall_p95_ms": 0.575,
+       "sleep_p50_ms_per_store": 23.13,
+       "sleep_p95_ms_per_store": 25.842,
+       "disk_bytes_total": 8814236,
+       "disk_bytes_conv26": 671356,
+       "wall_s": 16.4,
+       "uptime_before": "15:38:07 up 1 day, 11:14,  0 users,  load average: 2.79, 4.38, 3.93",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 22,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.601,
+       "write_p95_ms": 4.261,
+       "recall_p50_ms": 0.266,
+       "recall_p95_ms": 0.549,
+       "sleep_p50_ms_per_store": 22.351,
+       "sleep_p95_ms_per_store": 24.971,
+       "disk_bytes_total": 8819965,
+       "disk_bytes_conv26": 672378,
+       "wall_s": 16.5,
+       "uptime_before": "15:40:39 up 1 day, 11:16,  0 users,  load average: 1.96, 3.43, 3.64",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 22,
+      "write_p50_ms": 2.6,
+      "write_p95_ms": 4.207,
+      "recall_p50_ms": 0.268,
+      "recall_p95_ms": 0.562,
+      "sleep_p50_ms_per_store": 22.471,
+      "sleep_p95_ms_per_store": 25.396,
+      "disk_bytes_total": 8819965,
+      "disk_bytes_conv26": 672378
+     }
+    },
+    "after_dot": {
+     "label": "CALM, dot (fl_vectors_calm_dot)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 23,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.63,
+       "write_p95_ms": 4.234,
+       "recall_p50_ms": 0.26,
+       "recall_p95_ms": 0.535,
+       "sleep_p50_ms_per_store": 20.996,
+       "sleep_p95_ms_per_store": 30.109,
+       "disk_bytes_total": 8827435,
+       "disk_bytes_conv26": 673062,
+       "wall_s": 16.4,
+       "uptime_before": "15:35:53 up 1 day, 11:12,  0 users,  load average: 3.38, 5.46, 4.17",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 23,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.61,
+       "write_p95_ms": 4.16,
+       "recall_p50_ms": 0.262,
+       "recall_p95_ms": 0.552,
+       "sleep_p50_ms_per_store": 22.454,
+       "sleep_p95_ms_per_store": 25.574,
+       "disk_bytes_total": 8832919,
+       "disk_bytes_conv26": 670905,
+       "wall_s": 16.2,
+       "uptime_before": "15:37:50 up 1 day, 11:14,  0 users,  load average: 3.03, 4.51, 3.97",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 23,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.631,
+       "write_p95_ms": 4.167,
+       "recall_p50_ms": 0.264,
+       "recall_p95_ms": 0.52,
+       "sleep_p50_ms_per_store": 20.172,
+       "sleep_p95_ms_per_store": 25.714,
+       "disk_bytes_total": 8818876,
+       "disk_bytes_conv26": 670129,
+       "wall_s": 16.2,
+       "uptime_before": "15:40:56 up 1 day, 11:17,  0 users,  load average: 1.99, 3.33, 3.60",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 23,
+      "write_p50_ms": 2.63,
+      "write_p95_ms": 4.167,
+      "recall_p50_ms": 0.262,
+      "recall_p95_ms": 0.535,
+      "sleep_p50_ms_per_store": 20.996,
+      "sleep_p95_ms_per_store": 25.714,
+      "disk_bytes_total": 8827435,
+      "disk_bytes_conv26": 670905
+     }
+    }
+   },
+   "orig": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 25,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.533,
+       "write_p95_ms": 4.012,
+       "recall_p50_ms": 4.135,
+       "recall_p95_ms": 5.683,
+       "sleep_p50_ms_per_store": 22.606,
+       "sleep_p95_ms_per_store": 33.22,
+       "disk_bytes_total": 8819473,
+       "disk_bytes_conv26": 670653,
+       "wall_s": 16.0,
+       "uptime_before": "15:36:10 up 1 day, 11:12,  0 users,  load average: 2.98, 5.24, 4.12",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 22,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.645,
+       "write_p95_ms": 4.366,
+       "recall_p50_ms": 4.253,
+       "recall_p95_ms": 6.431,
+       "sleep_p50_ms_per_store": 21.276,
+       "sleep_p95_ms_per_store": 26.832,
+       "disk_bytes_total": 8815795,
+       "disk_bytes_conv26": 671652,
+       "wall_s": 16.6,
+       "uptime_before": "15:39:14 up 1 day, 11:15,  0 users,  load average: 2.62, 4.01, 3.83",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 23,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.561,
+       "write_p95_ms": 4.064,
+       "recall_p50_ms": 4.191,
+       "recall_p95_ms": 5.84,
+       "sleep_p50_ms_per_store": 21.991,
+       "sleep_p95_ms_per_store": 25.204,
+       "disk_bytes_total": 8829847,
+       "disk_bytes_conv26": 671826,
+       "wall_s": 16.0,
+       "uptime_before": "15:41:12 up 1 day, 11:17,  0 users,  load average: 2.15, 3.30, 3.59",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 23,
+      "write_p50_ms": 2.561,
+      "write_p95_ms": 4.064,
+      "recall_p50_ms": 4.191,
+      "recall_p95_ms": 5.84,
+      "sleep_p50_ms_per_store": 21.991,
+      "sleep_p95_ms_per_store": 26.832,
+      "disk_bytes_total": 8819473,
+      "disk_bytes_conv26": 671652
+     }
+    },
+    "after": {
+     "label": "CALM, cosine (default)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 36,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.557,
+       "write_p95_ms": 4.134,
+       "recall_p50_ms": 0.293,
+       "recall_p95_ms": 0.572,
+       "sleep_p50_ms_per_store": 22.297,
+       "sleep_p95_ms_per_store": 25.313,
+       "disk_bytes_total": 8823517,
+       "disk_bytes_conv26": 671618,
+       "wall_s": 16.0,
+       "uptime_before": "15:36:26 up 1 day, 11:12,  0 users,  load average: 2.62, 5.04, 4.08",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 36,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.676,
+       "write_p95_ms": 4.541,
+       "recall_p50_ms": 0.279,
+       "recall_p95_ms": 0.604,
+       "sleep_p50_ms_per_store": 21.676,
+       "sleep_p95_ms_per_store": 27.724,
+       "disk_bytes_total": 8823004,
+       "disk_bytes_conv26": 672118,
+       "wall_s": 16.8,
+       "uptime_before": "15:38:57 up 1 day, 11:15,  0 users,  load average: 2.70, 4.10, 3.86",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 36,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.562,
+       "write_p95_ms": 4.142,
+       "recall_p50_ms": 0.285,
+       "recall_p95_ms": 0.588,
+       "sleep_p50_ms_per_store": 21.461,
+       "sleep_p95_ms_per_store": 25.911,
+       "disk_bytes_total": 8823636,
+       "disk_bytes_conv26": 671038,
+       "wall_s": 16.2,
+       "uptime_before": "15:41:28 up 1 day, 11:17,  0 users,  load average: 2.27, 3.27, 3.57",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 36,
+      "write_p50_ms": 2.562,
+      "write_p95_ms": 4.142,
+      "recall_p50_ms": 0.285,
+      "recall_p95_ms": 0.588,
+      "sleep_p50_ms_per_store": 21.676,
+      "sleep_p95_ms_per_store": 25.911,
+      "disk_bytes_total": 8823517,
+      "disk_bytes_conv26": 671618
+     }
+    },
+    "after_dot": {
+     "label": "CALM, dot (fl_vectors_calm_dot)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 38,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.59,
+       "write_p95_ms": 4.135,
+       "recall_p50_ms": 0.293,
+       "recall_p95_ms": 0.591,
+       "sleep_p50_ms_per_store": 23.735,
+       "sleep_p95_ms_per_store": 28.751,
+       "disk_bytes_total": 8815761,
+       "disk_bytes_conv26": 671105,
+       "wall_s": 16.0,
+       "uptime_before": "15:36:42 up 1 day, 11:12,  0 users,  load average: 2.40, 4.88, 4.04",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 38,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.622,
+       "write_p95_ms": 4.43,
+       "recall_p50_ms": 0.291,
+       "recall_p95_ms": 0.574,
+       "sleep_p50_ms_per_store": 21.699,
+       "sleep_p95_ms_per_store": 46.168,
+       "disk_bytes_total": 8823175,
+       "disk_bytes_conv26": 671985,
+       "wall_s": 16.6,
+       "uptime_before": "15:38:40 up 1 day, 11:14,  0 users,  load average: 2.72, 4.17, 3.88",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 38,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.596,
+       "write_p95_ms": 4.314,
+       "recall_p50_ms": 0.286,
+       "recall_p95_ms": 0.585,
+       "sleep_p50_ms_per_store": 21.896,
+       "sleep_p95_ms_per_store": 29.936,
+       "disk_bytes_total": 8824671,
+       "disk_bytes_conv26": 669559,
+       "wall_s": 16.5,
+       "uptime_before": "15:41:45 up 1 day, 11:18,  0 users,  load average: 2.57, 3.29, 3.57",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after_dot/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 38,
+      "write_p50_ms": 2.596,
+      "write_p95_ms": 4.314,
+      "recall_p50_ms": 0.291,
+      "recall_p95_ms": 0.585,
+      "sleep_p50_ms_per_store": 21.896,
+      "sleep_p95_ms_per_store": 29.936,
+      "disk_bytes_total": 8823175,
+      "disk_bytes_conv26": 671105
+     }
+    }
+   }
+  },
+  "fl_default": {
+   "para": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.992,
+       "write_p95_ms": 3.578,
+       "recall_p50_ms": 1.374,
+       "recall_p95_ms": 2.856,
+       "sleep_p50_ms_per_store": 16.527,
+       "sleep_p95_ms_per_store": 21.509,
+       "disk_bytes_total": 3844421,
+       "disk_bytes_conv26": 316076,
+       "wall_s": 12.6,
+       "uptime_before": "15:36:58 up 1 day, 11:13,  0 users,  load average: 2.32, 4.74, 4.00",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.982,
+       "write_p95_ms": 3.738,
+       "recall_p50_ms": 1.399,
+       "recall_p95_ms": 2.871,
+       "sleep_p50_ms_per_store": 16.852,
+       "sleep_p95_ms_per_store": 24.676,
+       "disk_bytes_total": 3849563,
+       "disk_bytes_conv26": 315024,
+       "wall_s": 13.1,
+       "uptime_before": "15:39:43 up 1 day, 11:16,  0 users,  load average: 2.12, 3.75, 3.75",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.973,
+       "write_p95_ms": 3.49,
+       "recall_p50_ms": 1.418,
+       "recall_p95_ms": 3.429,
+       "sleep_p50_ms_per_store": 16.388,
+       "sleep_p95_ms_per_store": 29.201,
+       "disk_bytes_total": 3829307,
+       "disk_bytes_conv26": 314909,
+       "wall_s": 12.6,
+       "uptime_before": "15:42:01 up 1 day, 11:18,  0 users,  load average: 2.50, 3.22, 3.54",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 0,
+      "write_p50_ms": 1.982,
+      "write_p95_ms": 3.578,
+      "recall_p50_ms": 1.399,
+      "recall_p95_ms": 2.871,
+      "sleep_p50_ms_per_store": 16.527,
+      "sleep_p95_ms_per_store": 24.676,
+      "disk_bytes_total": 3844421,
+      "disk_bytes_conv26": 315024
+     }
+    },
+    "after": {
+     "label": "CALM, cosine (default)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.97,
+       "write_p95_ms": 3.465,
+       "recall_p50_ms": 1.358,
+       "recall_p95_ms": 3.176,
+       "sleep_p50_ms_per_store": 15.892,
+       "sleep_p95_ms_per_store": 22.437,
+       "disk_bytes_total": 3838165,
+       "disk_bytes_conv26": 316899,
+       "wall_s": 12.6,
+       "uptime_before": "15:37:11 up 1 day, 11:13,  0 users,  load average: 2.70, 4.70, 4.00",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.99,
+       "write_p95_ms": 3.611,
+       "recall_p50_ms": 1.48,
+       "recall_p95_ms": 3.024,
+       "sleep_p50_ms_per_store": 16.478,
+       "sleep_p95_ms_per_store": 21.839,
+       "disk_bytes_total": 3846627,
+       "disk_bytes_conv26": 315709,
+       "wall_s": 12.5,
+       "uptime_before": "15:39:31 up 1 day, 11:15,  0 users,  load average: 2.23, 3.83, 3.78",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 0,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.953,
+       "write_p95_ms": 3.515,
+       "recall_p50_ms": 1.402,
+       "recall_p95_ms": 3.925,
+       "sleep_p50_ms_per_store": 15.223,
+       "sleep_p95_ms_per_store": 20.576,
+       "disk_bytes_total": 3847845,
+       "disk_bytes_conv26": 316354,
+       "wall_s": 12.4,
+       "uptime_before": "15:42:14 up 1 day, 11:18,  0 users,  load average: 2.50, 3.20, 3.53",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 0,
+      "write_p50_ms": 1.97,
+      "write_p95_ms": 3.515,
+      "recall_p50_ms": 1.402,
+      "recall_p95_ms": 3.176,
+      "sleep_p50_ms_per_store": 15.892,
+      "sleep_p95_ms_per_store": 21.839,
+      "disk_bytes_total": 3846627,
+      "disk_bytes_conv26": 316354
+     }
+    }
+   },
+   "orig": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 17,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.969,
+       "write_p95_ms": 3.525,
+       "recall_p50_ms": 2.409,
+       "recall_p95_ms": 3.281,
+       "sleep_p50_ms_per_store": 16.043,
+       "sleep_p95_ms_per_store": 25.341,
+       "disk_bytes_total": 3845069,
+       "disk_bytes_conv26": 315432,
+       "wall_s": 12.7,
+       "uptime_before": "15:37:24 up 1 day, 11:13,  0 users,  load average: 2.59, 4.61, 3.98",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 13,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 2.008,
+       "write_p95_ms": 3.605,
+       "recall_p50_ms": 2.423,
+       "recall_p95_ms": 4.193,
+       "sleep_p50_ms_per_store": 15.643,
+       "sleep_p95_ms_per_store": 20.237,
+       "disk_bytes_total": 3839171,
+       "disk_bytes_conv26": 315552,
+       "wall_s": 12.9,
+       "uptime_before": "15:40:10 up 1 day, 11:16,  0 users,  load average: 1.89, 3.56, 3.69",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 14,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.937,
+       "write_p95_ms": 3.528,
+       "recall_p50_ms": 2.404,
+       "recall_p95_ms": 3.454,
+       "sleep_p50_ms_per_store": 15.735,
+       "sleep_p95_ms_per_store": 23.692,
+       "disk_bytes_total": 3833358,
+       "disk_bytes_conv26": 315601,
+       "wall_s": 12.4,
+       "uptime_before": "15:42:27 up 1 day, 11:18,  0 users,  load average: 2.39, 3.14, 3.51",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/before/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 14,
+      "write_p50_ms": 1.969,
+      "write_p95_ms": 3.528,
+      "recall_p50_ms": 2.409,
+      "recall_p95_ms": 3.454,
+      "sleep_p50_ms_per_store": 15.735,
+      "sleep_p95_ms_per_store": 23.692,
+      "disk_bytes_total": 3839171,
+      "disk_bytes_conv26": 315552
+     }
+    },
+    "after": {
+     "label": "CALM, cosine (default)",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 14,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.986,
+       "write_p95_ms": 3.849,
+       "recall_p50_ms": 2.535,
+       "recall_p95_ms": 3.635,
+       "sleep_p50_ms_per_store": 17.302,
+       "sleep_p95_ms_per_store": 21.401,
+       "disk_bytes_total": 3839000,
+       "disk_bytes_conv26": 315698,
+       "wall_s": 13.1,
+       "uptime_before": "15:37:37 up 1 day, 11:13,  0 users,  load average: 2.46, 4.48, 3.95",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 13,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.963,
+       "write_p95_ms": 3.596,
+       "recall_p50_ms": 2.436,
+       "recall_p95_ms": 4.034,
+       "sleep_p50_ms_per_store": 16.621,
+       "sleep_p95_ms_per_store": 22.703,
+       "disk_bytes_total": 3844047,
+       "disk_bytes_conv26": 316011,
+       "wall_s": 12.8,
+       "uptime_before": "15:39:57 up 1 day, 11:16,  0 users,  load average: 1.95, 3.63, 3.71",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 14,
+       "n_cues": 50,
+       "n_writes": 5882,
+       "write_p50_ms": 1.947,
+       "write_p95_ms": 3.491,
+       "recall_p50_ms": 2.432,
+       "recall_p95_ms": 3.786,
+       "sleep_p50_ms_per_store": 15.613,
+       "sleep_p95_ms_per_store": 57.871,
+       "disk_bytes_total": 3842890,
+       "disk_bytes_conv26": 316825,
+       "wall_s": 12.4,
+       "uptime_before": "15:42:39 up 1 day, 11:18,  0 users,  load average: 2.40, 3.12, 3.50",
+       "versions": {
+        "fluctlightdb": "0.5.24",
+        "fluctlightdb-native": "0.5.24"
+       },
+       "file": "m1/after/fl_default__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 14,
+      "write_p50_ms": 1.963,
+      "write_p95_ms": 3.596,
+      "recall_p50_ms": 2.436,
+      "recall_p95_ms": 3.786,
+      "sleep_p50_ms_per_store": 16.621,
+      "sleep_p95_ms_per_store": 22.703,
+      "disk_bytes_total": 3842890,
+      "disk_bytes_conv26": 316011
+     }
+    }
+   }
+  }
+ },
+ "heldout": {
+  "single": {
+   "before": {
+    "label": "main",
+    "n": {
+     "dev": 529,
+     "test": 542
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 582,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.594,
+      "write_p95_ms": 4.281,
+      "recall_p50_ms": 4.095,
+      "recall_p95_ms": 5.806,
+      "sleep_p50_ms_per_store": 20.636,
+      "sleep_p95_ms_per_store": 24.61,
+      "disk_bytes_total": 8829375,
+      "wall_s": 20.7,
+      "uptime_before": "15:42:52 up 1 day, 11:19,  0 users,  load average: 2.52, 3.11, 3.49",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 285,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 73,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 207,
+        "n": 369
+       },
+       "test": {
+        "hit": 297,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 88,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 4,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 205,
+        "n": 375
+       }
+      },
+      "hit_dev": 285,
+      "hit_test": 297,
+      "file": "heldout/single/before/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 584,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.612,
+      "write_p95_ms": 4.298,
+      "recall_p50_ms": 4.085,
+      "recall_p95_ms": 5.707,
+      "sleep_p50_ms_per_store": 22.771,
+      "sleep_p95_ms_per_store": 30.465,
+      "disk_bytes_total": 8823580,
+      "wall_s": 21.1,
+      "uptime_before": "15:45:10 up 1 day, 11:21,  0 users,  load average: 2.76, 2.92, 3.36",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 284,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 72,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 207,
+        "n": 369
+       },
+       "test": {
+        "hit": 300,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 90,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 4,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 206,
+        "n": 375
+       }
+      },
+      "hit_dev": 284,
+      "hit_test": 300,
+      "file": "heldout/single/before/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 583,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.631,
+      "write_p95_ms": 4.193,
+      "recall_p50_ms": 4.056,
+      "recall_p95_ms": 5.525,
+      "sleep_p50_ms_per_store": 23.452,
+      "sleep_p95_ms_per_store": 26.023,
+      "disk_bytes_total": 8829391,
+      "wall_s": 20.8,
+      "uptime_before": "15:46:24 up 1 day, 11:22,  0 users,  load average: 3.50, 3.07, 3.37",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 285,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 73,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 207,
+        "n": 369
+       },
+       "test": {
+        "hit": 298,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 89,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 4,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 205,
+        "n": 375
+       }
+      },
+      "hit_dev": 285,
+      "hit_test": 298,
+      "file": "heldout/single/before/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 285,
+     "hit_test": 298,
+     "write_p50_ms": 2.612,
+     "recall_p50_ms": 4.085,
+     "recall_p95_ms": 5.707,
+     "sleep_p50_ms_per_store": 22.771,
+     "disk_bytes_total": 8829375
+    }
+   },
+   "after": {
+    "label": "CALM, cosine (default)",
+    "n": {
+     "dev": 529,
+     "test": 542
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 754,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.554,
+      "write_p95_ms": 4.142,
+      "recall_p50_ms": 0.246,
+      "recall_p95_ms": 0.309,
+      "sleep_p50_ms_per_store": 21.25,
+      "sleep_p95_ms_per_store": 24.1,
+      "disk_bytes_total": 8817845,
+      "wall_s": 16.2,
+      "uptime_before": "15:43:13 up 1 day, 11:19,  0 users,  load average: 2.57, 3.09, 3.47",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 375,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 92,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 272,
+        "n": 369
+       },
+       "test": {
+        "hit": 379,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 103,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 271,
+        "n": 375
+       }
+      },
+      "hit_dev": 375,
+      "hit_test": 379,
+      "file": "heldout/single/after/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 754,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.582,
+      "write_p95_ms": 4.187,
+      "recall_p50_ms": 0.25,
+      "recall_p95_ms": 0.393,
+      "sleep_p50_ms_per_store": 22.472,
+      "sleep_p95_ms_per_store": 32.626,
+      "disk_bytes_total": 8829433,
+      "wall_s": 16.5,
+      "uptime_before": "15:44:53 up 1 day, 11:21,  0 users,  load average: 2.98, 2.97, 3.38",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 375,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 92,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 272,
+        "n": 369
+       },
+       "test": {
+        "hit": 379,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 103,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 271,
+        "n": 375
+       }
+      },
+      "hit_dev": 375,
+      "hit_test": 379,
+      "file": "heldout/single/after/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 753,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.633,
+      "write_p95_ms": 4.232,
+      "recall_p50_ms": 0.245,
+      "recall_p95_ms": 0.313,
+      "sleep_p50_ms_per_store": 22.609,
+      "sleep_p95_ms_per_store": 27.195,
+      "disk_bytes_total": 8829457,
+      "wall_s": 16.7,
+      "uptime_before": "15:46:45 up 1 day, 11:23,  0 users,  load average: 2.80, 2.93, 3.32",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 375,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 92,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 272,
+        "n": 369
+       },
+       "test": {
+        "hit": 378,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 103,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 270,
+        "n": 375
+       }
+      },
+      "hit_dev": 375,
+      "hit_test": 378,
+      "file": "heldout/single/after/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 375,
+     "hit_test": 379,
+     "write_p50_ms": 2.582,
+     "recall_p50_ms": 0.246,
+     "recall_p95_ms": 0.313,
+     "sleep_p50_ms_per_store": 22.472,
+     "disk_bytes_total": 8829433
+    }
+   },
+   "after_dot": {
+    "label": "CALM, dot (fl_vectors_calm_dot)",
+    "n": {
+     "dev": 529,
+     "test": 542
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 788,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.527,
+      "write_p95_ms": 4.105,
+      "recall_p50_ms": 0.241,
+      "recall_p95_ms": 0.356,
+      "sleep_p50_ms_per_store": 21.165,
+      "sleep_p95_ms_per_store": 34.49,
+      "disk_bytes_total": 8823767,
+      "wall_s": 16.1,
+      "uptime_before": "15:43:29 up 1 day, 11:19,  0 users,  load average: 2.53, 3.05, 3.45",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 391,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 100,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 280,
+        "n": 369
+       },
+       "test": {
+        "hit": 397,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 106,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 286,
+        "n": 375
+       }
+      },
+      "hit_dev": 391,
+      "hit_test": 397,
+      "file": "heldout/single/after_dot/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 787,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.574,
+      "write_p95_ms": 4.149,
+      "recall_p50_ms": 0.248,
+      "recall_p95_ms": 0.315,
+      "sleep_p50_ms_per_store": 22.72,
+      "sleep_p95_ms_per_store": 27.316,
+      "disk_bytes_total": 8823733,
+      "wall_s": 16.4,
+      "uptime_before": "15:44:37 up 1 day, 11:20,  0 users,  load average: 2.64, 2.92, 3.37",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 391,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 1,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 99,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 281,
+        "n": 369
+       },
+       "test": {
+        "hit": 396,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 105,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 286,
+        "n": 375
+       }
+      },
+      "hit_dev": 391,
+      "hit_test": 396,
+      "file": "heldout/single/after_dot/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 788,
+      "n_cues": 1071,
+      "n_writes": 5882,
+      "write_p50_ms": 2.758,
+      "write_p95_ms": 5.077,
+      "recall_p50_ms": 0.246,
+      "recall_p95_ms": 0.315,
+      "sleep_p50_ms_per_store": 23.279,
+      "sleep_p95_ms_per_store": 31.491,
+      "disk_bytes_total": 8817509,
+      "wall_s": 17.9,
+      "uptime_before": "15:47:02 up 1 day, 11:23,  0 users,  load average: 3.05, 2.99, 3.33",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 392,
+        "n": 529
+       },
+       "dev_cat1": {
+        "hit": 2,
+        "n": 5
+       },
+       "dev_cat2": {
+        "hit": 100,
+        "n": 129
+       },
+       "dev_cat3": {
+        "hit": 10,
+        "n": 26
+       },
+       "dev_cat4": {
+        "hit": 280,
+        "n": 369
+       },
+       "test": {
+        "hit": 396,
+        "n": 542
+       },
+       "test_cat2": {
+        "hit": 105,
+        "n": 151
+       },
+       "test_cat3": {
+        "hit": 5,
+        "n": 16
+       },
+       "test_cat4": {
+        "hit": 286,
+        "n": 375
+       }
+      },
+      "hit_dev": 392,
+      "hit_test": 396,
+      "file": "heldout/single/after_dot/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 391,
+     "hit_test": 396,
+     "write_p50_ms": 2.574,
+     "recall_p50_ms": 0.246,
+     "recall_p95_ms": 0.315,
+     "sleep_p50_ms_per_store": 22.72,
+     "disk_bytes_total": 8823733
+    }
+   }
+  },
+  "multi": {
+   "before": {
+    "label": "main",
+    "n": {
+     "dev": 208,
+     "test": 201
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 102,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.557,
+      "write_p95_ms": 4.262,
+      "recall_p50_ms": 3.998,
+      "recall_p95_ms": 5.29,
+      "sleep_p50_ms_per_store": 22.458,
+      "sleep_p95_ms_per_store": 25.603,
+      "disk_bytes_total": 8835282,
+      "wall_s": 17.8,
+      "uptime_before": "15:43:46 up 1 day, 11:20,  0 users,  load average: 2.15, 2.93, 3.41",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 101,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 60,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 23,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 14,
+        "n": 24
+       },
+       "test": {
+        "hit": 92,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 59,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 9,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 101,
+      "hit_test": 92,
+      "file": "heldout/multi/before/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 100,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.703,
+      "write_p95_ms": 4.967,
+      "recall_p50_ms": 4.003,
+      "recall_p95_ms": 5.613,
+      "sleep_p50_ms_per_store": 23.761,
+      "sleep_p95_ms_per_store": 29.149,
+      "disk_bytes_total": 8829104,
+      "wall_s": 19.1,
+      "uptime_before": "15:46:05 up 1 day, 11:22,  0 users,  load average: 3.12, 2.98, 3.35",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 100,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 59,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 23,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 14,
+        "n": 24
+       },
+       "test": {
+        "hit": 91,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 59,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 9,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 15,
+        "n": 22
+       }
+      },
+      "hit_dev": 100,
+      "hit_test": 91,
+      "file": "heldout/multi/before/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 100,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 3.019,
+      "write_p95_ms": 5.691,
+      "recall_p50_ms": 4.09,
+      "recall_p95_ms": 6.162,
+      "sleep_p50_ms_per_store": 27.939,
+      "sleep_p95_ms_per_store": 38.272,
+      "disk_bytes_total": 8804296,
+      "wall_s": 21.0,
+      "uptime_before": "15:47:20 up 1 day, 11:23,  0 users,  load average: 3.37, 3.06, 3.35",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 100,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 59,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 23,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 4,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 14,
+        "n": 24
+       },
+       "test": {
+        "hit": 89,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 58,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 9,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 14,
+        "n": 22
+       }
+      },
+      "hit_dev": 100,
+      "hit_test": 89,
+      "file": "heldout/multi/before/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 100,
+     "hit_test": 91,
+     "write_p50_ms": 2.703,
+     "recall_p50_ms": 4.003,
+     "recall_p95_ms": 5.613,
+     "sleep_p50_ms_per_store": 23.761,
+     "disk_bytes_total": 8829104
+    }
+   },
+   "after": {
+    "label": "CALM, cosine (default)",
+    "n": {
+     "dev": 208,
+     "test": 201
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 150,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.599,
+      "write_p95_ms": 4.166,
+      "recall_p50_ms": 0.241,
+      "recall_p95_ms": 0.359,
+      "sleep_p50_ms_per_store": 20.975,
+      "sleep_p95_ms_per_store": 24.446,
+      "disk_bytes_total": 8812708,
+      "wall_s": 16.3,
+      "uptime_before": "15:44:04 up 1 day, 11:20,  0 users,  load average: 1.98, 2.85, 3.37",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 131,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 86,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 20,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 7,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 111,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 77,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 10,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 131,
+      "hit_test": 111,
+      "file": "heldout/multi/after/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 150,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.663,
+      "write_p95_ms": 4.209,
+      "recall_p50_ms": 0.259,
+      "recall_p95_ms": 0.405,
+      "sleep_p50_ms_per_store": 23.671,
+      "sleep_p95_ms_per_store": 26.521,
+      "disk_bytes_total": 8829381,
+      "wall_s": 16.8,
+      "uptime_before": "15:45:48 up 1 day, 11:22,  0 users,  load average: 3.01, 2.96, 3.35",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 131,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 86,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 20,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 7,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 111,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 77,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 10,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 131,
+      "hit_test": 111,
+      "file": "heldout/multi/after/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 150,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 3.02,
+      "write_p95_ms": 5.768,
+      "recall_p50_ms": 0.247,
+      "recall_p95_ms": 0.441,
+      "sleep_p50_ms_per_store": 22.987,
+      "sleep_p95_ms_per_store": 36.371,
+      "disk_bytes_total": 8817806,
+      "wall_s": 19.3,
+      "uptime_before": "15:47:42 up 1 day, 11:23,  0 users,  load average: 6.49, 3.77, 3.57",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 131,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 86,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 20,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 7,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 111,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 77,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 8,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 10,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 131,
+      "hit_test": 111,
+      "file": "heldout/multi/after/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 131,
+     "hit_test": 111,
+     "write_p50_ms": 2.663,
+     "recall_p50_ms": 0.247,
+     "recall_p95_ms": 0.405,
+     "sleep_p50_ms_per_store": 22.987,
+     "disk_bytes_total": 8817806
+    }
+   },
+   "after_dot": {
+    "label": "CALM, dot (fl_vectors_calm_dot)",
+    "n": {
+     "dev": 208,
+     "test": 201
+    },
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 168,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.583,
+      "write_p95_ms": 4.359,
+      "recall_p50_ms": 0.248,
+      "recall_p95_ms": 0.337,
+      "sleep_p50_ms_per_store": 23.245,
+      "sleep_p95_ms_per_store": 29.279,
+      "disk_bytes_total": 8829532,
+      "wall_s": 16.4,
+      "uptime_before": "15:44:20 up 1 day, 11:20,  0 users,  load average: 2.73, 2.95, 3.39",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 137,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 89,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 22,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 8,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 124,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 88,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 7,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 13,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 137,
+      "hit_test": 124,
+      "file": "heldout/multi/after_dot/fl_vectors__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 168,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.631,
+      "write_p95_ms": 4.251,
+      "recall_p50_ms": 0.241,
+      "recall_p95_ms": 0.308,
+      "sleep_p50_ms_per_store": 22.429,
+      "sleep_p95_ms_per_store": 26.86,
+      "disk_bytes_total": 8829265,
+      "wall_s": 16.5,
+      "uptime_before": "15:45:31 up 1 day, 11:21,  0 users,  load average: 3.11, 2.98, 3.37",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 138,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 90,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 22,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 8,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 124,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 88,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 7,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 13,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 138,
+      "hit_test": 124,
+      "file": "heldout/multi/after_dot/fl_vectors__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 168,
+      "n_cues": 409,
+      "n_writes": 5882,
+      "write_p50_ms": 2.879,
+      "write_p95_ms": 4.958,
+      "recall_p50_ms": 0.245,
+      "recall_p95_ms": 0.353,
+      "sleep_p50_ms_per_store": 22.33,
+      "sleep_p95_ms_per_store": 38.916,
+      "disk_bytes_total": 8818687,
+      "wall_s": 18.0,
+      "uptime_before": "15:48:01 up 1 day, 11:24,  0 users,  load average: 8.12, 4.33, 3.77",
+      "versions": {
+       "fluctlightdb": "0.5.24",
+       "fluctlightdb-native": "0.5.24"
+      },
+      "hits": {
+       "dev": {
+        "hit": 138,
+        "n": 208
+       },
+       "dev_cat1": {
+        "hit": 90,
+        "n": 132
+       },
+       "dev_cat2": {
+        "hit": 22,
+        "n": 30
+       },
+       "dev_cat3": {
+        "hit": 8,
+        "n": 22
+       },
+       "dev_cat4": {
+        "hit": 18,
+        "n": 24
+       },
+       "test": {
+        "hit": 124,
+        "n": 201
+       },
+       "test_cat1": {
+        "hit": 88,
+        "n": 144
+       },
+       "test_cat2": {
+        "hit": 7,
+        "n": 10
+       },
+       "test_cat3": {
+        "hit": 13,
+        "n": 25
+       },
+       "test_cat4": {
+        "hit": 16,
+        "n": 22
+       }
+      },
+      "hit_dev": 138,
+      "hit_test": 124,
+      "file": "heldout/multi/after_dot/fl_vectors__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_dev": 138,
+     "hit_test": 124,
+     "write_p50_ms": 2.631,
+     "recall_p50_ms": 0.245,
+     "recall_p95_ms": 0.337,
+     "sleep_p50_ms_per_store": 22.429,
+     "disk_bytes_total": 8829265
+    }
+   }
+  }
+ },
+ "offline_reference": {
+  "what": "the same formula in numpy over the same cached vectors and the same BM25 / speaker components, ranked with a stable sort; neighbours along the whole conversation (the harness writes every turn of a store with one context, so each store is one stream) and, for comparison, along LoCoMo sessions",
+  "rows": {
+   "in-scope cos stream nb": {
+    "m1_para": 22,
+    "m1_orig": 36,
+    "ho_dev": 375,
+    "ho_dev_ablate": 62,
+    "ho_test": 379,
+    "ho_test_ablate": 61,
+    "ho_dev_multi": 131,
+    "ho_test_multi": 111
+   },
+   "in-scope dot stream nb": {
+    "m1_para": 23,
+    "m1_orig": 38,
+    "ho_dev": 392,
+    "ho_dev_ablate": 74,
+    "ho_test": 397,
+    "ho_test_ablate": 79,
+    "ho_dev_multi": 138,
+    "ho_test_multi": 124
+   },
+   "in-scope cos session nb": {
+    "m1_para": 22,
+    "m1_orig": 36,
+    "ho_dev": 377,
+    "ho_dev_ablate": 62,
+    "ho_test": 381,
+    "ho_test_ablate": 61,
+    "ho_dev_multi": 128,
+    "ho_test_multi": 111
+   },
+   "in-scope dot session nb": {
+    "m1_para": 23,
+    "m1_orig": 39,
+    "ho_dev": 396,
+    "ho_dev_ablate": 74,
+    "ho_test": 403,
+    "ho_test_ablate": 79,
+    "ho_dev_multi": 135,
+    "ho_test_multi": 127
+   },
+   "in-scope cos stream nb, a=0": {
+    "m1_para": 21,
+    "m1_orig": 29,
+    "ho_dev": 342,
+    "ho_dev_ablate": 41,
+    "ho_test": 346,
+    "ho_test_ablate": 37,
+    "ho_dev_multi": 120,
+    "ho_test_multi": 110
+   },
+   "in-scope dot stream nb, a=0": {
+    "m1_para": 20,
+    "m1_orig": 33,
+    "ho_dev": 363,
+    "ho_dev_ablate": 57,
+    "ho_test": 374,
+    "ho_test_ablate": 53,
+    "ho_dev_multi": 129,
+    "ho_test_multi": 123
+   },
+   "dense cos only": {
+    "m1_para": 26,
+    "m1_orig": 20,
+    "ho_dev": 207,
+    "ho_dev_ablate": 70,
+    "ho_test": 225,
+    "ho_test_ablate": 65,
+    "ho_dev_multi": 84,
+    "ho_test_multi": 69
+   },
+   "dense dot only": {
+    "m1_para": 25,
+    "m1_orig": 23,
+    "ho_dev": 266,
+    "ho_dev_ablate": 80,
+    "ho_test": 274,
+    "ho_test_ablate": 84,
+    "ho_dev_multi": 108,
+    "ho_test_multi": 101
+   }
+  },
+  "n": {
+   "m1_para": 50,
+   "m1_orig": 50,
+   "ho_dev": 529,
+   "ho_dev_ablate": 361,
+   "ho_test": 542,
+   "ho_test_ablate": 345,
+   "ho_dev_multi": 208,
+   "ho_test_multi": 201
+  },
+  "note": "computed from the component scores cached by the run that chose the weights (not in this repository); 'a=0' drops the neighbour lane; 'dense ... only' ranks by the vector similarity alone; ho_*_ablate rows are that run's zero-overlap stress set, not run through the harness here",
+  "lanes": {
+   "what": "lane ablation, same offline evaluation, neighbours along the whole conversation; weights as in CALM (BM25 2 with gate 8, speaker 0.5, neighbour 0.3); hit@5 counts",
+   "rows": [
+    {
+     "metric": "cos",
+     "lanes": "dense",
+     "P": {
+      "m": "cos"
+     },
+     "r": {
+      "m1_para": 26,
+      "m1_orig": 20,
+      "ho_dev": 207,
+      "ho_test": 225,
+      "ho_dev_multi": 84,
+      "ho_test_multi": 69
+     }
+    },
+    {
+     "metric": "cos",
+     "lanes": "dense + bm25",
+     "P": {
+      "m": "cos",
+      "wl": 2,
+      "tau": 8
+     },
+     "r": {
+      "m1_para": 21,
+      "m1_orig": 29,
+      "ho_dev": 338,
+      "ho_test": 340,
+      "ho_dev_multi": 119,
+      "ho_test_multi": 106
+     }
+    },
+    {
+     "metric": "cos",
+     "lanes": "dense + speaker",
+     "P": {
+      "m": "cos",
+      "spk": 0.5
+     },
+     "r": {
+      "m1_para": 26,
+      "m1_orig": 22,
+      "ho_dev": 217,
+      "ho_test": 231,
+      "ho_dev_multi": 86,
+      "ho_test_multi": 73
+     }
+    },
+    {
+     "metric": "cos",
+     "lanes": "dense + neighbour",
+     "P": {
+      "m": "cos",
+      "a": 0.3
+     },
+     "r": {
+      "m1_para": 25,
+      "m1_orig": 21,
+      "ho_dev": 248,
+      "ho_test": 261,
+      "ho_dev_multi": 95,
+      "ho_test_multi": 77
+     }
+    },
+    {
+     "metric": "cos",
+     "lanes": "dense + bm25 + speaker",
+     "P": {
+      "m": "cos",
+      "wl": 2,
+      "tau": 8,
+      "spk": 0.5
+     },
+     "r": {
+      "m1_para": 21,
+      "m1_orig": 29,
+      "ho_dev": 342,
+      "ho_test": 346,
+      "ho_dev_multi": 120,
+      "ho_test_multi": 110
+     }
+    },
+    {
+     "metric": "cos",
+     "lanes": "all four (CALM)",
+     "P": {
+      "m": "cos",
+      "wl": 2,
+      "tau": 8,
+      "spk": 0.5,
+      "a": 0.3
+     },
+     "r": {
+      "m1_para": 22,
+      "m1_orig": 36,
+      "ho_dev": 375,
+      "ho_test": 379,
+      "ho_dev_multi": 131,
+      "ho_test_multi": 111
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "dense",
+     "P": {
+      "m": "dot"
+     },
+     "r": {
+      "m1_para": 25,
+      "m1_orig": 23,
+      "ho_dev": 266,
+      "ho_test": 274,
+      "ho_dev_multi": 108,
+      "ho_test_multi": 101
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "dense + bm25",
+     "P": {
+      "m": "dot",
+      "wl": 2,
+      "tau": 8
+     },
+     "r": {
+      "m1_para": 20,
+      "m1_orig": 33,
+      "ho_dev": 365,
+      "ho_test": 373,
+      "ho_dev_multi": 127,
+      "ho_test_multi": 122
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "dense + speaker",
+     "P": {
+      "m": "dot",
+      "spk": 0.5
+     },
+     "r": {
+      "m1_para": 25,
+      "m1_orig": 24,
+      "ho_dev": 279,
+      "ho_test": 280,
+      "ho_dev_multi": 115,
+      "ho_test_multi": 103
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "dense + neighbour",
+     "P": {
+      "m": "dot",
+      "a": 0.3
+     },
+     "r": {
+      "m1_para": 28,
+      "m1_orig": 24,
+      "ho_dev": 291,
+      "ho_test": 288,
+      "ho_dev_multi": 120,
+      "ho_test_multi": 98
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "dense + bm25 + speaker",
+     "P": {
+      "m": "dot",
+      "wl": 2,
+      "tau": 8,
+      "spk": 0.5
+     },
+     "r": {
+      "m1_para": 20,
+      "m1_orig": 33,
+      "ho_dev": 363,
+      "ho_test": 374,
+      "ho_dev_multi": 129,
+      "ho_test_multi": 123
+     }
+    },
+    {
+     "metric": "dot",
+     "lanes": "all four (CALM)",
+     "P": {
+      "m": "dot",
+      "wl": 2,
+      "tau": 8,
+      "spk": 0.5,
+      "a": 0.3
+     },
+     "r": {
+      "m1_para": 23,
+      "m1_orig": 38,
+      "ho_dev": 392,
+      "ho_test": 397,
+      "ho_dev_multi": 138,
+      "ho_test_multi": 124
+     }
+    }
+   ]
+  }
+ },
+ "per_cue_agreement_live_vs_offline": [
+  {
+   "run": "m1/after/fl_vectors__para__cache__r1.json",
+   "set": "m1_para",
+   "live_hits": 22,
+   "offline_hits": 22,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after/fl_vectors__para__cache__r2.json",
+   "set": "m1_para",
+   "live_hits": 22,
+   "offline_hits": 22,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after/fl_vectors__para__cache__r3.json",
+   "set": "m1_para",
+   "live_hits": 22,
+   "offline_hits": 22,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after/fl_vectors__orig__cache__r1.json",
+   "set": "m1_orig",
+   "live_hits": 36,
+   "offline_hits": 36,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after/fl_vectors__orig__cache__r2.json",
+   "set": "m1_orig",
+   "live_hits": 36,
+   "offline_hits": 36,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after/fl_vectors__orig__cache__r3.json",
+   "set": "m1_orig",
+   "live_hits": 36,
+   "offline_hits": 36,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r1.json",
+   "set": "ho_dev",
+   "live_hits": 375,
+   "offline_hits": 375,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r1.json",
+   "set": "ho_test",
+   "live_hits": 379,
+   "offline_hits": 379,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r2.json",
+   "set": "ho_dev",
+   "live_hits": 375,
+   "offline_hits": 375,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r2.json",
+   "set": "ho_test",
+   "live_hits": 379,
+   "offline_hits": 379,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r3.json",
+   "set": "ho_dev",
+   "live_hits": 375,
+   "offline_hits": 375,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after/fl_vectors__para__cache__r3.json",
+   "set": "ho_test",
+   "live_hits": 378,
+   "offline_hits": 379,
+   "only_live": [],
+   "only_offline": [
+    "conv-47#138"
+   ]
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r1.json",
+   "set": "ho_dev_multi",
+   "live_hits": 131,
+   "offline_hits": 131,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r1.json",
+   "set": "ho_test_multi",
+   "live_hits": 111,
+   "offline_hits": 111,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r2.json",
+   "set": "ho_dev_multi",
+   "live_hits": 131,
+   "offline_hits": 131,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r2.json",
+   "set": "ho_test_multi",
+   "live_hits": 111,
+   "offline_hits": 111,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r3.json",
+   "set": "ho_dev_multi",
+   "live_hits": 131,
+   "offline_hits": 131,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after/fl_vectors__para__cache__r3.json",
+   "set": "ho_test_multi",
+   "live_hits": 111,
+   "offline_hits": 111,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__para__cache__r1.json",
+   "set": "m1_para",
+   "live_hits": 23,
+   "offline_hits": 23,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__para__cache__r2.json",
+   "set": "m1_para",
+   "live_hits": 23,
+   "offline_hits": 23,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__para__cache__r3.json",
+   "set": "m1_para",
+   "live_hits": 23,
+   "offline_hits": 23,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__orig__cache__r1.json",
+   "set": "m1_orig",
+   "live_hits": 38,
+   "offline_hits": 38,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__orig__cache__r2.json",
+   "set": "m1_orig",
+   "live_hits": 38,
+   "offline_hits": 38,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "m1/after_dot/fl_vectors__orig__cache__r3.json",
+   "set": "m1_orig",
+   "live_hits": 38,
+   "offline_hits": 38,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r1.json",
+   "set": "ho_dev",
+   "live_hits": 391,
+   "offline_hits": 392,
+   "only_live": [],
+   "only_offline": [
+    "conv-26#3"
+   ]
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r1.json",
+   "set": "ho_test",
+   "live_hits": 397,
+   "offline_hits": 397,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r2.json",
+   "set": "ho_dev",
+   "live_hits": 391,
+   "offline_hits": 392,
+   "only_live": [
+    "conv-41#150"
+   ],
+   "only_offline": [
+    "conv-26#3",
+    "conv-41#91"
+   ]
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r2.json",
+   "set": "ho_test",
+   "live_hits": 396,
+   "offline_hits": 397,
+   "only_live": [],
+   "only_offline": [
+    "conv-44#59"
+   ]
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r3.json",
+   "set": "ho_dev",
+   "live_hits": 392,
+   "offline_hits": 392,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "heldout/after_dot/fl_vectors__para__cache__r3.json",
+   "set": "ho_test",
+   "live_hits": 396,
+   "offline_hits": 397,
+   "only_live": [],
+   "only_offline": [
+    "conv-44#59"
+   ]
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r1.json",
+   "set": "ho_dev_multi",
+   "live_hits": 137,
+   "offline_hits": 138,
+   "only_live": [],
+   "only_offline": [
+    "conv-26#78"
+   ]
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r1.json",
+   "set": "ho_test_multi",
+   "live_hits": 124,
+   "offline_hits": 124,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r2.json",
+   "set": "ho_dev_multi",
+   "live_hits": 138,
+   "offline_hits": 138,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r2.json",
+   "set": "ho_test_multi",
+   "live_hits": 124,
+   "offline_hits": 124,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r3.json",
+   "set": "ho_dev_multi",
+   "live_hits": 138,
+   "offline_hits": 138,
+   "only_live": [],
+   "only_offline": []
+  },
+  {
+   "run": "multi/after_dot/fl_vectors__para__cache__r3.json",
+   "set": "ho_test_multi",
+   "live_hits": 124,
+   "offline_hits": 124,
+   "only_live": [],
+   "only_offline": []
+  }
+ ],
+ "run_to_run_variation_top5": [
+  {
+   "side": "before",
+   "config": "fl_vectors__para",
+   "n": 50,
+   "identical_r1_r2": 32,
+   "identical_r1_r3": 34,
+   "identical_all": 25
+  },
+  {
+   "side": "before",
+   "config": "fl_vectors__orig",
+   "n": 50,
+   "identical_r1_r2": 33,
+   "identical_r1_r3": 36,
+   "identical_all": 30
+  },
+  {
+   "side": "before",
+   "config": "fl_default__para",
+   "n": 50,
+   "identical_r1_r2": 3,
+   "identical_r1_r3": 6,
+   "identical_all": 1
+  },
+  {
+   "side": "before",
+   "config": "fl_default__orig",
+   "n": 50,
+   "identical_r1_r2": 4,
+   "identical_r1_r3": 3,
+   "identical_all": 2
+  },
+  {
+   "side": "after",
+   "config": "fl_vectors__para",
+   "n": 50,
+   "identical_r1_r2": 48,
+   "identical_r1_r3": 47,
+   "identical_all": 46
+  },
+  {
+   "side": "after",
+   "config": "fl_vectors__orig",
+   "n": 50,
+   "identical_r1_r2": 48,
+   "identical_r1_r3": 49,
+   "identical_all": 48
+  },
+  {
+   "side": "after",
+   "config": "fl_default__para",
+   "n": 50,
+   "identical_r1_r2": 2,
+   "identical_r1_r3": 1,
+   "identical_all": 0
+  },
+  {
+   "side": "after",
+   "config": "fl_default__orig",
+   "n": 50,
+   "identical_r1_r2": 2,
+   "identical_r1_r3": 6,
+   "identical_all": 1
+  },
+  {
+   "side": "after_dot",
+   "config": "fl_vectors__para",
+   "n": 50,
+   "identical_r1_r2": 48,
+   "identical_r1_r3": 46,
+   "identical_all": 45
+  },
+  {
+   "side": "after_dot",
+   "config": "fl_vectors__orig",
+   "n": 50,
+   "identical_r1_r2": 48,
+   "identical_r1_r3": 48,
+   "identical_all": 47
+  }
+ ],
+ "heldout_rank_stability": {
+  "single": {
+   "before": {
+    "cues": 1071,
+    "reps": 3,
+    "rank_changed": 52,
+    "hit_miss_flips": 11,
+    "flips": {
+     "h0017": [
+      null,
+      5,
+      5
+     ],
+     "h0061": [
+      5,
+      null,
+      5
+     ],
+     "h0210": [
+      5,
+      5,
+      null
+     ],
+     "h0546": [
+      5,
+      5,
+      null
+     ],
+     "h0551": [
+      null,
+      4,
+      4
+     ],
+     "h0566": [
+      null,
+      5,
+      5
+     ],
+     "h0652": [
+      4,
+      null,
+      4
+     ],
+     "h0676": [
+      5,
+      5,
+      null
+     ],
+     "h0820": [
+      5,
+      null,
+      null
+     ],
+     "h0823": [
+      null,
+      5,
+      5
+     ],
+     "h0940": [
+      null,
+      5,
+      5
+     ]
+    }
+   },
+   "after": {
+    "cues": 1071,
+    "reps": 3,
+    "rank_changed": 8,
+    "hit_miss_flips": 1,
+    "flips": {
+     "h0722": [
+      5,
+      5,
+      null
+     ]
+    }
+   },
+   "after_dot": {
+    "cues": 1071,
+    "reps": 3,
+    "rank_changed": 8,
+    "hit_miss_flips": 4,
+    "flips": {
+     "h0002": [
+      null,
+      null,
+      5
+     ],
+     "h0215": [
+      4,
+      null,
+      4
+     ],
+     "h0274": [
+      null,
+      5,
+      null
+     ],
+     "h0562": [
+      5,
+      null,
+      null
+     ]
+    }
+   }
+  },
+  "multi": {
+   "before": {
+    "cues": 409,
+    "reps": 3,
+    "rank_changed": 18,
+    "hit_miss_flips": 5,
+    "flips": {
+     "m0071": [
+      5,
+      5,
+      null
+     ],
+     "m0138": [
+      5,
+      null,
+      null
+     ],
+     "m0191": [
+      5,
+      5,
+      null
+     ],
+     "m0264": [
+      5,
+      5,
+      null
+     ],
+     "m0327": [
+      5,
+      null,
+      5
+     ]
+    }
+   },
+   "after": {
+    "cues": 409,
+    "reps": 3,
+    "rank_changed": 1,
+    "hit_miss_flips": 0,
+    "flips": {}
+   },
+   "after_dot": {
+    "cues": 409,
+    "reps": 3,
+    "rank_changed": 5,
+    "hit_miss_flips": 1,
+    "flips": {
+     "m0034": [
+      null,
+      5,
+      5
+     ]
+    }
+   }
+  }
+ },
+ "write_sleep_pooled_over_cue_sets": {
+  "fl_vectors": {
+   "before": {
+    "runs": 12,
+    "sleep_p50_ms_median": 22.2245,
+    "sleep_p50_ms_min": 20.636,
+    "sleep_p50_ms_max": 27.939,
+    "write_p50_ms_median": 2.5925,
+    "write_p50_ms_min": 2.533,
+    "write_p50_ms_max": 3.019,
+    "files": [
+     "m1/before/fl_vectors__orig__cache__r1.json",
+     "m1/before/fl_vectors__orig__cache__r2.json",
+     "m1/before/fl_vectors__orig__cache__r3.json",
+     "m1/before/fl_vectors__para__cache__r1.json",
+     "m1/before/fl_vectors__para__cache__r2.json",
+     "m1/before/fl_vectors__para__cache__r3.json",
+     "heldout/before/fl_vectors__para__cache__r1.json",
+     "heldout/before/fl_vectors__para__cache__r2.json",
+     "heldout/before/fl_vectors__para__cache__r3.json",
+     "multi/before/fl_vectors__para__cache__r1.json",
+     "multi/before/fl_vectors__para__cache__r2.json",
+     "multi/before/fl_vectors__para__cache__r3.json"
+    ]
+   },
+   "after": {
+    "runs": 12,
+    "sleep_p50_ms_median": 22.411,
+    "sleep_p50_ms_min": 20.975,
+    "sleep_p50_ms_max": 23.671,
+    "write_p50_ms_median": 2.5995,
+    "write_p50_ms_min": 2.554,
+    "write_p50_ms_max": 3.02,
+    "files": [
+     "m1/after/fl_vectors__orig__cache__r1.json",
+     "m1/after/fl_vectors__orig__cache__r2.json",
+     "m1/after/fl_vectors__orig__cache__r3.json",
+     "m1/after/fl_vectors__para__cache__r1.json",
+     "m1/after/fl_vectors__para__cache__r2.json",
+     "m1/after/fl_vectors__para__cache__r3.json",
+     "heldout/after/fl_vectors__para__cache__r1.json",
+     "heldout/after/fl_vectors__para__cache__r2.json",
+     "heldout/after/fl_vectors__para__cache__r3.json",
+     "multi/after/fl_vectors__para__cache__r1.json",
+     "multi/after/fl_vectors__para__cache__r2.json",
+     "multi/after/fl_vectors__para__cache__r3.json"
+    ]
+   },
+   "after_dot": {
+    "runs": 12,
+    "sleep_p50_ms_median": 22.3795,
+    "sleep_p50_ms_min": 20.172,
+    "sleep_p50_ms_max": 23.735,
+    "write_p50_ms_median": 2.616,
+    "write_p50_ms_min": 2.527,
+    "write_p50_ms_max": 2.879,
+    "files": [
+     "m1/after_dot/fl_vectors__orig__cache__r1.json",
+     "m1/after_dot/fl_vectors__orig__cache__r2.json",
+     "m1/after_dot/fl_vectors__orig__cache__r3.json",
+     "m1/after_dot/fl_vectors__para__cache__r1.json",
+     "m1/after_dot/fl_vectors__para__cache__r2.json",
+     "m1/after_dot/fl_vectors__para__cache__r3.json",
+     "heldout/after_dot/fl_vectors__para__cache__r1.json",
+     "heldout/after_dot/fl_vectors__para__cache__r2.json",
+     "heldout/after_dot/fl_vectors__para__cache__r3.json",
+     "multi/after_dot/fl_vectors__para__cache__r1.json",
+     "multi/after_dot/fl_vectors__para__cache__r2.json",
+     "multi/after_dot/fl_vectors__para__cache__r3.json"
+    ]
+   }
+  },
+  "fl_default": {
+   "before": {
+    "runs": 6,
+    "sleep_p50_ms_median": 16.2155,
+    "sleep_p50_ms_min": 15.643,
+    "sleep_p50_ms_max": 16.852,
+    "write_p50_ms_median": 1.9775,
+    "write_p50_ms_min": 1.937,
+    "write_p50_ms_max": 2.008,
+    "files": [
+     "m1/before/fl_default__orig__cache__r1.json",
+     "m1/before/fl_default__orig__cache__r2.json",
+     "m1/before/fl_default__orig__cache__r3.json",
+     "m1/before/fl_default__para__cache__r1.json",
+     "m1/before/fl_default__para__cache__r2.json",
+     "m1/before/fl_default__para__cache__r3.json"
+    ]
+   },
+   "after": {
+    "runs": 6,
+    "sleep_p50_ms_median": 16.185,
+    "sleep_p50_ms_min": 15.223,
+    "sleep_p50_ms_max": 17.302,
+    "write_p50_ms_median": 1.9665,
+    "write_p50_ms_min": 1.947,
+    "write_p50_ms_max": 1.99,
+    "files": [
+     "m1/after/fl_default__orig__cache__r1.json",
+     "m1/after/fl_default__orig__cache__r2.json",
+     "m1/after/fl_default__orig__cache__r3.json",
+     "m1/after/fl_default__para__cache__r1.json",
+     "m1/after/fl_default__para__cache__r2.json",
+     "m1/after/fl_default__para__cache__r3.json"
+    ]
+   }
+  }
+ },
+ "conv26_store_by_file": {
+  "after_default_r1": {
+   "turns": 419,
+   "vectors": false,
+   "total": 315690,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 65123,
+    "generations/gen-00000000000000000001/manifest.json": 686,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 65123,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 32,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "hip.speaker",
+     "codec": "deflate",
+     "stored": 59,
+     "raw": 439
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 16953,
+     "raw": 25060
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 579,
+     "raw": 6227
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 670,
+     "raw": 6229
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 2371,
+     "raw": 12726
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2845,
+     "raw": 103425
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1462,
+     "raw": 8872
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 7402,
+     "raw": 14072
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "after_default_r2": {
+   "turns": 419,
+   "vectors": false,
+   "total": 315884,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 65317,
+    "generations/gen-00000000000000000001/manifest.json": 686,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 65317,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 32,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "hip.speaker",
+     "codec": "deflate",
+     "stored": 59,
+     "raw": 439
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 17133,
+     "raw": 26527
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 552,
+     "raw": 6795
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 653,
+     "raw": 6796
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 2351,
+     "raw": 13878
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2916,
+     "raw": 103438
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1486,
+     "raw": 8861
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 7385,
+     "raw": 14072
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "after_vectors_r1": {
+   "turns": 419,
+   "vectors": true,
+   "total": 672238,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 421670,
+    "generations/gen-00000000000000000001/manifest.json": 687,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 421670,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 34,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "deflate",
+     "stored": 1864,
+     "raw": 4611
+    },
+    {
+     "name": "vq.plane0",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane1",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane2",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane3",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane4",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane5",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane6",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane7",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "hip.speaker",
+     "codec": "deflate",
+     "stored": 59,
+     "raw": 439
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "deflate",
+     "stored": 626,
+     "raw": 899
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "deflate",
+     "stored": 19372,
+     "raw": 21532
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 25111,
+     "raw": 51099
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 967,
+     "raw": 16106
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 774,
+     "raw": 16107
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 3007,
+     "raw": 32508
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2887,
+     "raw": 110048
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1471,
+     "raw": 8848
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 10526,
+     "raw": 17144
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "after_vectors_r2": {
+   "turns": 419,
+   "vectors": true,
+   "total": 671392,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 420824,
+    "generations/gen-00000000000000000001/manifest.json": 687,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 420824,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 34,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "deflate",
+     "stored": 1877,
+     "raw": 4611
+    },
+    {
+     "name": "vq.plane0",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane1",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane2",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane3",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane4",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane5",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane6",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane7",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "hip.speaker",
+     "codec": "deflate",
+     "stored": 59,
+     "raw": 439
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "deflate",
+     "stored": 623,
+     "raw": 899
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "deflate",
+     "stored": 19377,
+     "raw": 21532
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 24336,
+     "raw": 49994
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 1023,
+     "raw": 15841
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 712,
+     "raw": 15843
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 2906,
+     "raw": 31986
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2868,
+     "raw": 109843
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1471,
+     "raw": 8828
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 10515,
+     "raw": 17144
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "before_default_r1": {
+   "turns": 419,
+   "vectors": false,
+   "total": 315006,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 64439,
+    "generations/gen-00000000000000000001/manifest.json": 686,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 64439,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 32,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 16745,
+     "raw": 26462
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 561,
+     "raw": 7012
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 527,
+     "raw": 7013
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 2064,
+     "raw": 14268
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2915,
+     "raw": 103187
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1476,
+     "raw": 8825
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 7392,
+     "raw": 14072
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "before_default_r2": {
+   "turns": 419,
+   "vectors": false,
+   "total": 316014,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 65447,
+    "generations/gen-00000000000000000001/manifest.json": 686,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 65447,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 32,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 17447,
+     "raw": 27005
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 548,
+     "raw": 6846
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 615,
+     "raw": 6846
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 2317,
+     "raw": 13956
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2890,
+     "raw": 103385
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1489,
+     "raw": 8826
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 7382,
+     "raw": 14072
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "before_vectors_r1": {
+   "turns": 419,
+   "vectors": true,
+   "total": 672350,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 421782,
+    "generations/gen-00000000000000000001/manifest.json": 687,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 421782,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 34,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "deflate",
+     "stored": 1881,
+     "raw": 4611
+    },
+    {
+     "name": "vq.plane0",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane1",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane2",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane3",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane4",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane5",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane6",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane7",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "deflate",
+     "stored": 632,
+     "raw": 899
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "deflate",
+     "stored": 19377,
+     "raw": 21532
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 24860,
+     "raw": 50620
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 1018,
+     "raw": 15896
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 879,
+     "raw": 15896
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 3270,
+     "raw": 32132
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2860,
+     "raw": 110014
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1475,
+     "raw": 8873
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 10500,
+     "raw": 17144
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  },
+  "before_vectors_r2": {
+   "turns": 419,
+   "vectors": true,
+   "total": 669128,
+   "files": {
+    "CURRENT": 25,
+    "generations/gen-00000000000000000001/brain.flp": 418560,
+    "generations/gen-00000000000000000001/manifest.json": 687,
+    "recall_index.sqlite": 249856,
+    "conv-26.lock": 0
+   },
+   "pack_bytes": 418560,
+   "pack_sections": [
+    {
+     "name": "life",
+     "codec": "raw",
+     "stored": 110,
+     "raw": 110
+    },
+    {
+     "name": "development",
+     "codec": "raw",
+     "stored": 52,
+     "raw": 52
+    },
+    {
+     "name": "neuromodulators",
+     "codec": "raw",
+     "stored": 16,
+     "raw": 16
+    },
+    {
+     "name": "prefrontal",
+     "codec": "raw",
+     "stored": 26,
+     "raw": 26
+    },
+    {
+     "name": "attention_schema",
+     "codec": "raw",
+     "stored": 38,
+     "raw": 38
+    },
+    {
+     "name": "predictive_loop",
+     "codec": "deflate",
+     "stored": 29,
+     "raw": 92
+    },
+    {
+     "name": "worldview",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 67
+    },
+    {
+     "name": "global_workspace",
+     "codec": "deflate",
+     "stored": 20,
+     "raw": 79
+    },
+    {
+     "name": "connectome",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    },
+    {
+     "name": "core_memories",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "autonomic",
+     "codec": "raw",
+     "stored": 61,
+     "raw": 61
+    },
+    {
+     "name": "muon",
+     "codec": "deflate",
+     "stored": 36,
+     "raw": 336
+    },
+    {
+     "name": "tau",
+     "codec": "deflate",
+     "stored": 54,
+     "raw": 696
+    },
+    {
+     "name": "swarm",
+     "codec": "raw",
+     "stored": 36,
+     "raw": 36
+    },
+    {
+     "name": "hip.rag",
+     "codec": "raw",
+     "stored": 8,
+     "raw": 8
+    },
+    {
+     "name": "hip.meta",
+     "codec": "raw",
+     "stored": 37,
+     "raw": 37
+    },
+    {
+     "name": "hip.life",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.id",
+     "codec": "raw",
+     "stored": 6704,
+     "raw": 6704
+    },
+    {
+     "name": "hip.genome",
+     "codec": "deflate",
+     "stored": 34,
+     "raw": 419
+    },
+    {
+     "name": "hip.explicit",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "hip.tick",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.small",
+     "codec": "deflate",
+     "stored": 25,
+     "raw": 1257
+    },
+    {
+     "name": "hip.sep_index",
+     "codec": "deflate",
+     "stored": 1261,
+     "raw": 1676
+    },
+    {
+     "name": "hip.salience",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.hint",
+     "codec": "deflate",
+     "stored": 22,
+     "raw": 1676
+    },
+    {
+     "name": "hip.content",
+     "codec": "deflate",
+     "stored": 22162,
+     "raw": 62325
+    },
+    {
+     "name": "hip.context",
+     "codec": "deflate",
+     "stored": 24,
+     "raw": 1676
+    },
+    {
+     "name": "hip.optional",
+     "codec": "deflate",
+     "stored": 16,
+     "raw": 419
+    },
+    {
+     "name": "hip.vkind",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "hip.vexact",
+     "codec": "raw",
+     "stored": 0,
+     "raw": 0
+    },
+    {
+     "name": "vq.head",
+     "codec": "deflate",
+     "stored": 1872,
+     "raw": 4611
+    },
+    {
+     "name": "vq.plane0",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane1",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane2",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane3",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane4",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane5",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane6",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "vq.plane7",
+     "codec": "raw",
+     "stored": 40224,
+     "raw": 40224
+    },
+    {
+     "name": "sem.links",
+     "codec": "deflate",
+     "stored": 17,
+     "raw": 419
+    },
+    {
+     "name": "sem.exceptions",
+     "codec": "raw",
+     "stored": 6,
+     "raw": 6
+    },
+    {
+     "name": "sem.centroids",
+     "codec": "deflate",
+     "stored": 630,
+     "raw": 899
+    },
+    {
+     "name": "sem.centroid_f32",
+     "codec": "deflate",
+     "stored": 19381,
+     "raw": 21532
+    },
+    {
+     "name": "graph.ends",
+     "codec": "deflate",
+     "stored": 21819,
+     "raw": 44413
+    },
+    {
+     "name": "graph.region",
+     "codec": "deflate",
+     "stored": 1103,
+     "raw": 14521
+    },
+    {
+     "name": "graph.coact",
+     "codec": "deflate",
+     "stored": 761,
+     "raw": 14523
+    },
+    {
+     "name": "graph.values",
+     "codec": "deflate",
+     "stored": 3084,
+     "raw": 29366
+    },
+    {
+     "name": "graph.neuron_regions",
+     "codec": "deflate",
+     "stored": 2892,
+     "raw": 110061
+    },
+    {
+     "name": "cortex.eligibility",
+     "codec": "raw",
+     "stored": 2,
+     "raw": 2
+    },
+    {
+     "name": "cortex.tokens",
+     "codec": "deflate",
+     "stored": 1456,
+     "raw": 8866
+    },
+    {
+     "name": "cortex",
+     "codec": "deflate",
+     "stored": 10523,
+     "raw": 17144
+    },
+    {
+     "name": "amygdala",
+     "codec": "deflate",
+     "stored": 612,
+     "raw": 1563
+    },
+    {
+     "name": "recent_separations",
+     "codec": "deflate",
+     "stored": 184,
+     "raw": 207
+    },
+    {
+     "name": "neurons.extra",
+     "codec": "raw",
+     "stored": 1,
+     "raw": 1
+    }
+   ]
+  }
+ },
+ "extra_checks": {
+  "heldout_fl_default": {
+   "what": "fl_default (no vectors) on the 1,071 single-evidence held-out cues: text-only recall latency over 1,071 samples per run; both builds take the pre-CALM path",
+   "command": "M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --cues heldout_cues.json --vec-cache heldout_vec.npz --raw-dir R --system fl_default --rep {1,2,3}",
+   "before": {
+    "label": "main",
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 524,
+      "n": 1071,
+      "write_p50_ms": 2.01,
+      "recall_p50_ms": 2.511,
+      "recall_p95_ms": 3.765,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 16.335,
+      "disk_bytes_total": 3843107,
+      "uptime_before": "15:52:04 up 1 day, 11:28,  0 users,  load average: 5.94, 5.64, 4.47",
+      "hit_dev": 256,
+      "hit_test": 268,
+      "file": "heldout/default/before/fl_default__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 520,
+      "n": 1071,
+      "write_p50_ms": 1.967,
+      "recall_p50_ms": 2.458,
+      "recall_p95_ms": 3.722,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 16.96,
+      "disk_bytes_total": 3846658,
+      "uptime_before": "15:53:57 up 1 day, 11:30,  0 users,  load average: 2.98, 4.74, 4.28",
+      "hit_dev": 255,
+      "hit_test": 265,
+      "file": "heldout/default/before/fl_default__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 523,
+      "n": 1071,
+      "write_p50_ms": 1.982,
+      "recall_p50_ms": 2.484,
+      "recall_p95_ms": 3.654,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 15.469,
+      "disk_bytes_total": 3844942,
+      "uptime_before": "15:55:18 up 1 day, 11:31,  0 users,  load average: 2.09, 4.05, 4.08",
+      "hit_dev": 258,
+      "hit_test": 265,
+      "file": "heldout/default/before/fl_default__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_at_5": 523,
+     "write_p50_ms": 1.982,
+     "recall_p50_ms": 2.484,
+     "recall_p95_ms": 3.722,
+     "sleep_p50_ms_per_store": 16.335,
+     "disk_bytes_total": 3844942,
+     "hit_dev": 256,
+     "hit_test": 265
+    }
+   },
+   "after": {
+    "label": "this branch (text-only recall: pre-CALM path)",
+    "per_rep": [
+     {
+      "rep": 1,
+      "hit_at_5": 510,
+      "n": 1071,
+      "write_p50_ms": 1.946,
+      "recall_p50_ms": 2.463,
+      "recall_p95_ms": 3.707,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 15.651,
+      "disk_bytes_total": 3839275,
+      "uptime_before": "15:52:20 up 1 day, 11:28,  0 users,  load average: 5.27, 5.51, 4.44",
+      "hit_dev": 252,
+      "hit_test": 258,
+      "file": "heldout/default/after/fl_default__para__cache__r1.json"
+     },
+     {
+      "rep": 2,
+      "hit_at_5": 519,
+      "n": 1071,
+      "write_p50_ms": 2.028,
+      "recall_p50_ms": 2.545,
+      "recall_p95_ms": 3.829,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 15.822,
+      "disk_bytes_total": 3859931,
+      "uptime_before": "15:53:41 up 1 day, 11:29,  0 users,  load average: 3.45, 4.91, 4.33",
+      "hit_dev": 257,
+      "hit_test": 262,
+      "file": "heldout/default/after/fl_default__para__cache__r2.json"
+     },
+     {
+      "rep": 3,
+      "hit_at_5": 526,
+      "n": 1071,
+      "write_p50_ms": 1.995,
+      "recall_p50_ms": 2.502,
+      "recall_p95_ms": 3.793,
+      "recall_n": 1071,
+      "sleep_p50_ms_per_store": 17.069,
+      "disk_bytes_total": 3848824,
+      "uptime_before": "15:55:33 up 1 day, 11:31,  0 users,  load average: 2.07, 3.95, 4.04",
+      "hit_dev": 259,
+      "hit_test": 267,
+      "file": "heldout/default/after/fl_default__para__cache__r3.json"
+     }
+    ],
+    "median": {
+     "hit_at_5": 519,
+     "write_p50_ms": 1.995,
+     "recall_p50_ms": 2.502,
+     "recall_p95_ms": 3.793,
+     "sleep_p50_ms_per_store": 15.822,
+     "disk_bytes_total": 3848824,
+     "hit_dev": 257,
+     "hit_test": 262
+    }
+   }
+  },
+  "m1_fl_vectors_legacy_mode": {
+   "what": "M1 fl_vectors: this branch with recall_mode legacy (env FLUCTLIGHT_RECALL_MODE=legacy) against main, interleaved; legacy must behave like main",
+   "command": "FLUCTLIGHT_RECALL_MODE=legacy M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --vec-cache emb_mpnet.npz --raw-dir R --system fl_vectors --rep {1,2,3} [--original]",
+   "para": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 23,
+       "n": 50,
+       "write_p50_ms": 2.515,
+       "recall_p50_ms": 3.057,
+       "recall_p95_ms": 4.514,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 22.264,
+       "disk_bytes_total": 8829275,
+       "uptime_before": "15:52:35 up 1 day, 11:28,  0 users,  load average: 5.21, 5.48, 4.45",
+       "file": "m1_legacy/before/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 23,
+       "n": 50,
+       "write_p50_ms": 2.609,
+       "recall_p50_ms": 3.151,
+       "recall_p95_ms": 4.805,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 22.824,
+       "disk_bytes_total": 8814749,
+       "uptime_before": "15:54:29 up 1 day, 11:30,  0 users,  load average: 2.55, 4.47, 4.20",
+       "file": "m1_legacy/before/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 24,
+       "n": 50,
+       "write_p50_ms": 2.58,
+       "recall_p50_ms": 3.218,
+       "recall_p95_ms": 5.223,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 22.716,
+       "disk_bytes_total": 8818221,
+       "uptime_before": "15:55:49 up 1 day, 11:32,  0 users,  load average: 2.13, 3.87, 4.01",
+       "file": "m1_legacy/before/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 23,
+      "write_p50_ms": 2.58,
+      "recall_p50_ms": 3.151,
+      "recall_p95_ms": 4.805,
+      "sleep_p50_ms_per_store": 22.716,
+      "disk_bytes_total": 8818221
+     }
+    },
+    "after_legacy": {
+     "label": "this branch, FLUCTLIGHT_RECALL_MODE=legacy",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 23,
+       "n": 50,
+       "write_p50_ms": 2.627,
+       "recall_p50_ms": 3.038,
+       "recall_p95_ms": 4.453,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 22.318,
+       "disk_bytes_total": 8827213,
+       "uptime_before": "15:52:51 up 1 day, 11:29,  0 users,  load average: 4.84, 5.37, 4.44",
+       "file": "m1_legacy/after_legacy/fl_vectors__para__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 23,
+       "n": 50,
+       "write_p50_ms": 2.565,
+       "recall_p50_ms": 3.065,
+       "recall_p95_ms": 4.679,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.014,
+       "disk_bytes_total": 8809080,
+       "uptime_before": "15:54:12 up 1 day, 11:30,  0 users,  load average: 3.00, 4.65, 4.26",
+       "file": "m1_legacy/after_legacy/fl_vectors__para__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 24,
+       "n": 50,
+       "write_p50_ms": 2.576,
+       "recall_p50_ms": 3.108,
+       "recall_p95_ms": 4.767,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.973,
+       "disk_bytes_total": 8831373,
+       "uptime_before": "15:56:06 up 1 day, 11:32,  0 users,  load average: 3.07, 3.99, 4.05",
+       "file": "m1_legacy/after_legacy/fl_vectors__para__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 23,
+      "write_p50_ms": 2.576,
+      "recall_p50_ms": 3.065,
+      "recall_p95_ms": 4.679,
+      "sleep_p50_ms_per_store": 21.973,
+      "disk_bytes_total": 8827213
+     }
+    }
+   },
+   "orig": {
+    "before": {
+     "label": "main",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 22,
+       "n": 50,
+       "write_p50_ms": 2.521,
+       "recall_p50_ms": 4.198,
+       "recall_p95_ms": 7.301,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.531,
+       "disk_bytes_total": 8809250,
+       "uptime_before": "15:53:08 up 1 day, 11:29,  0 users,  load average: 4.36, 5.24, 4.41",
+       "file": "m1_legacy/before/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 22,
+       "n": 50,
+       "write_p50_ms": 2.575,
+       "recall_p50_ms": 4.22,
+       "recall_p95_ms": 5.809,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 23.335,
+       "disk_bytes_total": 8826498,
+       "uptime_before": "15:55:02 up 1 day, 11:31,  0 users,  load average: 2.20, 4.18, 4.12",
+       "file": "m1_legacy/before/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 22,
+       "n": 50,
+       "write_p50_ms": 2.587,
+       "recall_p50_ms": 4.256,
+       "recall_p95_ms": 5.931,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.269,
+       "disk_bytes_total": 8832147,
+       "uptime_before": "15:56:22 up 1 day, 11:32,  0 users,  load average: 3.04, 3.94, 4.03",
+       "file": "m1_legacy/before/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 22,
+      "write_p50_ms": 2.575,
+      "recall_p50_ms": 4.22,
+      "recall_p95_ms": 5.931,
+      "sleep_p50_ms_per_store": 21.531,
+      "disk_bytes_total": 8826498
+     }
+    },
+    "after_legacy": {
+     "label": "this branch, FLUCTLIGHT_RECALL_MODE=legacy",
+     "per_rep": [
+      {
+       "rep": 1,
+       "hit_at_5": 23,
+       "n": 50,
+       "write_p50_ms": 2.615,
+       "recall_p50_ms": 3.977,
+       "recall_p95_ms": 5.545,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.774,
+       "disk_bytes_total": 8817052,
+       "uptime_before": "15:53:24 up 1 day, 11:29,  0 users,  load average: 3.84, 5.08, 4.37",
+       "file": "m1_legacy/after_legacy/fl_vectors__orig__cache__r1.json"
+      },
+      {
+       "rep": 2,
+       "hit_at_5": 22,
+       "n": 50,
+       "write_p50_ms": 2.561,
+       "recall_p50_ms": 4.145,
+       "recall_p95_ms": 6.002,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 21.292,
+       "disk_bytes_total": 8835105,
+       "uptime_before": "15:54:45 up 1 day, 11:31,  0 users,  load average: 2.59, 4.38, 4.18",
+       "file": "m1_legacy/after_legacy/fl_vectors__orig__cache__r2.json"
+      },
+      {
+       "rep": 3,
+       "hit_at_5": 22,
+       "n": 50,
+       "write_p50_ms": 2.569,
+       "recall_p50_ms": 4.181,
+       "recall_p95_ms": 6.243,
+       "recall_n": 50,
+       "sleep_p50_ms_per_store": 19.466,
+       "disk_bytes_total": 8807923,
+       "uptime_before": "15:56:39 up 1 day, 11:32,  0 users,  load average: 2.91, 3.86, 4.00",
+       "file": "m1_legacy/after_legacy/fl_vectors__orig__cache__r3.json"
+      }
+     ],
+     "median": {
+      "hit_at_5": 22,
+      "write_p50_ms": 2.569,
+      "recall_p50_ms": 4.145,
+      "recall_p95_ms": 6.002,
+      "sleep_p50_ms_per_store": 21.292,
+      "disk_bytes_total": 8817052
+     }
+    }
+   }
+  },
+  "order": "run after the main runs, serial and interleaved: per rep, held-out fl_default (main, branch), then M1 fl_vectors para and orig (main, branch legacy); rep 2 runs the branch first",
+  "load_average_1min_at_start": {
+   "min": 2.07,
+   "median": 3.02,
+   "max": 5.94,
+   "runs": 18
+  }
+ },
+ "diagnostic_exact_vectors": {
+  "what": "this branch (615cae29), held-out single and multi, FLUCTLIGHT_VECTOR_CODE=off (vectors kept as exact f32 instead of the per-store seeded 8-bit code), cosine and dot, 2 runs each; ranking check only (run while a cargo build was running, so latency is not comparable)",
+  "command": "FLUCTLIGHT_VECTOR_CODE=off FLUCTLIGHT_EMBEDDING_METRIC={cosine|dot} M1_THREADS=4 python h2h_mem0.py --locomo locomo10.json --cues {heldout_cues.json|heldout_multi_cues.json} --vec-cache ... --raw-dir R --system fl_vectors --rep {1,2}",
+  "hit_at_5_harness_field": "counts the first gold turn only; per-split counts below use any gold turn",
+  "runs": [
+   {
+    "set": "multi",
+    "metric": "cosine",
+    "rep": 1,
+    "hit_at_5_harness": 150,
+    "n": 409,
+    "recall_p50_ms": 0.262,
+    "recall_p95_ms": 0.563,
+    "disk_bytes_total": 21023296,
+    "uptime_before": "15:58:53 up 1 day, 11:35,  0 users,  load average: 4.67, 4.16, 4.09"
+   },
+   {
+    "set": "multi",
+    "metric": "cosine",
+    "rep": 2,
+    "hit_at_5_harness": 150,
+    "n": 409,
+    "recall_p50_ms": 0.249,
+    "recall_p95_ms": 0.391,
+    "disk_bytes_total": 21016862,
+    "uptime_before": "16:00:03 up 1 day, 11:36,  0 users,  load average: 5.43, 4.56, 4.24"
+   },
+   {
+    "set": "multi",
+    "metric": "dot",
+    "rep": 1,
+    "hit_at_5_harness": 168,
+    "n": 409,
+    "recall_p50_ms": 0.25,
+    "recall_p95_ms": 0.411,
+    "disk_bytes_total": 21012491,
+    "uptime_before": "15:59:28 up 1 day, 11:35,  0 users,  load average: 6.10, 4.56, 4.22"
+   },
+   {
+    "set": "multi",
+    "metric": "dot",
+    "rep": 2,
+    "hit_at_5_harness": 168,
+    "n": 409,
+    "recall_p50_ms": 0.25,
+    "recall_p95_ms": 0.387,
+    "disk_bytes_total": 21007742,
+    "uptime_before": "16:00:37 up 1 day, 11:36,  0 users,  load average: 5.02, 4.56, 4.25"
+   },
+   {
+    "set": "single",
+    "metric": "cosine",
+    "rep": 1,
+    "hit_at_5_harness": 754,
+    "n": 1071,
+    "recall_p50_ms": 0.258,
+    "recall_p95_ms": 0.389,
+    "disk_bytes_total": 21025892,
+    "uptime_before": "15:58:34 up 1 day, 11:34,  0 users,  load average: 4.02, 4.00, 4.04"
+   },
+   {
+    "set": "single",
+    "metric": "cosine",
+    "rep": 2,
+    "hit_at_5_harness": 754,
+    "n": 1071,
+    "recall_p50_ms": 0.249,
+    "recall_p95_ms": 0.331,
+    "disk_bytes_total": 21020070,
+    "uptime_before": "15:59:45 up 1 day, 11:36,  0 users,  load average: 5.72, 4.55, 4.23"
+   },
+   {
+    "set": "single",
+    "metric": "dot",
+    "rep": 1,
+    "hit_at_5_harness": 789,
+    "n": 1071,
+    "recall_p50_ms": 0.25,
+    "recall_p95_ms": 0.73,
+    "disk_bytes_total": 21018267,
+    "uptime_before": "15:59:11 up 1 day, 11:35,  0 users,  load average: 5.93, 4.45, 4.18"
+   },
+   {
+    "set": "single",
+    "metric": "dot",
+    "rep": 2,
+    "hit_at_5_harness": 789,
+    "n": 1071,
+    "recall_p50_ms": 0.248,
+    "recall_p95_ms": 0.298,
+    "disk_bytes_total": 21015027,
+    "uptime_before": "16:00:20 up 1 day, 11:36,  0 users,  load average: 5.36, 4.58, 4.25"
+   }
+  ],
+  "vs_offline_by_split": {
+   "single/cosine/r1/dev": {
+    "live": 375,
+    "offline": 375,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/cosine/r1/test": {
+    "live": 379,
+    "offline": 379,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/cosine/r2/dev": {
+    "live": 375,
+    "offline": 375,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/cosine/r2/test": {
+    "live": 379,
+    "offline": 379,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/dot/r1/dev": {
+    "live": 392,
+    "offline": 392,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/dot/r1/test": {
+    "live": 397,
+    "offline": 397,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/dot/r2/dev": {
+    "live": 392,
+    "offline": 392,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "single/dot/r2/test": {
+    "live": 397,
+    "offline": 397,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/cosine/r1/dev": {
+    "live": 131,
+    "offline": 131,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/cosine/r1/test": {
+    "live": 111,
+    "offline": 111,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/cosine/r2/dev": {
+    "live": 131,
+    "offline": 131,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/cosine/r2/test": {
+    "live": 111,
+    "offline": 111,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/dot/r1/dev": {
+    "live": 138,
+    "offline": 138,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/dot/r1/test": {
+    "live": 124,
+    "offline": 124,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/dot/r2/dev": {
+    "live": 138,
+    "offline": 138,
+    "only_live": 0,
+    "only_offline": 0
+   },
+   "multi/dot/r2/test": {
+    "live": 124,
+    "offline": 124,
+    "only_live": 0,
+    "only_offline": 0
+   }
+  },
+  "identical_top5_r1_vs_r2": {
+   "single/cosine": [
+    1071,
+    1071
+   ],
+   "single/dot": [
+    1071,
+    1071
+   ],
+   "multi/cosine": [
+    409,
+    409
+   ],
+   "multi/dot": [
+    409,
+    409
+   ]
+  }
+ }
+}

@@ -94,7 +94,7 @@ None of them give you a **database engine whose native operations are memory ope
 ## What makes it different
 
 1. **`experience()` / `activate()` / `checkpoint()`** — memory-native contract, not `INSERT` + ANN glue.
-2. **Hybrid recall** — FTS5 + vectors + graph spread in one `activate(cue)`.
+2. **Hybrid recall** — FTS5 + vectors + graph spread in one `activate(cue)`. A cue that carries a vector is ranked by **CALM** by default: z-scored vector similarity + a gated BM25 lane + a speaker boost + the best neighbouring turn ([`retrieval_calm_2026-12-13.md`](benchmarks/results/retrieval_calm_2026-12-13.md)). Per store: `embedding_metric` (`cosine` | `dot`), `recall_mode` (`calm` | `legacy`).
 3. **Two production lanes** — `connect_embedded()` for shipped agents; `connect_chorus()` + **PRISM** (RaBitQ + QJL + SPECTRUM + float rerank) for IR.
 
 ---

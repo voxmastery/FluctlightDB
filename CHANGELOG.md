@@ -11,6 +11,16 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ## [Unreleased]
 
+### Added
+
+- **CALM ranking for recalls with a cue vector (new default).** `activate(cue, semantic_vector=q)` scores each engram as z-scored vector similarity + a gated BM25 lane (k1 1.2, b 0.75) + a speaker boost (the engram starts with `Name:` and the cue names that speaker) + 0.3 × the better score of the previous and next engram in the same stream (agent, tenant, context). Text-only recalls, `recall_mode="legacy"` and IR mode (`connect_index()`, `connect_chorus()`) keep the previous ranking. Before/after on the M1 harness and on 1,480 held-out LoCoMo questions (3 interleaved reps, medians, main → this build) is in `benchmarks/results/retrieval_calm_2026-12-13.{json,md}`:
+  - fl_vectors hit@5 on the original questions: 23 → 36 (38 with `dot`). On the paraphrased cues it is a loss: 24 → 22 (23 with `dot`). Those cues share no content word with their gold turn, and the BM25 lane lifts other turns.
+  - Held-out test split, which was not used to choose the weights: 298 → 379 of 542 single-evidence questions (396 with `dot`), and 91 → 111 of 201 multi-evidence questions (124 with `dot`).
+  - Recall p50 with vectors: 3.193 → 0.268 ms (paraphrased), 4.191 → 0.285 ms (original) and 4.085 → 0.246 ms (held-out), on stores of 369 to 689 engrams. Write p50, sleep p50 and disk stay within the run-to-run spread.
+- **`embedding_metric`** (`cosine` default, `dot`) and **`recall_mode`** (`calm` default, `legacy`) store settings. Set them with `FluctlightBrain.set_embedding_metric()` / `set_recall_mode()`, the `embedding_metric=` / `recall_mode=` arguments of every `connect_*`, or the `FLUCTLIGHT_EMBEDDING_METRIC` / `FLUCTLIGHT_RECALL_MODE` environment defaults. Once set, a store keeps them in `manifest.json` and they win over the environment.
+- FLCT5 packs carry an optional `hip.speaker` section with each engram's parsed speaker (59 bytes for conv-26's 419 turns). Older builds open these packs, and their next checkpoint drops the section and the settings (`docs/STORAGE_FORMAT.md`).
+- `benchmarks/paraphrase/heldout_cues.py` builds the held-out cue sets and scores multi-evidence runs.
+
 ### Performance
 
 - **FLCT5 single-file pack and text-only recall sidecar (step 2).** Before/after on the M1 harness (3 interleaved reps, median) is in `benchmarks/results/step2_flp_v5_2026-12-13.{json,md}`. In the latest interleaved run the 10 fl_vectors stores went from 116,608,456 to 8,830,151 bytes and conv-26 from 8,630,004 to 672,191 bytes (paraphrase cues). hit@5 medians, this build vs main: 24 vs 24 (fl_vectors paraphrase), 22 vs 23 (fl_vectors original), 0 vs 0 and 13 vs 14 (fl_default); the same build varies by one to three cues between runs. Recall p95 is higher on three of the four configs, and the results file reports every miss.
