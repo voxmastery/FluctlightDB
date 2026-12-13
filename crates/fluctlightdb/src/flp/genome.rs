@@ -40,6 +40,14 @@ impl Genome {
         }
     }
 
+    /// The EC semantic projection of the episode vector is the tail of `ec_neurons`.
+    pub(crate) fn has_sem(self) -> bool {
+        matches!(
+            self,
+            Genome::Separated { sem: true, .. } | Genome::FastIngest { sem: true }
+        )
+    }
+
     pub(crate) fn from_byte(b: u8) -> Option<Self> {
         let sem = b & 0x10 != 0;
         match b & 0xe0 {
@@ -137,9 +145,15 @@ fn matches(engram: &Engram, d: &Derived) -> bool {
     d.ec == engram.ec_neurons && d.dg == engram.dg_neurons && d.ca3 == engram.neurons
 }
 
-/// The genome that reproduces `engram`'s lists exactly, or [`Genome::Explicit`].
-pub(crate) fn classify(engram: &Engram, codec: u8) -> Genome {
+/// The genome that reproduces `engram`'s lists exactly, or [`Genome::Explicit`], and the
+/// number of text EC neurons. When the genome [`Genome::has_sem`], `ec_neurons[that..]` has
+/// just been checked equal to the EC projection of the episode vector.
+pub(crate) fn classify(engram: &Engram, codec: u8) -> (Genome, usize) {
     let text = text_code(engram, codec);
+    (classify_with(engram, codec, &text), text.ec.len())
+}
+
+fn classify_with(engram: &Engram, codec: u8, text: &TextCode) -> Genome {
     let has_vector = engram
         .episode
         .semantic_vector
@@ -163,7 +177,7 @@ pub(crate) fn classify(engram: &Engram, codec: u8) -> Genome {
             _ => return Genome::Explicit,
         }
     };
-    if matches(engram, &derive(engram, codec, candidate, &text)) {
+    if matches(engram, &derive(engram, codec, candidate, text)) {
         candidate
     } else {
         Genome::Explicit

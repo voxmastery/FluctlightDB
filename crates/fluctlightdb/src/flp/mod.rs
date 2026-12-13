@@ -293,10 +293,15 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
         pack.section(name, &raw, Store::Compress);
     }
     let codec = brain.life.neuron_codec;
-    write_hippocampus(&mut pack, &mut stats, brain, codec)?;
-    let table = NeuronTable::from_engrams(&brain.hippocampus.engrams);
-    let mut table = table;
-    write_semantic(&mut pack, brain, codec)?;
+    let seed = brain
+        .vector_codes
+        .seed
+        .unwrap_or_else(|| vq::seed_for_life(brain.life.life_id));
+    let threads = pack_threads(brain.hippocampus.engrams.len());
+    let checks = engram_checks(brain, codec, seed, threads);
+    write_hippocampus(&mut pack, &mut stats, brain, codec, seed, &checks)?;
+    let mut table = NeuronTable::from_engrams(&brain.hippocampus.engrams);
+    write_semantic(&mut pack, brain, &checks)?;
     write_graph(&mut pack, &brain.graph, &mut table)?;
     let ords = EngramOrdinals::new(&brain.hippocampus.engrams);
     write_cortex(&mut pack, &brain.cortex, &mut table, &ords)?;
@@ -321,18 +326,141 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
     Ok((bytes, stats))
 }
 
+/// What the pack has to establish about one engram before it can elide anything: the genome
+/// that re-grows its ensembles, whether its kept vector code still decodes to its vector, and
+/// its semantic-field link flags (bit 0: the field's vector is the episode vector; bit 1: the
+/// field's EC neurons are the projection of that vector).
+///
+/// This is most of the CPU of a checkpoint (re-tokenizing, re-hashing, decoding and projecting
+/// every engram), it reads nothing but the engram and the brain's maps, and each engram is
+/// independent, so [`engram_checks`] spreads it over a few scoped threads.
+#[derive(Debug, PartialEq)]
+struct EngramCheck {
+    genome: Genome,
+    coded: bool,
+    sem_flags: u8,
+}
+
+fn check_engram(
+    e: &Engram,
+    codec: u8,
+    seed: u64,
+    codes: &vq::VectorCodes,
+    field: &SemanticField,
+) -> EngramCheck {
+    let (genome, text_ec) = genome::classify(e, codec);
+    let vector = e.episode.semantic_vector.as_deref();
+    let coded = vector.is_some_and(|v| {
+        codes
+            .by_engram
+            .get(&e.id)
+            .is_some_and(|c| c.dim as usize == v.len() && c.decode(seed) == v)
+    });
+    let mut sem_flags = 0u8;
+    if let Some(v) = vector {
+        if !v.is_empty() && field.engram_vectors.get(&e.id) == Some(v) {
+            sem_flags |= 1;
+            // A genome with `sem` has just verified that the tail of `ec_neurons` is this
+            // projection; reuse it instead of projecting the vector a second time.
+            let projected;
+            let projection: &[NeuronId] = if genome.has_sem() {
+                &e.ec_neurons[text_ec..]
+            } else {
+                projected = crate::semantic::project_to_ec_neurons(v, e.life_id, e.id, codec);
+                &projected
+            };
+            if field.ec_semantic_neurons.get(&e.id).map(Vec::as_slice) == Some(projection) {
+                sem_flags |= 2;
+            }
+        }
+    }
+    EngramCheck {
+        genome,
+        coded,
+        sem_flags,
+    }
+}
+
+/// Engrams per worker below which the checks stay on the calling thread.
+const CHECKS_PER_THREAD_MIN: usize = 64;
+/// Default worker cap: the checks scale to about this many cores on the M1 stores, and a
+/// checkpoint should not take over a shared machine.
+const PACK_THREADS_DEFAULT: usize = 4;
+
+/// Worker threads for [`engram_checks`]: `FLUCTLIGHT_PACK_THREADS` (`1` = no threads), else
+/// up to [`PACK_THREADS_DEFAULT`] (fewer on smaller machines), and at least
+/// [`CHECKS_PER_THREAD_MIN`] engrams per thread.
+fn pack_threads(engrams: usize) -> usize {
+    let cap = std::env::var("FLUCTLIGHT_PACK_THREADS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&t| t >= 1)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map_or(1, |p| p.get())
+                .min(PACK_THREADS_DEFAULT)
+        });
+    cap.min(engrams / CHECKS_PER_THREAD_MIN).max(1)
+}
+
+/// [`check_engram`] for every engram, in engram order, on up to `threads` threads. The
+/// result does not depend on the thread count. A worker that cannot be spawned is replaced
+/// by doing its share inline.
+fn engram_checks(
+    brain: &FluctlightBrain,
+    codec: u8,
+    seed: u64,
+    threads: usize,
+) -> Vec<EngramCheck> {
+    let engrams = &brain.hippocampus.engrams;
+    let (codes, field) = (&brain.vector_codes, &brain.semantic);
+    let check_all = |part: &[Engram]| -> Vec<EngramCheck> {
+        part.iter()
+            .map(|e| check_engram(e, codec, seed, codes, field))
+            .collect()
+    };
+    if threads <= 1 || engrams.len() < 2 {
+        return check_all(engrams);
+    }
+    let chunk = engrams.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        let mut parts = engrams.chunks(chunk);
+        // The calling thread takes the first chunk itself.
+        let first = parts.next().unwrap_or(&[]);
+        let workers: Vec<_> = parts
+            .map(|part| {
+                let spawned = std::thread::Builder::new()
+                    .name("flp-check".into())
+                    .spawn_scoped(scope, move || check_all(part));
+                (part, spawned)
+            })
+            .collect();
+        let mut out = check_all(first);
+        out.reserve(engrams.len() - out.len());
+        for (part, spawned) in workers {
+            match spawned {
+                Ok(handle) => match handle.join() {
+                    Ok(checks) => out.extend(checks),
+                    Err(panic) => std::panic::resume_unwind(panic),
+                },
+                Err(_) => out.extend(check_all(part)),
+            }
+        }
+        out
+    })
+}
+
 fn write_hippocampus(
     pack: &mut PackWriter,
     stats: &mut PackStats,
     brain: &FluctlightBrain,
     codec: u8,
+    seed: u64,
+    checks: &[EngramCheck],
 ) -> Result<()> {
     let engrams = &brain.hippocampus.engrams;
     let n = engrams.len();
     let codes = &brain.vector_codes;
-    let seed = codes
-        .seed
-        .unwrap_or_else(|| vq::seed_for_life(brain.life.life_id));
 
     let mut meta = ColWriter::new();
     meta.varint(n as u64);
@@ -359,7 +487,7 @@ fn write_hippocampus(
     let mut digest = Digest::default();
     let mut prev_tick = 0u64;
 
-    for e in engrams {
+    for (e, check) in engrams.iter().zip(checks) {
         let li = match lives.iter().position(|l| *l == e.life_id) {
             Some(i) => i,
             None => {
@@ -369,7 +497,7 @@ fn write_hippocampus(
         };
         life_col.varint(li as u64);
         ids.raw(e.id.as_bytes());
-        let g = genome::classify(e, codec);
+        let g = check.genome;
         genomes.u8(g.to_byte());
         if g == Genome::Explicit {
             stats.explicit_genomes += 1;
@@ -419,10 +547,7 @@ fn write_hippocampus(
         match ep.semantic_vector.as_deref() {
             None => vkind.u8(0),
             Some(v) => {
-                let code = codes
-                    .by_engram
-                    .get(&e.id)
-                    .filter(|c| c.dim as usize == v.len() && c.decode(seed) == v);
+                let code = codes.by_engram.get(&e.id).filter(|_| check.coded);
                 match code {
                     Some(c) => {
                         vkind.u8(1);
@@ -555,29 +680,26 @@ fn read_codes(pack: &PackReader<'_>) -> Result<Vec<vq::VectorCode>> {
 
 /// Semantic field: a slab vector equal to its engram's episode vector and an EC projection
 /// equal to the one re-derived from that vector are flags, not bytes.
-fn write_semantic(pack: &mut PackWriter, brain: &FluctlightBrain, codec: u8) -> Result<()> {
+fn write_semantic(
+    pack: &mut PackWriter,
+    brain: &FluctlightBrain,
+    checks: &[EngramCheck],
+) -> Result<()> {
     let field = &brain.semantic;
     let engrams = &brain.hippocampus.engrams;
     let mut links = ColWriter::new();
     let mut linked_vec: HashMap<Uuid, ()> = HashMap::new();
     let mut linked_ec: HashMap<Uuid, ()> = HashMap::new();
     let mut seen: HashMap<Uuid, ()> = HashMap::new();
-    for e in engrams {
-        let mut flags = 0u8;
+    for (e, check) in engrams.iter().zip(checks) {
+        // Only an id's first engram links to the field (the field holds one entry per id).
         let fresh = seen.insert(e.id, ()).is_none();
-        if let (true, Some(v)) = (fresh, e.episode.semantic_vector.as_deref()) {
-            if !v.is_empty() && field.engram_vectors.get(&e.id) == Some(v) {
-                flags |= 1;
-                linked_vec.insert(e.id, ());
-                if field.ec_semantic_neurons.get(&e.id)
-                    == Some(&crate::semantic::project_to_ec_neurons(
-                        v, e.life_id, e.id, codec,
-                    ))
-                {
-                    flags |= 2;
-                    linked_ec.insert(e.id, ());
-                }
-            }
+        let flags = if fresh { check.sem_flags } else { 0 };
+        if flags & 1 != 0 {
+            linked_vec.insert(e.id, ());
+        }
+        if flags & 2 != 0 {
+            linked_ec.insert(e.id, ());
         }
         links.u8(flags);
     }
@@ -1453,6 +1575,63 @@ pub(crate) mod tests {
         }
         brain.sleep().unwrap();
         brain
+    }
+
+    #[test]
+    fn engram_checks_do_not_depend_on_thread_count() {
+        let mut brain = FluctlightBrain::new();
+        let words = [
+            "river", "violin", "garden", "ledger", "harbor", "canvas", "orbit",
+        ];
+        for i in 0..260u64 {
+            let mut ep = Episode::new(
+                format!(
+                    "entry {i} mentions {} beside {} code {}",
+                    words[(i % 7) as usize],
+                    words[((i / 7) % 7) as usize],
+                    i * 7919
+                ),
+                "session",
+                0.5,
+            );
+            if i % 9 != 4 {
+                ep.semantic_vector = Some(topic_vector(i % 7, i));
+            }
+            brain.experience(ep).unwrap();
+        }
+        assert_eq!(brain.hippocampus.engrams.len(), 260);
+        // Make the checks disagree from engram to engram: hand-edited ensembles (explicit
+        // genome), a vector changed after it was coded, and a field vector that differs.
+        brain.hippocampus.engrams[7].neurons.reverse();
+        brain.hippocampus.engrams[130].ec_neurons.pop();
+        if let Some(v) = brain.hippocampus.engrams[201]
+            .episode
+            .semantic_vector
+            .as_mut()
+        {
+            v[0] += 1.0;
+        }
+        let id = brain.hippocampus.engrams[90].id;
+        let mut v = brain.semantic.engram_vectors.get(&id).unwrap().to_vec();
+        v[1] += 1.0;
+        brain.semantic.engram_vectors.insert(id, v);
+        let codec = brain.life.neuron_codec;
+        let seed = brain.vector_codes.seed.unwrap();
+        let one = engram_checks(&brain, codec, seed, 1);
+        assert_eq!(one.len(), 260);
+        assert_eq!(one[7].genome, Genome::Explicit);
+        assert_eq!(one[130].genome, Genome::Explicit);
+        assert!(!one[201].coded);
+        assert_eq!(one[90].sem_flags, 0);
+        assert!(one.iter().filter(|c| c.coded).count() > 150);
+        assert!(one.iter().filter(|c| c.sem_flags == 3).count() > 150);
+        for threads in [2, 3, 4, 7] {
+            assert_eq!(
+                engram_checks(&brain, codec, seed, threads),
+                one,
+                "{threads}"
+            );
+        }
     }
 
     fn assert_same(a: &FluctlightBrain, b: &FluctlightBrain) {
