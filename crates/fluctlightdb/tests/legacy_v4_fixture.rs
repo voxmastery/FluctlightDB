@@ -8,6 +8,7 @@ use fluctlightdb::brain::FluctlightBrain;
 use fluctlightdb::id::CODEC_FLCT1;
 use fluctlightdb::semantic::project_to_ec_neurons;
 use fluctlightdb::types::Episode;
+use fluctlightdb::VectorRecallMode;
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy_v4_main_08c15b7f")
@@ -55,6 +56,54 @@ fn recall(brain: &FluctlightBrain, exp: &serde_json::Value) -> serde_json::Value
         );
     }
     serde_json::Value::Object(out)
+}
+
+/// [`recall`] with vector-cue recall set to `mode` on this store.
+fn recall_in(
+    brain: &mut FluctlightBrain,
+    exp: &serde_json::Value,
+    mode: VectorRecallMode,
+) -> serde_json::Value {
+    brain.set_vector_recall_mode(mode);
+    recall(brain, exp)
+}
+
+/// CALM lists are well formed: `k` distinct ids of engrams in the brain, the same on a second
+/// call; the no-vector lists do not depend on the vector-cue mode.
+fn check_calm(
+    brain: &FluctlightBrain,
+    exp: &serde_json::Value,
+    calm: &serde_json::Value,
+    legacy: &serde_json::Value,
+) {
+    let ids: std::collections::HashSet<String> = brain
+        .hippocampus
+        .engrams
+        .iter()
+        .map(|e| e.id.to_string())
+        .collect();
+    let k = ids.len().min(5);
+    assert_eq!(
+        &recall(brain, exp),
+        calm,
+        "CALM recall is not deterministic"
+    );
+    for cue in exp["recall"].as_object().unwrap().keys() {
+        let list: Vec<&str> = calm[cue]["with_vector"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap())
+            .collect();
+        assert_eq!(list.len(), k, "{cue}");
+        let distinct: std::collections::HashSet<&str> = list.iter().copied().collect();
+        assert_eq!(distinct.len(), k, "{cue}");
+        assert!(list.iter().all(|id| ids.contains(*id)), "{cue}");
+        assert_eq!(
+            calm[cue]["without_vector"], legacy[cue]["without_vector"],
+            "{cue}"
+        );
+    }
 }
 
 fn current_generation(store: &Path) -> PathBuf {
@@ -113,13 +162,14 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
     assert_eq!(checked, 23);
 
     // Recall is what the original build returned, with and without cue vectors.
-    // With a cue vector it is exactly what the original build returned. Without one the
-    // original build answered from an empty sidecar (the fixture ships without one and that
-    // build did not rebuild it), so only the three WAL-replayed engrams were lexical
+    // With a cue vector, in `legacy` recall mode, it is exactly what the original build
+    // returned (CALM, the default, ranks differently by design and is checked below). Without
+    // one the original build answered from an empty sidecar (the fixture ships without one and
+    // that build did not rebuild it), so only the three WAL-replayed engrams were lexical
     // candidates; see README. The sidecar is now rebuilt on open, and the no-vector lists
     // are pinned to the full index instead. Each single-engram list the original build
     // returned (a WAL engram) is still recalled.
-    let got = recall(&brain, &exp);
+    let got = recall_in(&mut brain, &exp, VectorRecallMode::Legacy);
     let full: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(fixture().join("expected_full_sidecar.json")).unwrap(),
     )
@@ -142,6 +192,9 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
         }
     }
 
+    let calm = recall_in(&mut brain, &exp, VectorRecallMode::Calm);
+    check_calm(&brain, &exp, &calm, &got);
+
     // Mutate (the pair index must be rebuilt, or this would duplicate edges), then write a
     // checkpoint in the new layout and reopen.
     let mut ep = Episode::new("Caroline adopted two cats from the shelter", "fixture", 0.6);
@@ -155,7 +208,8 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
         .map(|(id, v)| (*id, v.to_vec()))
         .collect();
     let ec = brain.semantic.ec_semantic_neurons.clone();
-    let before = recall(&brain, &exp);
+    let before_legacy = recall_in(&mut brain, &exp, VectorRecallMode::Legacy);
+    let before = recall_in(&mut brain, &exp, VectorRecallMode::Calm);
     let mut pairs: Vec<(u64, u64)> = synapses.iter().map(|s| (s.from.0, s.to.0)).collect();
     pairs.sort_unstable();
     let n = pairs.len();
@@ -186,7 +240,8 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
         "v5 pack {pack_bytes} >= v4 generation {old_generation_bytes}"
     );
 
-    let brain = FluctlightBrain::open(&store).unwrap();
+    let mut brain = FluctlightBrain::open(&store).unwrap();
+    assert_eq!(brain.vector_recall_mode(), VectorRecallMode::Calm);
     assert_eq!(brain.life.neuron_codec, CODEC_FLCT1);
     assert_eq!(brain.graph.synapses.len(), synapses.len());
     for (a, b) in brain.graph.synapses.iter().zip(&synapses) {
@@ -201,4 +256,8 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
     }
     assert_eq!(brain.semantic.ec_semantic_neurons, ec);
     assert_eq!(recall(&brain, &exp), before);
+    assert_eq!(
+        recall_in(&mut brain, &exp, VectorRecallMode::Legacy),
+        before_legacy
+    );
 }

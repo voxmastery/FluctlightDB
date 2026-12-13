@@ -155,6 +155,17 @@ pub struct FluctlightBrain {
     /// pack restores it, anything else starts empty (vectors then stay exact f32).
     #[serde(skip)]
     pub(crate) vector_codes: crate::flp::vq::VectorCodes,
+    /// Derived state of CALM recall (BM25 postings, stream neighbours, speakers; see
+    /// [`crate::calm`]). Built on first use, extended per write, reconciled with the
+    /// hippocampus before every use; the speakers are also written to the FLCT5 pack.
+    #[serde(skip)]
+    pub(crate) calm: std::sync::RwLock<crate::calm::CalmIndex>,
+    /// Recall settings set explicitly on this store (persisted in the checkpoint manifest).
+    #[serde(skip)]
+    pub(crate) recall_settings: crate::calm::RecallSettings,
+    /// A recall setting changed since the last checkpoint: closing the brain writes one.
+    #[serde(skip)]
+    pub(crate) recall_settings_dirty: std::sync::atomic::AtomicBool,
 }
 
 pub(crate) enum BrainStoreLock {
@@ -221,6 +232,9 @@ impl FluctlightBrain {
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
             vector_codes: crate::flp::vq::VectorCodes::default(),
+            calm: Default::default(),
+            recall_settings: Default::default(),
+            recall_settings_dirty: Default::default(),
         };
         brain.vector_codes = crate::flp::vq::VectorCodes::for_life(brain.life.life_id);
         brain.development.on_tick();
@@ -246,6 +260,8 @@ impl FluctlightBrain {
         }
         if let Some(ref path) = self.store_path {
             store::save_locked(self, path)?;
+            self.recall_settings_dirty
+                .store(false, std::sync::atomic::Ordering::Relaxed);
             if crate::somnus::somnus_enabled() {
                 let _ = crate::manifest::prune_old_generations(path, crate::somnus::somnus_keep())?;
             }
@@ -524,7 +540,7 @@ impl FluctlightBrain {
             }
             self.hippocampus.encode(engram);
             let vector_for_index = episode.semantic_vector.clone();
-            self.index_engram(engram_id, &episode.content);
+            self.index_engram(engram_id, &episode.content, vector_for_index.is_some());
             self.activation_cache.lock().unwrap().invalidate();
             self.development.on_experience(salience);
             self.prefrontal.unlocked = self.development.pfc_unlocked();
@@ -685,7 +701,7 @@ impl FluctlightBrain {
                 .map(<[f32]>::to_vec)
         });
         wl.lap("w.i.index_prep");
-        self.index_engram(engram_id, &content_for_index);
+        self.index_engram(engram_id, &content_for_index, vector_for_index.is_some());
         wl.lap("w.i.index_engram");
         self.activation_cache.lock().unwrap().invalidate();
 
@@ -958,43 +974,23 @@ impl FluctlightBrain {
         lap.lap("cache_lookup");
 
         let candidate_cap = top_k.max(default_candidate_cap());
-        // Hybrid BM25+dense sidecar when present (LongMemEval / connect_index).
-        // When absent, scan all hippocampal engrams — do not substitute Fabric Photon
-        // prefilter (that path is for CHORUS rerank, not hybrid activate).
-        //
-        // Index errors used to be dropped here (`.ok()`), turning into `None`, which made
-        // `activate_from_hybrid` score every engram in the store. Any cue with `?`, `'` or
-        // `,` produced an FTS5 MATCH syntax error, so question-style recall grew linearly
-        // with store size. Cue terms are now quoted (`sidecar::fts5_match_query`), and a
-        // real index error is logged and falls back to the `candidate_cap` most recent
-        // engrams. See `recall_candidates` for the full contract.
-        let candidate_set = self.recall_candidates(cue, cue_vector, candidate_cap);
-
-        lap.lap("fts_candidate_fetch");
-        crate::stage_timer::record("has_recall_index", self.recall_index.is_some() as u64);
-        if let Some(c) = candidate_set.as_ref() {
-            crate::stage_timer::record("n_candidates", c.len() as u64);
-        }
-
-        let projected: Vec<crate::id::NeuronId> = match &self.connectome {
-            Some(c) => c.project_tokens(&crate::tokenize::tokenize(cue)),
-            None => Vec::new(),
+        // A recall that carries a cue vector is ranked by CALM (default `recall_mode`):
+        // calibrated dense + gated BM25 + speaker + temporal-neighbour lanes over the
+        // derived CALM index. It needs neither the sidecar candidates nor graph spreading.
+        // `None` (no engram with a comparable vector) falls through to the hybrid path.
+        let calm = match cue_vector {
+            Some(vector) if self.calm_enabled() => {
+                self.calm_activation(cue, vector, top_k, candidate_cap)
+            }
+            _ => None,
         };
-        let mut result = activate_from_hybrid(
-            cue,
-            cue_vector,
-            &self.graph,
-            &self.hippocampus,
-            &self.semantic,
-            self.life.life_id,
-            crate::activation::activation_max_hops(),
-            self.development.stage.myelination(),
-            top_k,
-            candidate_set.as_ref(),
-            self.life.neuron_codec,
-            &projected,
-        );
-        lap.lap("activate_from_hybrid_total");
+        let mut result = match calm {
+            Some(result) => {
+                lap.lap("calm_rank");
+                result
+            }
+            None => self.hybrid_activation(cue, cue_vector, top_k, candidate_cap, &mut lap),
+        };
         let cortex_boost = self.cortex.fact_boost(cue) + self.cortex.semantic_boost(cue_vector);
         let field_boost = cue_vector
             .map(|v| self.semantic.centroid_boost(v))
@@ -1205,6 +1201,57 @@ impl FluctlightBrain {
             );
         }
         lap.lap("annotate_cache_put");
+        result
+    }
+
+    /// The hybrid path of [`Self::activate_scoped`]: sidecar (FTS5 + vector) candidates,
+    /// graph spreading, then the blend of [`activate_from_hybrid`]. Every recall without a
+    /// cue vector, and vector recalls in `legacy` mode or IR (`vector_fast`) mode, take it.
+    fn hybrid_activation(
+        &self,
+        cue: &str,
+        cue_vector: Option<&[f32]>,
+        top_k: usize,
+        candidate_cap: usize,
+        lap: &mut crate::stage_timer::Lap,
+    ) -> ActivationResult {
+        // Hybrid BM25+dense sidecar when present (LongMemEval / connect_index).
+        // When absent, scan all hippocampal engrams — do not substitute Fabric Photon
+        // prefilter (that path is for CHORUS rerank, not hybrid activate).
+        //
+        // Index errors used to be dropped here (`.ok()`), turning into `None`, which made
+        // `activate_from_hybrid` score every engram in the store. Any cue with `?`, `'` or
+        // `,` produced an FTS5 MATCH syntax error, so question-style recall grew linearly
+        // with store size. Cue terms are now quoted (`sidecar::fts5_match_query`), and a
+        // real index error is logged and falls back to the `candidate_cap` most recent
+        // engrams. See `recall_candidates` for the full contract.
+        let candidate_set = self.recall_candidates(cue, cue_vector, candidate_cap);
+
+        lap.lap("fts_candidate_fetch");
+        crate::stage_timer::record("has_recall_index", self.recall_index.is_some() as u64);
+        if let Some(c) = candidate_set.as_ref() {
+            crate::stage_timer::record("n_candidates", c.len() as u64);
+        }
+
+        let projected: Vec<crate::id::NeuronId> = match &self.connectome {
+            Some(c) => c.project_tokens(&crate::tokenize::tokenize(cue)),
+            None => Vec::new(),
+        };
+        let result = activate_from_hybrid(
+            cue,
+            cue_vector,
+            &self.graph,
+            &self.hippocampus,
+            &self.semantic,
+            self.life.life_id,
+            crate::activation::activation_max_hops(),
+            self.development.stage.myelination(),
+            top_k,
+            candidate_set.as_ref(),
+            self.life.neuron_codec,
+            &projected,
+        );
+        lap.lap("activate_from_hybrid_total");
         result
     }
 
@@ -1456,6 +1503,10 @@ impl FluctlightBrain {
             let engram = &mut self.hippocampus.engrams[idx];
             if let Some(c) = content {
                 engram.episode.content = c.chars().take(500).collect();
+                self.calm
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .mark_content_changed(engram_id);
             }
             if let Some(o) = outcome {
                 engram.episode.outcome = Some(o.chars().take(200).collect());
@@ -2028,6 +2079,200 @@ impl FluctlightBrain {
         self.activation_cache.lock().unwrap().invalidate();
     }
 
+    // ── Vector-cue recall settings and CALM state ───────────────────────────────────────
+
+    /// Dense-lane metric of vector-cue recall: this store's setting, else the process
+    /// default (`FLUCTLIGHT_EMBEDDING_METRIC`, read when the brain was created or opened),
+    /// else cosine.
+    pub fn embedding_metric(&self) -> crate::vector_slab::EmbeddingMetric {
+        self.recall_settings
+            .embedding_metric
+            .unwrap_or(self.tuning.embedding_metric)
+    }
+
+    /// Set this store's dense-lane metric (cosine or dot). Takes effect on the next recall;
+    /// persisted with the store at the next checkpoint (closing a store-backed brain writes
+    /// one). See [`crate::vector_slab::EmbeddingMetric`].
+    pub fn set_embedding_metric(&mut self, metric: crate::vector_slab::EmbeddingMetric) {
+        if self.recall_settings.embedding_metric != Some(metric) {
+            self.recall_settings.embedding_metric = Some(metric);
+            self.recall_settings_changed();
+        }
+    }
+
+    /// Ranking of vector-cue recall: this store's setting, else the process default
+    /// (`FLUCTLIGHT_RECALL_MODE`), else CALM.
+    pub fn vector_recall_mode(&self) -> crate::calm::VectorRecallMode {
+        self.recall_settings
+            .recall_mode
+            .unwrap_or(self.tuning.recall_mode)
+    }
+
+    /// Set this store's vector-cue ranking (`Calm` or `Legacy`); persisted like
+    /// [`Self::set_embedding_metric`].
+    pub fn set_vector_recall_mode(&mut self, mode: crate::calm::VectorRecallMode) {
+        if self.recall_settings.recall_mode != Some(mode) {
+            self.recall_settings.recall_mode = Some(mode);
+            self.recall_settings_changed();
+        }
+    }
+
+    /// The recall settings set explicitly on this store (`None` = process default).
+    pub fn recall_settings(&self) -> crate::calm::RecallSettings {
+        self.recall_settings
+    }
+
+    /// Settings read back from a checkpoint: not a change, nothing to persist.
+    pub(crate) fn restore_recall_settings(&mut self, settings: crate::calm::RecallSettings) {
+        self.recall_settings = settings;
+        self.invalidate_activation_cache();
+    }
+
+    fn recall_settings_changed(&mut self) {
+        self.recall_settings_dirty
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.invalidate_activation_cache();
+    }
+
+    pub(crate) fn calm_read(&self) -> std::sync::RwLockReadGuard<'_, crate::calm::CalmIndex> {
+        self.calm
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Does a recall with a cue vector use CALM right now? (Not in IR `vector_fast` mode,
+    /// whose cosine-dominant blend is its own contract.)
+    pub(crate) fn calm_enabled(&self) -> bool {
+        self.vector_recall_mode() == crate::calm::VectorRecallMode::Calm
+            && !crate::activation::vector_fast_mode()
+    }
+
+    /// Bring the CALM index up to date with the hippocampus (writers; O(1) when current).
+    pub(crate) fn calm_sync(&mut self) {
+        let life_id = self.life.life_id;
+        self.calm
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .sync(&self.hippocampus.engrams, life_id);
+    }
+
+    /// After a write: keep the CALM index current once it exists. It is first built by a
+    /// write that carries a vector while CALM is enabled (or by the first CALM recall), so
+    /// text-only stores and IR-mode stores never pay for it.
+    fn calm_after_write(&mut self, carries_vector: bool) {
+        let built = self.calm_read().is_built();
+        if built || (carries_vector && self.calm_enabled()) {
+            self.calm_sync();
+        }
+    }
+
+    /// A store's engram text changed in place (reconsolidation, PII scrub).
+    pub(crate) fn calm_content_changed(&mut self, engram_id: Uuid) {
+        self.calm
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .mark_content_changed(engram_id);
+    }
+
+    /// Engrams were replaced wholesale (import): rebuild the CALM index at its next use.
+    pub(crate) fn calm_invalidate(&mut self) {
+        self.calm
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .invalidate();
+    }
+
+    /// Speaker of every engram, in hippocampus order, for the FLCT5 pack: from the CALM
+    /// index where it covers the engram (brought up to date first), else parsed from the
+    /// text.
+    pub(crate) fn calm_speakers(&self) -> Vec<Option<std::sync::Arc<str>>> {
+        let life_id = self.life.life_id;
+        let engrams = &self.hippocampus.engrams;
+        {
+            let guard = self.calm_read();
+            if !guard.is_built() {
+                return guard.speakers_for(engrams);
+            }
+            if guard.is_current(engrams, life_id) {
+                return guard.speakers_for(engrams);
+            }
+        }
+        let mut guard = self
+            .calm
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.sync(engrams, life_id);
+        guard.speakers_for(engrams)
+    }
+
+    /// CALM ranking of a recall with `cue_vector` (see [`crate::calm`]); `None` when no
+    /// engram has a vector comparable to the cue. Brings the index up to date first (an
+    /// exclusive lock only when it is not current).
+    fn calm_activation(
+        &self,
+        cue: &str,
+        cue_vector: &[f32],
+        top_k: usize,
+        candidate_cap: usize,
+    ) -> Option<ActivationResult> {
+        let life_id = self.life.life_id;
+        let engrams = &self.hippocampus.engrams;
+        if !self.calm_read().is_current(engrams, life_id) {
+            self.calm
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .sync(engrams, life_id);
+        }
+        let rank = |index: &crate::calm::CalmIndex| {
+            index.rank(
+                cue,
+                cue_vector,
+                &self.semantic,
+                self.embedding_metric(),
+                &crate::calm::CalmWeights::default(),
+                top_k,
+                crate::flp::vq::shortlist_min(),
+                candidate_cap,
+            )
+        };
+        let mut hits = rank(&self.calm_read())?;
+        // The O(1) currency check relies on the hippocampus only being appended to and
+        // removed from (true of every mutation). Should anything reorder it in place, a hit's
+        // position no longer holds its engram: rebuild and rank again.
+        if hits
+            .iter()
+            .any(|h| engrams.get(h.pos).map(|e| e.id) != Some(h.id))
+        {
+            let mut index = self
+                .calm
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            index.invalidate();
+            index.sync(engrams, life_id);
+            drop(index);
+            hits = rank(&self.calm_read())?;
+        }
+        crate::stage_timer::record("calm.n_hits", hits.len() as u64);
+        let cue_neurons = crate::dentate::cue_to_dg_neurons(cue, life_id, self.life.neuron_codec);
+        let cue_counts = crate::engram::CueNeuronCounts::new(&cue_neurons);
+        let recalls = hits
+            .iter()
+            .filter_map(|hit| {
+                engrams
+                    .get(hit.pos)
+                    .map(|e| crate::activation::calm_recall_result(e, hit.score, &cue_counts))
+            })
+            .collect();
+        Some(ActivationResult {
+            recalls,
+            active_neurons: cue_neurons.len(),
+            hops: 0,
+            myelinated: self.development.stage.myelination() > 0.5,
+            connectome_seeds: None,
+            attention: None,
+        })
+    }
+
     pub fn attach_store_path(&mut self, path: PathBuf) {
         self.store_path = Some(path.clone());
         self.recall_index = RecallIndex::open_for_brain(self, &path)
@@ -2039,13 +2284,14 @@ impl FluctlightBrain {
         self.store_lock = Some(lock);
     }
 
-    fn index_engram(&mut self, engram_id: Uuid, content: &str) {
+    fn index_engram(&mut self, engram_id: Uuid, content: &str, carries_vector: bool) {
         if self.recall_index.is_none() {
             self.recall_index = RecallIndex::rebuild(self).ok();
         }
         if let Some(ref idx) = self.recall_index {
             let _ = idx.upsert_engram(engram_id, content);
         }
+        self.calm_after_write(carries_vector);
     }
 
     pub(crate) fn remove_from_recall_index(&mut self, engram_id: Uuid) -> Result<()> {
@@ -2173,6 +2419,9 @@ impl FluctlightBrain {
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
             vector_codes,
+            calm: Default::default(),
+            recall_settings: Default::default(),
+            recall_settings_dirty: Default::default(),
         }
     }
 }
@@ -2232,6 +2481,12 @@ impl Clone for FluctlightBrain {
             rekey_pending: self.rekey_pending.clone(),
             tuning: self.tuning,
             vector_codes: self.vector_codes.clone(),
+            calm: std::sync::RwLock::new(self.calm_read().clone()),
+            recall_settings: self.recall_settings,
+            recall_settings_dirty: std::sync::atomic::AtomicBool::new(
+                self.recall_settings_dirty
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
         }
     }
 }
@@ -2492,7 +2747,10 @@ fn annotate_recall_trust(recalls: &mut [crate::types::RecallResult]) {
 
 impl Drop for FluctlightBrain {
     fn drop(&mut self) {
-        if self.store_path.is_some() && self.checkpoint_policy.pending_writes() > 0 {
+        let settings_changed = *self.recall_settings_dirty.get_mut();
+        if self.store_path.is_some()
+            && (self.checkpoint_policy.pending_writes() > 0 || settings_changed)
+        {
             let _ = self.checkpoint();
         }
     }

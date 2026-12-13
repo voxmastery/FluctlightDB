@@ -262,6 +262,15 @@ impl<'a> PackReader<'a> {
         Ok(Self { bytes, entries })
     }
 
+    /// [`Self::get`] for a section that packs written by older builds do not have.
+    pub(crate) fn get_optional(&self, name: &str) -> Result<Option<std::borrow::Cow<'a, [u8]>>> {
+        if self.entries.contains_key(name) {
+            self.get(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// The section's raw bytes, CRC-checked and inflated.
     pub(crate) fn get(&self, name: &str) -> Result<std::borrow::Cow<'a, [u8]>> {
         let e = self

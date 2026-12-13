@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::semantic::SemanticField;
-use crate::vector_slab::{dot, norm};
+use crate::vector_slab::{dot, norm, similarity, EmbeddingMetric};
 
 /// Similarity floor — below this a candidate is not worth seeding into recall.
 const MIN_SIM: f32 = 0.05;
@@ -158,6 +158,79 @@ fn exact_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) -> Vec<Uu
     }
     scored.sort_by(by_rank);
     scored.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Top-`k` engrams as `(id, similarity)` under `metric`, best first (ties on id), with no
+/// similarity floor. This is the dense lane of CALM recall on stores above the exact-scan
+/// size ([`crate::flp::vq::shortlist_min`]): the same lanes as [`semantic_top_k`] (sign-sketch
+/// shortlist when the slab keeps sketches, exact scan otherwise) but rescored with `metric`.
+/// The sketch shortlist is angular, so under [`EmbeddingMetric::Dot`] it is an approximation
+/// of the exact dot-product top-k (rows are rescored exactly; only the shortlist is angular).
+pub fn semantic_top_k_scored(
+    semantic: &SemanticField,
+    cue_vector: &[f32],
+    k: usize,
+    metric: EmbeddingMetric,
+) -> Vec<(Uuid, f32)> {
+    if cue_vector.is_empty() || k == 0 {
+        return Vec::new();
+    }
+    let cue_norm = match metric {
+        EmbeddingMetric::Cosine => norm(cue_vector),
+        EmbeddingMetric::Dot => 0.0,
+    };
+    let slab = &semantic.engram_vectors;
+    let mut scored: Vec<(f32, Uuid)> = Vec::new();
+    let min = crate::flp::vq::shortlist_min();
+    let shortlist = (min > 0 && slab.len() >= min)
+        .then(|| (k * crate::flp::vq::SHORTLIST_FACTOR).max(crate::flp::vq::SHORTLIST_FLOOR));
+    let mut done = false;
+    if let (Some(s), Some((seed, words, sketches))) = (shortlist, slab.sketches()) {
+        if slab.dim() == cue_vector.len() && words > 0 && s < sketches.len() / words {
+            let cue_sketch = crate::flp::vq::sign_words(cue_vector, seed);
+            let mut dist: Vec<(u32, u32)> = sketches
+                .chunks_exact(words)
+                .enumerate()
+                .map(|(slot, row)| {
+                    let d: u32 = row
+                        .iter()
+                        .zip(&cue_sketch)
+                        .map(|(a, b)| (a ^ b).count_ones())
+                        .sum();
+                    (d, slot as u32)
+                })
+                .collect();
+            dist.select_nth_unstable(s - 1);
+            dist.truncate(s);
+            for &(_, slot) in &dist {
+                let (id, row, row_norm) = slab.row_at(slot as usize);
+                if let Some(sim) = similarity(metric, cue_vector, cue_norm, row, row_norm) {
+                    scored.push((sim, *id));
+                }
+            }
+            done = true;
+        }
+    }
+    if !done {
+        for (id, row, row_norm) in slab.rows() {
+            if let Some(sim) = similarity(metric, cue_vector, cue_norm, row, row_norm) {
+                scored.push((sim, *id));
+            }
+        }
+    }
+    for (id, row) in slab.odd_rows() {
+        if let Some(sim) = similarity(metric, cue_vector, cue_norm, row, norm(row)) {
+            scored.push((sim, *id));
+        }
+    }
+    let by_rank =
+        |a: &(f32, Uuid), b: &(f32, Uuid)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
+    if scored.len() > k {
+        scored.select_nth_unstable_by(k - 1, by_rank);
+        scored.truncate(k);
+    }
+    scored.sort_by(by_rank);
+    scored.into_iter().map(|(s, id)| (id, s)).collect()
 }
 
 pub fn semantic_similarities_for(

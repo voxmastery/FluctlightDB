@@ -134,6 +134,7 @@ fn import_raw_parts(
         brain.graph.register_neuron(n.to, n.region);
     }
     brain.hippocampus.engrams = engrams;
+    brain.calm_invalidate();
     brain.graph.synapses = synapses;
     brain.connectome = connectome;
     brain.graph.rebuild_index();

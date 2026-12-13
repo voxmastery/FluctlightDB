@@ -40,25 +40,63 @@ use serde::{Deserialize, Serialize};
 pub struct RecallTuning {
     /// Weight applied to the cortical fact/semantic prior when scoring recalls.
     pub cortex_weight: f32,
+    /// Dense-lane metric of vector-cue recall for a store that has not set its own
+    /// (`FLUCTLIGHT_EMBEDDING_METRIC`: `cosine` | `dot`; default cosine).
+    #[serde(skip)]
+    pub embedding_metric: crate::vector_slab::EmbeddingMetric,
+    /// Ranking of vector-cue recall for a store that has not set its own
+    /// (`FLUCTLIGHT_RECALL_MODE`: `calm` | `legacy`; default calm).
+    #[serde(skip)]
+    pub recall_mode: crate::calm::VectorRecallMode,
 }
 
 impl Default for RecallTuning {
     fn default() -> Self {
         // The literal the hot path used to fall back to when the variable was unset.
-        Self { cortex_weight: 0.1 }
+        Self {
+            cortex_weight: 0.1,
+            embedding_metric: crate::vector_slab::EmbeddingMetric::Cosine,
+            recall_mode: crate::calm::VectorRecallMode::Calm,
+        }
     }
 }
 
 impl RecallTuning {
     /// Resolve from the environment. Called once per brain, at construction.
+    ///
+    /// An unrecognised `FLUCTLIGHT_EMBEDDING_METRIC` / `FLUCTLIGHT_RECALL_MODE` falls back to
+    /// the default (with a warning) rather than failing the open.
     pub fn from_env() -> Self {
+        let defaults = Self::default();
         Self {
             cortex_weight: std::env::var("FLUCTLIGHT_CORTEX_WEIGHT")
                 .ok()
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(Self::default().cortex_weight),
+                .unwrap_or(defaults.cortex_weight),
+            embedding_metric: env_setting(
+                "FLUCTLIGHT_EMBEDDING_METRIC",
+                crate::vector_slab::EmbeddingMetric::parse,
+            )
+            .unwrap_or(defaults.embedding_metric),
+            recall_mode: env_setting(
+                "FLUCTLIGHT_RECALL_MODE",
+                crate::calm::VectorRecallMode::parse,
+            )
+            .unwrap_or(defaults.recall_mode),
         }
     }
+}
+
+fn env_setting<T>(key: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
+    let raw = std::env::var(key).ok()?;
+    if raw.trim().is_empty() {
+        return None;
+    }
+    let parsed = parse(&raw);
+    if parsed.is_none() {
+        tracing::warn!(key, value = %raw, "unrecognised recall setting; using the default");
+    }
+    parsed
 }
 
 #[cfg(test)]
@@ -89,6 +127,36 @@ mod tests {
         let env = EnvGuard::acquire(&["FLUCTLIGHT_CORTEX_WEIGHT"]);
         env.set("FLUCTLIGHT_CORTEX_WEIGHT", "not-a-number");
         assert_eq!(RecallTuning::from_env().cortex_weight, 0.1);
+    }
+
+    #[test]
+    fn recall_setting_defaults_resolve_from_env() {
+        use crate::calm::VectorRecallMode;
+        use crate::vector_slab::EmbeddingMetric;
+        let env = EnvGuard::acquire(&["FLUCTLIGHT_EMBEDDING_METRIC", "FLUCTLIGHT_RECALL_MODE"]);
+        env.remove("FLUCTLIGHT_EMBEDDING_METRIC");
+        env.remove("FLUCTLIGHT_RECALL_MODE");
+        let t = RecallTuning::from_env();
+        assert_eq!(t.embedding_metric, EmbeddingMetric::Cosine);
+        assert_eq!(t.recall_mode, VectorRecallMode::Calm);
+        env.set("FLUCTLIGHT_EMBEDDING_METRIC", "DOT");
+        env.set("FLUCTLIGHT_RECALL_MODE", " legacy ");
+        let t = RecallTuning::from_env();
+        assert_eq!(t.embedding_metric, EmbeddingMetric::Dot);
+        assert_eq!(t.recall_mode, VectorRecallMode::Legacy);
+        env.set("FLUCTLIGHT_EMBEDDING_METRIC", "manhattan");
+        env.set("FLUCTLIGHT_RECALL_MODE", "");
+        let t = RecallTuning::from_env();
+        assert_eq!(
+            t.embedding_metric,
+            EmbeddingMetric::Cosine,
+            "unknown value -> default"
+        );
+        assert_eq!(
+            t.recall_mode,
+            VectorRecallMode::Calm,
+            "empty value -> default"
+        );
     }
 }
 

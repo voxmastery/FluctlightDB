@@ -17,6 +17,7 @@ pub mod brain_snapshot;
 pub mod budget;
 pub mod cache;
 pub mod calcium;
+pub mod calm;
 pub mod capture_gate;
 pub mod checkpoint_fault;
 pub mod checkpoint_policy;
@@ -127,6 +128,7 @@ pub use brain_snapshot::{
     SnapshotImportReport, SNAPSHOT_FORMAT, SNAPSHOT_VERSION,
 };
 pub use cache::ActivationCache;
+pub use calm::{CalmWeights, RecallSettings, VectorRecallMode};
 pub use chorus::{
     ChorusConfig, ChorusField, ChorusHit, ChorusImprintInput, ChorusRecallOpts, ChorusSleepReport,
     ChorusTrace, Complex as ChorusComplex, ProvenanceSheath,
@@ -197,6 +199,7 @@ pub use types::{
     ActivationResult, Episode, ExperienceReport, Provenance, ProvenanceKind, RecallResult,
     SleepReport, VizExport,
 };
+pub use vector_slab::EmbeddingMetric;
 pub use wm_ring::{WmFlushReport, WmRing, WmSlot};
 pub use worldview_agent::{
     BroadcastKind, WorkspaceBroadcast, WorldBelief, WorldviewAgent, WorldviewStepReport,
