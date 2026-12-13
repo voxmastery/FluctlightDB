@@ -334,9 +334,11 @@ fn blob_to_vector(blob: &[u8], dim: usize) -> Vec<f32> {
     if dim == 0 || blob.len() < dim * 4 {
         return Vec::new();
     }
-    blob.chunks_exact(4)
+    blob.as_chunks::<4>()
+        .0
+        .iter()
         .take(dim)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .map(|c| f32::from_le_bytes(*c))
         .collect()
 }
 

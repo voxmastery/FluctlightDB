@@ -32,13 +32,7 @@ impl Hippocampus {
         self.rag_index
             .get(&rag_chunk_key(doc_id, chunk_id))
             .copied()
-            .and_then(|id| {
-                if self.engrams.iter().any(|e| e.id == id) {
-                    Some(id)
-                } else {
-                    None
-                }
-            })
+            .filter(|&id| self.engrams.iter().any(|e| e.id == id))
     }
 
     pub fn rebuild_rag_index(&mut self) {

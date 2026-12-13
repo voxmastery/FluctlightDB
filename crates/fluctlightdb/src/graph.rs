@@ -578,7 +578,7 @@ mod tests {
             g.homeostatic_downscale(&protected, 0.9);
         }
         let final_w = w(&g, 3, 4);
-        assert!(final_w >= 0.001 && final_w < 0.01);
+        assert!((0.001..0.01).contains(&final_w));
         // factor 1.0 disables
         assert_eq!(g.homeostatic_downscale(&protected, 1.0), 0);
     }

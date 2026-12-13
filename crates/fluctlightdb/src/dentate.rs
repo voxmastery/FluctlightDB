@@ -363,7 +363,7 @@ mod tests {
             let content: Vec<&str> = (0..words)
                 .map(|_| vocab[rng.below(vocab.len() as u64) as usize])
                 .collect();
-            let episode = Episode::new(&content.join(" "), "api", 0.5);
+            let episode = Episode::new(content.join(" "), "api", 0.5);
             let id = Uuid::from_u128(u128::from(rng.next()) << 64 | u128::from(rng.next()));
             let start = store.len().saturating_sub(64);
             let window: Vec<&Engram> = store[start..].iter().collect();

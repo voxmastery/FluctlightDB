@@ -780,12 +780,10 @@ impl FluctlightBrain {
             }
         }
         // Autonomous worldview agent: beliefs + workspace broadcast (no user query).
-        if self.worldview.enabled {
-            if self.worldview.advance_autonomic_gate() {
-                // Worldview state persists via segment; do not experience() snapshots
-                // into hippocampus (they polluted beliefs/seeds as [worldview] meta).
-                let _ = self.worldview_step(last_dream.as_ref());
-            }
+        // Worldview state persists via segment; do not experience() snapshots
+        // into hippocampus (they polluted beliefs/seeds as [worldview] meta).
+        if self.worldview.enabled && self.worldview.advance_autonomic_gate() {
+            let _ = self.worldview_step(last_dream.as_ref());
         }
         // Global workspace: specialists compete → single ignition broadcast.
         if self.global_workspace.enabled {
@@ -851,6 +849,7 @@ impl FluctlightBrain {
 
     /// Opt-in schema lane: episodic `activate` unchanged + matching active schemas
     /// + **query-time** compositional hops ([`compose_schemas_for_cue`]).
+    ///
     /// Does not alter default `activate()` ranking.
     pub fn activate_with_schemas(&self, cue: &str) -> crate::schema::SchemaAwareActivation {
         let episodic = self.activate(cue);
@@ -2543,6 +2542,35 @@ pub struct BrainStatus {
     pub rekey_pending: u64,
 }
 
+/// Compaction inside experience() runs with the brain write lock held; on a large brain one
+/// pass takes minutes, so under sustained pressure every single write stalled for minutes and
+/// starved all recall (production: 280s+ per experience). Rate-limit the hot path — sleep-time
+/// consolidation remains the proper home for bulk work. FLUCTLIGHT_HOTPATH_COMPACT=0 disables.
+fn hotpath_compact_allowed() -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    if std::env::var("FLUCTLIGHT_HOTPATH_COMPACT")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let last = LAST.load(Ordering::Relaxed);
+    let min_gap = std::env::var("FLUCTLIGHT_HOTPATH_COMPACT_GAP_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(600);
+    if now.saturating_sub(last) < min_gap {
+        return false;
+    }
+    LAST.store(now, Ordering::Relaxed);
+    true
+}
+
 #[cfg(test)]
 #[path = "brain_write_fingerprint.rs"]
 mod write_fingerprint;
@@ -3172,33 +3200,4 @@ mod tests {
             .unwrap();
         assert_eq!(brain.semantic.engram_vectors.len(), 1);
     }
-}
-
-/// Compaction inside experience() runs with the brain write lock held; on a large brain one
-/// pass takes minutes, so under sustained pressure every single write stalled for minutes and
-/// starved all recall (production: 280s+ per experience). Rate-limit the hot path — sleep-time
-/// consolidation remains the proper home for bulk work. FLUCTLIGHT_HOTPATH_COMPACT=0 disables.
-fn hotpath_compact_allowed() -> bool {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static LAST: AtomicU64 = AtomicU64::new(0);
-    if std::env::var("FLUCTLIGHT_HOTPATH_COMPACT")
-        .map(|v| v == "0")
-        .unwrap_or(false)
-    {
-        return false;
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let last = LAST.load(Ordering::Relaxed);
-    let min_gap = std::env::var("FLUCTLIGHT_HOTPATH_COMPACT_GAP_SECS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(600);
-    if now.saturating_sub(last) < min_gap {
-        return false;
-    }
-    LAST.store(now, Ordering::Relaxed);
-    true
 }

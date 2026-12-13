@@ -376,7 +376,5 @@ fn adversarial_audit_lookup_ceiling_claim() {
              Not LLM invention — CLS relational composition."
         );
     }
-
-    // Gate: audit must complete; scientific claim left as freeze flags for humans.
-    assert!(true);
+    // Scientific claim left as freeze flags for humans.
 }

@@ -2,7 +2,7 @@
 //! generation is one CRC-checked pack: it is probed as a whole.
 use std::path::PathBuf;
 
-fn probe<T: serde::de::DeserializeOwned>(dir: &PathBuf, name: &str) {
+fn probe<T: serde::de::DeserializeOwned>(dir: &std::path::Path, name: &str) {
     let t0 = std::time::Instant::now();
     match fluctlightdb::segment::read_segment::<T>(dir, name) {
         Ok(_) => println!("  {name:<22} OK   ({:?})", t0.elapsed()),

@@ -608,7 +608,7 @@ fn main() {
             let context = args.get(3).cloned().unwrap_or_else(|| "default".into());
             let path_pos = args.iter().position(|a| a == "--path");
             let end = path_pos.unwrap_or(args.len());
-            let rest: Vec<String> = args.get(4..end).unwrap_or(&[]).iter().cloned().collect();
+            let rest: Vec<String> = args.get(4..end).unwrap_or(&[]).to_vec();
             let (outcome, salience) = match rest.len() {
                 0 => (None, 0.5_f32),
                 1 => {

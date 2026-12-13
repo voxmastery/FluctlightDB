@@ -18,6 +18,7 @@ pub struct ShellOptions {
     pub use_http: bool,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Backend {
     Local(FluctlightBrain),
     Http,

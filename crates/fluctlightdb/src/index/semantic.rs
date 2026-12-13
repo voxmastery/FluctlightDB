@@ -160,6 +160,30 @@ fn exact_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) -> Vec<Uu
     scored.into_iter().map(|(_, id)| id).collect()
 }
 
+pub fn semantic_similarities_for(
+    semantic: &SemanticField,
+    cue_vector: &[f32],
+    ids: &[Uuid],
+) -> std::collections::HashMap<Uuid, f32> {
+    let mut out = std::collections::HashMap::new();
+    if cue_vector.is_empty() {
+        return out;
+    }
+    let cue_norm = norm(cue_vector);
+    if cue_norm <= 0.0 {
+        return out;
+    }
+    for id in ids {
+        if let Some((stored, stored_norm)) = semantic.engram_vectors.get_with_norm(id) {
+            let sim = cosine_with_norms(cue_vector, cue_norm, stored, stored_norm);
+            if sim > 0.05 {
+                out.insert(*id, sim);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,28 +242,4 @@ mod tests {
         sf.engram_vectors.insert(Uuid::from_u128(1), vec![0.0, 1.0]); // orthogonal -> sim 0
         assert!(semantic_top_k(&sf, &[1.0, 0.0], 4).is_empty());
     }
-}
-
-pub fn semantic_similarities_for(
-    semantic: &SemanticField,
-    cue_vector: &[f32],
-    ids: &[Uuid],
-) -> std::collections::HashMap<Uuid, f32> {
-    let mut out = std::collections::HashMap::new();
-    if cue_vector.is_empty() {
-        return out;
-    }
-    let cue_norm = norm(cue_vector);
-    if cue_norm <= 0.0 {
-        return out;
-    }
-    for id in ids {
-        if let Some((stored, stored_norm)) = semantic.engram_vectors.get_with_norm(id) {
-            let sim = cosine_with_norms(cue_vector, cue_norm, stored, stored_norm);
-            if sim > 0.05 {
-                out.insert(*id, sim);
-            }
-        }
-    }
-    out
 }

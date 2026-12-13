@@ -4,8 +4,7 @@ use fluctlightdb::api_slim;
 use fluctlightdb::chorus_runtime::{chorus_fast_enabled, chorus_float_rerank_enabled};
 use fluctlightdb::recall_router::RecallMode;
 use fluctlightdb::{
-    ChorusHit, ChorusRecallOpts, Episode, FluctlightBrain, ProvenanceKind, RetentionPolicy,
-    ToolObserveInput,
+    ChorusHit, ChorusRecallOpts, Episode, FluctlightBrain, ProvenanceKind, ToolObserveInput,
 };
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -709,6 +708,7 @@ impl PyBrain {
     }
 
     #[pyo3(signature = (cue, mode="auto", limit=None, semantic_vector=None, tick_from=None, tick_to=None))]
+    #[allow(clippy::too_many_arguments)]
     fn recall_unified(
         &self,
         py: Python<'_>,
@@ -794,7 +794,7 @@ impl PyBrain {
         json_val_to_py(py, &resp)
     }
 
-    fn export_snapshot_json(&self, py: Python<'_>) -> PyResult<String> {
+    fn export_snapshot_json(&self, _py: Python<'_>) -> PyResult<String> {
         fluctlightdb::export_snapshot_json(&self.inner)
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
