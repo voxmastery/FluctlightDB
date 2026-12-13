@@ -136,7 +136,22 @@ impl RecallIndex {
             if let Some(parent) = primary.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let _ = std::fs::copy(&legacy, &primary);
+            // Move rather than copy: the sibling is never read again once the directory has
+            // its own sidecar, so a copy only doubled the index on disk. (Derived state: if
+            // the move fails the index is simply rebuilt.)
+            // SQLite's own `-wal` / `-shm` companions travel with the database file.
+            for suffix in ["-wal", "-shm"] {
+                let mut from = legacy.clone().into_os_string();
+                from.push(suffix);
+                let mut to = primary.clone().into_os_string();
+                to.push(suffix);
+                if std::path::Path::new(&from).exists() {
+                    let _ = std::fs::rename(&from, &to);
+                }
+            }
+            if std::fs::rename(&legacy, &primary).is_err() {
+                let _ = std::fs::copy(&legacy, &primary);
+            }
             return primary;
         }
         primary
