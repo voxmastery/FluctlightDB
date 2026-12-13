@@ -66,10 +66,14 @@ pub fn padded_dim(d: usize) -> usize {
     d.div_ceil(64) * 64
 }
 
+const SIGN_BIT: u32 = 0x8000_0000;
+
 pub struct Rotation {
     p: usize,
     block: usize,
-    signs: Vec<Vec<bool>>,
+    /// Per round, `0x8000_0000` where the coordinate is negated, else 0 (XOR on the bits
+    /// is exactly `-v`).
+    signs: Vec<Vec<u32>>,
     perms: Vec<Vec<u32>>,
 }
 
@@ -90,7 +94,7 @@ impl Rotation {
                 let bits = next();
                 for j in 0..64 {
                     if s.len() < p {
-                        s.push((bits >> j) & 1 == 1);
+                        s.push(((bits >> j) & 1) as u32 * SIGN_BIT);
                     }
                 }
             }
@@ -125,17 +129,20 @@ impl Rotation {
             .clone()
     }
 
+    /// Unnormalised Walsh-Hadamard butterflies on each `block`, then the `1/sqrt(block)`
+    /// scale. Each stage pairs the two halves of every `2h` run, so the inner loop is a
+    /// straight zip the compiler vectorises.
     fn fwht_blocks(&self, y: &mut [f32]) {
         let scale = 1.0 / (self.block as f32).sqrt();
         for blk in y.chunks_exact_mut(self.block) {
             let mut h = 1;
             while h < blk.len() {
-                for i in (0..blk.len()).step_by(h * 2) {
-                    for j in i..i + h {
-                        let a = blk[j];
-                        let b = blk[j + h];
-                        blk[j] = a + b;
-                        blk[j + h] = a - b;
+                for run in blk.chunks_exact_mut(h * 2) {
+                    let (lo, hi) = run.split_at_mut(h);
+                    for (x, y) in lo.iter_mut().zip(hi.iter_mut()) {
+                        let (a, b) = (*x, *y);
+                        *x = a + b;
+                        *y = a - b;
                     }
                 }
                 h *= 2;
@@ -146,17 +153,19 @@ impl Rotation {
         }
     }
 
+    fn flip_signs(&self, y: &mut [f32], r: usize) {
+        for (v, &m) in y.iter_mut().zip(&self.signs[r]) {
+            *v = f32::from_bits(v.to_bits() ^ m);
+        }
+    }
+
     /// Rotate `x` (length `<= p`, zero-padded) into the code domain.
     pub fn forward(&self, x: &[f32]) -> Vec<f32> {
         let mut y = vec![0.0f32; self.p];
         y[..x.len()].copy_from_slice(x);
         let mut tmp = vec![0.0f32; self.p];
         for r in 0..ROUNDS {
-            for (v, &s) in y.iter_mut().zip(&self.signs[r]) {
-                if s {
-                    *v = -*v;
-                }
-            }
+            self.flip_signs(&mut y, r);
             self.fwht_blocks(&mut y);
             for (i, &src) in self.perms[r].iter().enumerate() {
                 tmp[i] = y[src as usize];
@@ -176,11 +185,7 @@ impl Rotation {
             }
             std::mem::swap(&mut x, &mut tmp);
             self.fwht_blocks(&mut x);
-            for (v, &s) in x.iter_mut().zip(&self.signs[r]) {
-                if s {
-                    *v = -*v;
-                }
-            }
+            self.flip_signs(&mut x, r);
         }
         x.truncate(d);
         x
@@ -298,11 +303,7 @@ fn quantized_cosine(r: &[f32], step: f32, levels: u32) -> f32 {
         vv[0] += v * v;
     }
     let (d, n): (f32, f32) = (dot.iter().sum(), vv.iter().sum());
-    if n > 0.0 {
-        d / n.sqrt()
-    } else {
-        -1.0
-    }
+    if n > 0.0 { d / n.sqrt() } else { -1.0 }
 }
 
 /// Encode `x` with `bits` bits per rotated coordinate. `None` for vectors the codec does not
@@ -549,6 +550,94 @@ mod tests {
                     assert_eq!(ki, level_reference(&code, i, m), "d={d} m={m} i={i}");
                 }
             }
+        }
+    }
+
+    /// The scalar butterfly walk and branchy sign flip `fwht_blocks`/`flip_signs` replaced.
+    fn fwht_reference(rot: &Rotation, y: &mut [f32]) {
+        let scale = 1.0 / (rot.block as f32).sqrt();
+        for blk in y.chunks_exact_mut(rot.block) {
+            let mut h = 1;
+            while h < blk.len() {
+                for i in (0..blk.len()).step_by(h * 2) {
+                    for j in i..i + h {
+                        let a = blk[j];
+                        let b = blk[j + h];
+                        blk[j] = a + b;
+                        blk[j + h] = a - b;
+                    }
+                }
+                h *= 2;
+            }
+            for v in blk.iter_mut() {
+                *v *= scale;
+            }
+        }
+    }
+
+    fn flip_reference(rot: &Rotation, y: &mut [f32], r: usize) {
+        for (v, &m) in y.iter_mut().zip(&rot.signs[r]) {
+            if m != 0 {
+                *v = -*v;
+            }
+        }
+    }
+
+    fn forward_reference(rot: &Rotation, x: &[f32]) -> Vec<f32> {
+        let mut y = vec![0.0f32; rot.p];
+        y[..x.len()].copy_from_slice(x);
+        for r in 0..ROUNDS {
+            flip_reference(rot, &mut y, r);
+            fwht_reference(rot, &mut y);
+            y = rot.perms[r].iter().map(|&src| y[src as usize]).collect();
+        }
+        y
+    }
+
+    fn inverse_reference(rot: &Rotation, y: &[f32], d: usize) -> Vec<f32> {
+        let mut x = vec![0.0f32; rot.p];
+        let mut cur = y.to_vec();
+        for r in (0..ROUNDS).rev() {
+            for (i, &src) in rot.perms[r].iter().enumerate() {
+                x[src as usize] = cur[i];
+            }
+            std::mem::swap(&mut x, &mut cur);
+            fwht_reference(rot, &mut cur);
+            flip_reference(rot, &mut cur, r);
+        }
+        cur.truncate(d);
+        cur
+    }
+
+    fn bits(v: &[f32]) -> Vec<u32> {
+        v.iter().map(|f| f.to_bits()).collect()
+    }
+
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI). Codes written before the
+    /// butterfly rewrite must decode to the same bits, and new codes must match old ones.
+    #[test]
+    fn miri_rotation_is_bit_identical_to_scalar_reference() {
+        let dims: &[usize] = if cfg!(miri) {
+            &[64, 100]
+        } else {
+            &[64, 100, 384, 768]
+        };
+        for &d in dims {
+            let rot = Rotation::new(0x5eed ^ d as u64, padded_dim(d));
+            let mut x = vector(d as u64 + 1, d);
+            x[0] = -0.0;
+            let y = rot.forward(&x);
+            assert_eq!(
+                bits(&y),
+                bits(&forward_reference(&rot, &x)),
+                "forward d={d}"
+            );
+            let back = rot.inverse(&y, d);
+            assert_eq!(
+                bits(&back),
+                bits(&inverse_reference(&rot, &y, d)),
+                "inverse d={d}"
+            );
         }
     }
 
