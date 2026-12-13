@@ -1,0 +1,30 @@
+{
+  "name": "@fluctlightdb/vercel-ai",
+  "version": "0.1.0",
+  "description": "FluctlightDB long-term memory for the Vercel AI SDK: remember/recall tools and a memory middleware, over the fluctlight serve HTTP API.",
+  "type": "module",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": ["src", "README.md"],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "ai": "^7.1.0",
+    "zod": "^3.25.76 || ^4.1.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0 || ^26.0.0",
+    "ai": "7.1.5",
+    "typescript": "^7.0.2",
+    "zod": "4.6.7"
+  },
+  "keywords": ["ai", "vercel-ai-sdk", "memory", "agent-memory", "fluctlightdb"]
+}
