@@ -26,9 +26,13 @@ pub(crate) const VERSION: u32 = 5;
 const HEADER_LEN: usize = 32;
 const FOOTER_LEN: usize = 24;
 const SLAB_ALIGN: usize = 64;
-/// Deflate level for compressible columns. Level 6 is within a few percent of 9 on the
-/// M1 stores at roughly half the checkpoint CPU.
-const DEFLATE_LEVEL: u8 = 6;
+/// Deflate level for compressible columns. The level is not recorded (inflate reads any),
+/// so it can change without a format change. On the 10 M1 stores (pack bytes, pack encoding
+/// ms with 4 threads): level 6 gives 5,814,012 B / 16.7 ms (fl_vectors) and 825,634 B /
+/// 12.9 ms (fl_default); level 4 gives +0.4% / 14.3 ms and +2.4% / 9.0 ms. The largest
+/// section, the turn text, bounds the parallel deflate, and at level 6 it alone took ~4 ms.
+/// Level 3 was no faster than 4.
+const DEFLATE_LEVEL: u8 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Codec {
