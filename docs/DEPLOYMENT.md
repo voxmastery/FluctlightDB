@@ -31,7 +31,7 @@ FluctlightDB v1 targets **single-host industrial agents** with primary + replica
 | **Native Python lib** | Sub-ms recall | Production v1 |
 | **Replica + replicate** | Read scaling, failover read path | Production v1 |
 | **Backup timer** | `systemd/fluctlight-backup.timer` | Production v1 |
-| **FTS5 + HNSW sidecar** | 10k+ engram recall | Production v1 |
+| **FTS5 sidecar + vector slab** | 10k+ engram recall | Production v1 |
 | **Multi-region managed** | Hosted SaaS | Roadmap |
 | **Docker image (GHCR)** | `docker pull ghcr.io/voxmastery/fluctlightdb` | Production v1 |
 | **Release binaries** | GitHub Releases tarballs | Production v1 |
@@ -127,7 +127,7 @@ Run the 10k engram industrial recall bar:
 
 ```bash
 FLUCTLIGHT_SCALE_BENCH=1 ./scripts/longmemeval-scale-bench.py
-# target: ≥85% hit rate with FTS5+HNSW sidecar
+# target: ≥85% hit rate with the FTS5 sidecar
 ```
 
 ## Monitoring

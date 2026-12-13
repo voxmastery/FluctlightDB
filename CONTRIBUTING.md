@@ -105,7 +105,7 @@ Good first areas (usually self-contained):
 
 Harder (read surrounding code first):
 
-- HNSW / sidecar index — `src/index/`
+- Recall index (FTS5 sidecar, slab semantic lane) — `src/index/`
 - WAL / replication — `src/wal.rs`, `src/replicate.rs`
 
 ---
