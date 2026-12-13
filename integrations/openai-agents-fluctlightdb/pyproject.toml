@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openai-agents-fluctlightdb"
+version = "0.1.0"
+description = "FluctlightDB-backed Session and memory tools for the OpenAI Agents SDK."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Ganesh S" }]
+keywords = ["openai-agents", "memory", "agent-memory", "fluctlightdb", "session"]
+dependencies = [
+  # Session protocol with session_settings / resolve_session_limit: tested against 0.27.0.
+  "openai-agents>=0.27,<1",
+  "fluctlightdb[native]>=0.5.24",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.urls]
+Repository = "https://github.com/voxmastery/FluctlightDB"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
