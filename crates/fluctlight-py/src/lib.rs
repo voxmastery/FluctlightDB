@@ -4,9 +4,10 @@ use fluctlightdb::api_slim;
 use fluctlightdb::chorus_runtime::{chorus_fast_enabled, chorus_float_rerank_enabled};
 use fluctlightdb::recall_router::RecallMode;
 use fluctlightdb::{
-    ChorusHit, ChorusRecallOpts, Episode, FluctlightBrain, ProvenanceKind, ToolObserveInput,
+    ChorusHit, ChorusRecallOpts, EmbeddingMetric, Episode, FluctlightBrain, ProvenanceKind,
+    ToolObserveInput, VectorRecallMode,
 };
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use serde::Deserialize;
@@ -276,6 +277,35 @@ impl PyBrain {
         self.inner
             .checkpoint()
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    }
+
+    /// Dense-lane metric of recalls that carry a `semantic_vector`: "cosine" or "dot".
+    fn embedding_metric(&self) -> String {
+        self.inner.embedding_metric().as_str().to_string()
+    }
+
+    /// Set the dense-lane metric ("cosine" | "dot"). Saved with a writable store at its next
+    /// checkpoint (closing it writes one); on a read-only handle it applies to that handle.
+    fn set_embedding_metric(&mut self, metric: &str) -> PyResult<()> {
+        let metric = metric
+            .parse::<EmbeddingMetric>()
+            .map_err(PyValueError::new_err)?;
+        self.inner.set_embedding_metric(metric);
+        Ok(())
+    }
+
+    /// Ranking of recalls that carry a `semantic_vector`: "calm" or "legacy".
+    fn recall_mode(&self) -> String {
+        self.inner.vector_recall_mode().as_str().to_string()
+    }
+
+    /// Set the vector-cue ranking ("calm" | "legacy"); saved like `set_embedding_metric`.
+    fn set_recall_mode(&mut self, mode: &str) -> PyResult<()> {
+        let mode = mode
+            .parse::<VectorRecallMode>()
+            .map_err(PyValueError::new_err)?;
+        self.inner.set_vector_recall_mode(mode);
+        Ok(())
     }
 
     #[pyo3(signature = (cue, limit=None))]

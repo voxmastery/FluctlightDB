@@ -140,6 +140,7 @@ jobs:
           python -m unittest tests.test_project.TestProjectInit.test_connect_and_handoff -v
           python -m unittest tests.test_quickstart -v
           python -m unittest tests.test_embedded -v
+          python -m unittest tests.test_recall_settings -v
           python -m unittest tests.test_mcp_memory -v
           python -m unittest tests.test_langchain_memory -v
 

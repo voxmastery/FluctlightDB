@@ -126,6 +126,8 @@ class FluctlightBrain:
         *,
         readonly: bool = False,
         retain_days: Optional[int] = 30,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
     ) -> "FluctlightBrain":
         """Recommended agent entry point — unified recall, WM-Ring, auto-consolidate.
 
@@ -139,6 +141,7 @@ class FluctlightBrain:
             obj.brain_path = path
         else:
             obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_AGENT_UNIFIED)
+        obj._apply_recall_settings(embedding_metric, recall_mode)
         if retain_days is not None and not readonly:
             obj.retain_for(days=retain_days)
             obj.set_auto_consolidate(True)
@@ -152,6 +155,8 @@ class FluctlightBrain:
         readonly: bool = False,
         retain_days: Optional[int] = 30,
         secure_dir: bool = True,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
     ) -> "FluctlightBrain":
         """Production embedded entry — in-process brain, safe env defaults, no HTTP serve flags.
 
@@ -174,6 +179,7 @@ class FluctlightBrain:
         brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
         obj = cls(brain, readonly=readonly, mode=cls.MODE_AGENT_UNIFIED)
         obj.brain_path = path
+        obj._apply_recall_settings(embedding_metric, recall_mode)
         if retain_days is not None and not readonly:
             obj.retain_for(days=retain_days)
             obj.set_auto_consolidate(True)
@@ -190,7 +196,14 @@ class FluctlightBrain:
         os.environ.setdefault("FLUCTLIGHT_CANDIDATE_CAP", "512")
 
     @classmethod
-    def connect_chorus(cls, path: Optional[str] = None, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_chorus(
+        cls,
+        path: Optional[str] = None,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """CHORUS Lane: θ–γ phase-field bulk imprint + resonance recall."""
         cls._enable_chorus_mode()
         native = _require_native()
@@ -198,8 +211,9 @@ class FluctlightBrain:
             brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
             obj = cls(brain, readonly=readonly, mode=cls.MODE_CHORUS)
             obj.brain_path = path
-            return obj
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_CHORUS)
+            return obj._apply_recall_settings(embedding_metric, recall_mode)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_CHORUS)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @staticmethod
     def _enable_conv_mode() -> None:
@@ -213,16 +227,30 @@ class FluctlightBrain:
         return self._mode
 
     @classmethod
-    def connect(cls, path: str, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect(
+        cls,
+        path: str,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         cls._enable_agent_mode()
         native = _require_native()
         brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
         obj = cls(brain, readonly=readonly, mode=cls.MODE_AGENT)
         obj.brain_path = path
-        return obj
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def connect_agent_fast(cls, path: str, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_agent_fast(
+        cls,
+        path: str,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """Agent memory with research-backed fast recall (hybrid index + shallow spread).
 
         Keeps full episodic write path (dentate, provenance, graph wiring). For recall,
@@ -235,10 +263,17 @@ class FluctlightBrain:
         brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
         obj = cls(brain, readonly=readonly, mode=cls.MODE_AGENT_FAST)
         obj.brain_path = path
-        return obj
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def connect_brain(cls, path: Optional[str] = None, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_brain(
+        cls,
+        path: Optional[str] = None,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """Brain-native agent memory: dentate separation, graph spread, CLS sleep, cortex boost.
 
         Use for LongMemEval E2E and production agent recall — not the stripped ``connect_index()``
@@ -250,11 +285,19 @@ class FluctlightBrain:
             brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
             obj = cls(brain, readonly=readonly, mode=cls.MODE_BRAIN)
             obj.brain_path = path
-            return obj
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_BRAIN)
+            return obj._apply_recall_settings(embedding_metric, recall_mode)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_BRAIN)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def connect_muon(cls, path: Optional[str] = None, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_muon(
+        cls,
+        path: Optional[str] = None,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """Muon Lane: penetrative bulk session imprint — haystack replacement (0 embed HTTP)."""
         cls._enable_muon_mode()
         native = _require_native()
@@ -262,11 +305,19 @@ class FluctlightBrain:
             brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
             obj = cls(brain, readonly=readonly, mode=cls.MODE_BRAIN)
             obj.brain_path = path
-            return obj
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_BRAIN)
+            return obj._apply_recall_settings(embedding_metric, recall_mode)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_BRAIN)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def connect_index(cls, path: Optional[str] = None, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_index(
+        cls,
+        path: Optional[str] = None,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """Open a brain tuned for bulk semantic indexing (fast write + vector recall).
 
         Use for RAG backfills and IR benchmarks. For live agent episodic memory,
@@ -279,11 +330,19 @@ class FluctlightBrain:
             brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
             obj = cls(brain, readonly=readonly, mode=cls.MODE_INDEX)
             obj.brain_path = path
-            return obj
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_INDEX)
+            return obj._apply_recall_settings(embedding_metric, recall_mode)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_INDEX)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def connect_conv(cls, path: Optional[str] = None, *, readonly: bool = False) -> "FluctlightBrain":
+    def connect_conv(
+        cls,
+        path: Optional[str] = None,
+        *,
+        readonly: bool = False,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         """Conversational memory / RAG benchmarks: fast ingest + hybrid lexical+semantic recall."""
         cls._enable_conv_mode()
         native = _require_native()
@@ -291,14 +350,21 @@ class FluctlightBrain:
             brain = native.Brain.open_readonly(path) if readonly else native.Brain.open(path)
             obj = cls(brain, readonly=readonly, mode=cls.MODE_CONV)
             obj.brain_path = path
-            return obj
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_CONV)
+            return obj._apply_recall_settings(embedding_metric, recall_mode)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_CONV)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     @classmethod
-    def new(cls) -> "FluctlightBrain":
+    def new(
+        cls,
+        *,
+        embedding_metric: Optional[str] = None,
+        recall_mode: Optional[str] = None,
+    ) -> "FluctlightBrain":
         native = _require_native()
         cls._enable_agent_mode()
-        return cls(native.Brain.new(), readonly=False, mode=cls.MODE_AGENT)
+        obj = cls(native.Brain.new(), readonly=False, mode=cls.MODE_AGENT)
+        return obj._apply_recall_settings(embedding_metric, recall_mode)
 
     def experience(
         self,
@@ -448,6 +514,47 @@ class FluctlightBrain:
 
     def has_sidecar_index(self) -> bool:
         return bool(self._brain.has_sidecar_index())
+
+    EMBEDDING_METRICS = ("cosine", "dot")
+    RECALL_MODES = ("calm", "legacy")
+
+    @property
+    def embedding_metric(self) -> str:
+        """Dense-lane metric of recalls that pass ``semantic_vector``: ``"cosine"`` (default) or ``"dot"``."""
+        return str(self._brain.embedding_metric())
+
+    def set_embedding_metric(self, metric: str) -> None:
+        """Use ``"cosine"`` or ``"dot"`` (inner product) for the dense lane of vector recall.
+
+        Saved with the store at its next checkpoint (closing a writable brain writes one); on a
+        read-only brain it applies to this handle only. ``"dot"`` suits embeddings whose length
+        carries meaning; for unit-length embeddings both rank the same. Raises ``ValueError``
+        for any other value.
+        """
+        self._brain.set_embedding_metric(metric)
+
+    @property
+    def recall_mode(self) -> str:
+        """Ranking of recalls that pass ``semantic_vector``: ``"calm"`` (default) or ``"legacy"``."""
+        return str(self._brain.recall_mode())
+
+    def set_recall_mode(self, mode: str) -> None:
+        """Rank vector recalls with ``"calm"`` (calibrated dense + BM25 + speaker + neighbour lanes)
+        or ``"legacy"`` (the blend of releases before CALM, cosine only).
+
+        Saved like :meth:`set_embedding_metric`. Recalls without ``semantic_vector`` are not
+        affected. Raises ``ValueError`` for any other value.
+        """
+        self._brain.set_recall_mode(mode)
+
+    def _apply_recall_settings(
+        self, embedding_metric: Optional[str], recall_mode: Optional[str]
+    ) -> "FluctlightBrain":
+        if embedding_metric is not None:
+            self.set_embedding_metric(embedding_metric)
+        if recall_mode is not None:
+            self.set_recall_mode(recall_mode)
+        return self
 
     def muon_imprint(
         self,
@@ -913,39 +1020,100 @@ class FluctlightBrain:
         self._brain.set_auto_consolidate(enabled)
 
 
-def connect(path: str, *, readonly: bool = False) -> FluctlightBrain:
+def connect(
+    path: str,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Open an agent brain directory (full episodic memory path)."""
-    return FluctlightBrain.connect(path, readonly=readonly)
+    return FluctlightBrain.connect(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_brain(path: Optional[str] = None, *, readonly: bool = False) -> FluctlightBrain:
+def connect_brain(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Brain-native memory (full episodic path + graph + cortex). Prefer over ``connect_index()`` for agents."""
-    return FluctlightBrain.connect_brain(path, readonly=readonly)
+    return FluctlightBrain.connect_brain(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_index(path: Optional[str] = None, *, readonly: bool = False) -> FluctlightBrain:
+def connect_index(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Open a bulk semantic index (fast ingest + vector recall)."""
-    return FluctlightBrain.connect_index(path, readonly=readonly)
+    return FluctlightBrain.connect_index(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_conv(path: Optional[str] = None, *, readonly: bool = False) -> FluctlightBrain:
+def connect_conv(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Conversational RAG mode: fast ingest + hybrid recall."""
-    return FluctlightBrain.connect_conv(path, readonly=readonly)
+    return FluctlightBrain.connect_conv(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_agent_fast(path: str, *, readonly: bool = False) -> FluctlightBrain:
+def connect_agent_fast(
+    path: str,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Agent memory with fast hybrid recall (see :meth:`FluctlightBrain.connect_agent_fast`)."""
-    return FluctlightBrain.connect_agent_fast(path, readonly=readonly)
+    return FluctlightBrain.connect_agent_fast(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_muon(path: Optional[str] = None, *, readonly: bool = False) -> FluctlightBrain:
+def connect_muon(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Muon Lane bulk imprint — session-level haystack ingest without per-turn encode."""
-    return FluctlightBrain.connect_muon(path, readonly=readonly)
+    return FluctlightBrain.connect_muon(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
 
 
-def connect_agent(path: Optional[str] = None, *, readonly: bool = False, retain_days: Optional[int] = 30) -> FluctlightBrain:
+def connect_agent(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    retain_days: Optional[int] = 30,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """Recommended unified agent brain — WM-Ring, auto recall routing, auto-consolidate."""
-    return FluctlightBrain.connect_agent(path, readonly=readonly, retain_days=retain_days)
+    return FluctlightBrain.connect_agent(
+        path,
+        readonly=readonly,
+        retain_days=retain_days,
+        embedding_metric=embedding_metric,
+        recall_mode=recall_mode,
+    )
 
 
 def connect_embedded(
@@ -954,16 +1122,33 @@ def connect_embedded(
     readonly: bool = False,
     retain_days: Optional[int] = 30,
     secure_dir: bool = True,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
 ) -> FluctlightBrain:
-    """Production embedded brain — prefer over ``connect_agent()`` for shipped single-process agents."""
+    """Production embedded brain — prefer over ``connect_agent()`` for shipped single-process agents.
+
+    ``embedding_metric`` (``"cosine"`` | ``"dot"``) and ``recall_mode`` (``"calm"`` | ``"legacy"``)
+    set how recalls with ``semantic_vector`` are ranked and are saved with the store; ``None``
+    keeps the store's setting (default: cosine, calm).
+    """
     return FluctlightBrain.connect_embedded(
         path,
         readonly=readonly,
         retain_days=retain_days,
         secure_dir=secure_dir,
+        embedding_metric=embedding_metric,
+        recall_mode=recall_mode,
     )
 
 
-def connect_chorus(path: Optional[str] = None, *, readonly: bool = False) -> FluctlightBrain:
+def connect_chorus(
+    path: Optional[str] = None,
+    *,
+    readonly: bool = False,
+    embedding_metric: Optional[str] = None,
+    recall_mode: Optional[str] = None,
+) -> FluctlightBrain:
     """CHORUS phase-field memory — light-speed binary imprint + resonance recall."""
-    return FluctlightBrain.connect_chorus(path, readonly=readonly)
+    return FluctlightBrain.connect_chorus(
+        path, readonly=readonly, embedding_metric=embedding_metric, recall_mode=recall_mode
+    )
