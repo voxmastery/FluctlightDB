@@ -2614,8 +2614,8 @@ fn any_contains(hay: &str, needles: &[&str]) -> bool {
 }
 
 /// Exact / deterministic recall — scans verified and tool-grounded engrams for content
-/// that overlaps with the cue, then injects them at the TOP of the recall list with
-/// activation 10.0, guaranteeing they win over any probabilistic associative result.
+/// that overlaps with the cue, then injects them at the TOP of the recall list, 10.0 above
+/// the best associative activation, guaranteeing they win over any probabilistic associative result.
 ///
 /// This is the correct model for "what is invoice #4821?" — the answer is a fact,
 /// not a probability distribution. The brain must produce the verified engram or
@@ -2694,10 +2694,17 @@ fn exact_verified_recall(
             .then_with(|| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal))
     });
 
-    // Inject exact results at activation 10.0 (guaranteed to win over any associative result).
-    // Insert in reverse order so the best ends up at index 0.
+    // Inject exact results above every associative result. Associative scores are not
+    // bounded (a CALM z-score can exceed 10), so the bonus sits on top of the current best
+    // score instead of being a fixed constant. Insert in reverse order so the best ends up
+    // at index 0.
+    let ceiling = recalls
+        .iter()
+        .map(|r| r.activation)
+        .filter(|a| a.is_finite())
+        .fold(0.0f32, f32::max);
     for (engram, score, tier) in matches.into_iter().take(3).rev() {
-        let activation = 10.0 + score + (1.0 - tier as f32 * 0.3);
+        let activation = ceiling + 10.0 + score + (1.0 - tier as f32 * 0.3);
         if let Some(existing) = recalls.iter_mut().find(|r| r.engram_id == engram.id) {
             existing.activation = activation;
             existing.verified = tier == 0;

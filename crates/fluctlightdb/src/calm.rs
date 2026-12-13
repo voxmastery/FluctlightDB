@@ -424,6 +424,10 @@ impl CalmIndex {
     pub(crate) fn mark_content_changed(&mut self, id: Uuid) {
         if self.built {
             self.content_dirty.insert(id);
+        } else if let Some(seeded) = self.seeded_speakers.as_mut() {
+            // Not built yet: the first build parses the new text instead of reusing a
+            // speaker restored from the checkpoint for the old text.
+            seeded.remove(&id);
         }
     }
 
@@ -1838,6 +1842,20 @@ mod tests {
                 Some(Arc::from("Caroline"))
             ]
         );
+    }
+
+    #[test]
+    fn rewrite_before_first_build_drops_seeded_speaker() {
+        let life = Uuid::new_v4();
+        let mut engrams = chat(life, 2);
+        let mut index = CalmIndex::default();
+        let mut seeded = HashMap::new();
+        seeded.insert(engrams[0].id, Some(Arc::<str>::from("Alice")));
+        index.seed_speakers(seeded);
+        engrams[0].episode.content = "Bob: the plan changed".into();
+        index.mark_content_changed(engrams[0].id);
+        index.sync(&engrams, life);
+        assert_eq!(index.speaker_of(&engrams[0].id), Some("Bob"));
     }
 
     // ── Through the brain ────────────────────────────────────────────────────────────
