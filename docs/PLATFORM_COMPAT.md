@@ -61,6 +61,11 @@ pip install "fluctlightdb[native]>=0.5.6"
 - Install Python from python.org or Microsoft Store; the `py` launcher is recommended.
 - If MCP fails to start, run `fluctlight-project doctor` and fix the reported Python path.
 
+## Swarm Bus v2
+
+[Swarm Bus v2](SWARM_BUS.md) (`swarm-busd`, `swarm-bus`, `fluctlight-swarm-sidecar`) uses Unix domain sockets and runs on **Linux and macOS**.
+On Windows the binaries build but exit with a "not supported" message; the rest of FluctlightDB is unaffected.
+
 ## Serve vs embedded
 
 Do not point `fluctlight-serve` and embedded `connect_project()` at the **same brain directory** simultaneously. The engine enforces exclusive locks for up to 120s.

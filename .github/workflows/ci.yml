@@ -144,6 +144,11 @@ jobs:
           python -m unittest tests.test_mcp_memory -v
           python -m unittest tests.test_langchain_memory -v
 
+      - name: Swarm Bus v2 (daemon + client + sidecar)
+        run: |
+          cargo build --release -p fluctlight-swarm
+          cd sdks/python && SWARM_BUSD_BIN="$GITHUB_WORKSPACE/target/release/swarm-busd" python -m unittest tests.test_swarm_bus -v
+
       - name: Short brain soak (native)
         run: |
           chmod +x scripts/soak_brain.sh
