@@ -113,7 +113,34 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
     assert_eq!(checked, 23);
 
     // Recall is what the original build returned, with and without cue vectors.
-    assert_eq!(recall(&brain, &exp), exp["recall"]);
+    // With a cue vector it is exactly what the original build returned. Without one the
+    // original build answered from an empty sidecar (the fixture ships without one and that
+    // build did not rebuild it), so only the three WAL-replayed engrams were lexical
+    // candidates; see README. The sidecar is now rebuilt on open, and the no-vector lists
+    // are pinned to the full index instead. Each single-engram list the original build
+    // returned (a WAL engram) is still recalled.
+    let got = recall(&brain, &exp);
+    let full: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixture().join("expected_full_sidecar.json")).unwrap(),
+    )
+    .unwrap();
+    for (cue, want) in exp["recall"].as_object().unwrap() {
+        assert_eq!(got[cue]["with_vector"], want["with_vector"], "{cue}");
+        assert_eq!(
+            got[cue]["without_vector"], full["without_vector"][cue],
+            "{cue}"
+        );
+        let old = want["without_vector"].as_array().unwrap();
+        if old.len() == 1 {
+            assert!(
+                got[cue]["without_vector"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&old[0]),
+                "{cue}"
+            );
+        }
+    }
 
     // Mutate (the pair index must be rebuilt, or this would duplicate edges), then write a
     // checkpoint in the new layout and reopen.

@@ -119,7 +119,7 @@ fn rank(mut scored: Vec<(f32, Uuid)>, k: usize) -> Vec<Uuid> {
 }
 
 fn exact_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) -> Vec<Uuid> {
-    // This is the exact semantic candidate lane for stores up to `EXACT_VECTOR_SCAN_MAX`,
+    // This is the exact semantic candidate lane for slabs below the sketch-shortlist size,
     // so it runs once per vector recall: the cue norm is computed once, and each stored
     // vector is read in a single pass (dot and norm together).
     //

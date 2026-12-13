@@ -524,7 +524,7 @@ impl FluctlightBrain {
             }
             self.hippocampus.encode(engram);
             let vector_for_index = episode.semantic_vector.clone();
-            self.index_engram(engram_id, &episode.content, vector_for_index.as_deref());
+            self.index_engram(engram_id, &episode.content);
             self.activation_cache.lock().unwrap().invalidate();
             self.development.on_experience(salience);
             self.prefrontal.unlocked = self.development.pfc_unlocked();
@@ -685,7 +685,7 @@ impl FluctlightBrain {
                 .map(<[f32]>::to_vec)
         });
         wl.lap("w.i.index_prep");
-        self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
+        self.index_engram(engram_id, &content_for_index);
         wl.lap("w.i.index_engram");
         self.activation_cache.lock().unwrap().invalidate();
 
@@ -2030,7 +2030,7 @@ impl FluctlightBrain {
 
     pub fn attach_store_path(&mut self, path: PathBuf) {
         self.store_path = Some(path.clone());
-        self.recall_index = RecallIndex::open_sidecar(&path)
+        self.recall_index = RecallIndex::open_for_brain(self, &path)
             .or_else(|_| RecallIndex::rebuild(self))
             .ok();
     }
@@ -2039,12 +2039,12 @@ impl FluctlightBrain {
         self.store_lock = Some(lock);
     }
 
-    fn index_engram(&mut self, engram_id: Uuid, content: &str, vector: Option<&[f32]>) {
+    fn index_engram(&mut self, engram_id: Uuid, content: &str) {
         if self.recall_index.is_none() {
             self.recall_index = RecallIndex::rebuild(self).ok();
         }
         if let Some(ref idx) = self.recall_index {
-            let _ = idx.upsert_engram(engram_id, content, vector);
+            let _ = idx.upsert_engram(engram_id, content);
         }
     }
 
@@ -2686,7 +2686,7 @@ mod tests {
     }
 
     /// With a cue vector and no lexical match, the semantic lane is the exact cosine top-k
-    /// in rank order (exact scan below `EXACT_VECTOR_SCAN_MAX` vectors, not HNSW).
+    /// in rank order (the in-memory slab is scanned; the sidecar holds no vectors).
     #[test]
     fn cue_vector_semantic_lane_is_exact_cosine_rank() {
         let (_dir, brain, ids) = sidecar_brain_with_vectors(64);
