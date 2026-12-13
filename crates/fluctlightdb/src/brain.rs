@@ -311,14 +311,14 @@ impl FluctlightBrain {
         Ok(true)
     }
 
-    fn wal_append(&mut self, entry: WalEntry) -> Result<()> {
+    fn wal_append(&mut self, entry: &WalEntry) -> Result<()> {
         if let Some(ref path) = self.store_path {
             self.wal_seq += 1;
             self.wal_records_since_seal = self.wal_records_since_seal.saturating_add(1);
             if let Some(identity) = self.wal_identity {
-                wal::append_fenced(path, self.wal_seq, &entry, &identity)?;
+                wal::append_fenced(path, self.wal_seq, entry, &identity)?;
             } else {
-                wal::append(path, self.wal_seq, &entry)?;
+                wal::append(path, self.wal_seq, entry)?;
             }
         }
         Ok(())
@@ -361,7 +361,7 @@ impl FluctlightBrain {
             return Ok(run);
         }
         if wal::wal_enabled() {
-            self.wal_append(WalEntry::SwarmTransaction { transaction })?;
+            self.wal_append(&WalEntry::SwarmTransaction { transaction })?;
         }
         self.swarm = next;
         self.maybe_checkpoint()?;
@@ -390,12 +390,20 @@ impl FluctlightBrain {
         // Write-path stage timers (FLUCTLIGHT_STAGE_TIMERS=1): one write's stages per buffer.
         crate::stage_timer::reset();
         let mut lap = crate::stage_timer::start();
-        if wal::wal_enabled() {
-            self.wal_append(WalEntry::Experience {
-                episode: episode.clone(),
+        // The WAL record borrows the episode (no clone of its vector); it is moved back out.
+        let episode = if wal::wal_enabled() {
+            let entry = WalEntry::Experience {
+                episode,
                 assigned_engram_id: Some(assigned_engram_id),
-            })?;
-        }
+            };
+            self.wal_append(&entry)?;
+            match entry {
+                WalEntry::Experience { episode, .. } => episode,
+                _ => unreachable!("constructed as Experience above"),
+            }
+        } else {
+            episode
+        };
         lap.lap("w.wal_append");
         let report = self.experience_internal_assigned(episode, true, Some(assigned_engram_id))?;
         lap.lap("w.internal");
@@ -647,10 +655,12 @@ impl FluctlightBrain {
             .last()
             .map(|e| e.episode.content.clone())
             .unwrap_or_else(|| episode.content.clone());
-        let vector_for_index = episode
-            .semantic_vector
-            .clone()
-            .or_else(|| self.semantic.engram_vectors.get(&engram_id).cloned());
+        let vector_for_index = episode.semantic_vector.clone().or_else(|| {
+            self.semantic
+                .engram_vectors
+                .get(&engram_id)
+                .map(<[f32]>::to_vec)
+        });
         wl.lap("w.i.index_prep");
         self.index_engram(engram_id, &content_for_index, vector_for_index.as_deref());
         wl.lap("w.i.index_engram");
@@ -707,7 +717,7 @@ impl FluctlightBrain {
 
     /// Background heartbeat — auto-sleep when due (brainstem / autonomic).
     pub fn tick(&mut self) -> Result<TickReport> {
-        self.wal_append(WalEntry::Tick { n: 1 })?;
+        self.wal_append(&WalEntry::Tick { n: 1 })?;
         self.tick_internal(true)
     }
 
@@ -803,7 +813,7 @@ impl FluctlightBrain {
 
     /// Run N background ticks (for agents / demos).
     pub fn tick_n(&mut self, n: u64) -> Result<Vec<TickReport>> {
-        self.wal_append(WalEntry::Tick { n })?;
+        self.wal_append(&WalEntry::Tick { n })?;
         let mut out = Vec::with_capacity(n as usize);
         for i in 0..n {
             let checkpoint = i + 1 == n;
@@ -1309,7 +1319,7 @@ impl FluctlightBrain {
     }
 
     pub fn sleep(&mut self) -> Result<SleepReport> {
-        self.wal_append(WalEntry::Sleep)?;
+        self.wal_append(&WalEntry::Sleep)?;
         self.sleep_internal(true, SleepTrigger::Manual)
     }
 
@@ -1380,7 +1390,7 @@ impl FluctlightBrain {
     }
 
     pub fn compact(&mut self) -> Result<CompactReport> {
-        self.wal_append(WalEntry::Compact)?;
+        self.wal_append(&WalEntry::Compact)?;
         self.compact_internal(true)
     }
 
@@ -1393,7 +1403,7 @@ impl FluctlightBrain {
     }
 
     pub fn reward(&mut self, magnitude: f32) -> Result<()> {
-        self.wal_append(WalEntry::Reward { magnitude })?;
+        self.wal_append(&WalEntry::Reward { magnitude })?;
         self.reward_internal(magnitude);
         self.checkpoint()
     }
@@ -1797,7 +1807,7 @@ impl FluctlightBrain {
     }
 
     pub fn mark_core(&mut self, engram_id: Uuid, key: String) -> Result<()> {
-        self.wal_append(WalEntry::MarkCore {
+        self.wal_append(&WalEntry::MarkCore {
             engram_id,
             key: key.clone(),
         })?;
@@ -1818,7 +1828,7 @@ impl FluctlightBrain {
     }
 
     pub fn death(&mut self, cause: &str) -> Result<Uuid> {
-        self.wal_append(WalEntry::Death {
+        self.wal_append(&WalEntry::Death {
             cause: cause.to_string(),
         })?;
         self.death_internal(cause, true)

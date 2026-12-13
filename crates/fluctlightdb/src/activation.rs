@@ -162,10 +162,7 @@ pub fn activate_from_hybrid(
             let id_list: Vec<Uuid> = ids.iter().copied().collect();
             crate::index::RecallIndex::semantic_sims_for_candidates(semantic, Some(vec), &id_list)
         } else {
-            semantic.engram_similarities(
-                vec,
-                &engram_refs.iter().map(|e| (*e).clone()).collect::<Vec<_>>(),
-            )
+            semantic.engram_similarities(vec, engram_refs.iter().map(|e| &e.id))
         }
     } else {
         HashMap::new()
@@ -176,11 +173,13 @@ pub fn activate_from_hybrid(
         activation.insert(*n, 1.0);
     }
 
-    if let Some(vec) = cue_vector {
-        let cue_id = Uuid::new_v4();
-        for n in semantic.cue_ec_neurons(vec, life_id, cue_id, codec) {
-            activation.insert(n, 0.85);
-        }
+    // The cue vector reaches the graph through the EC projections of the engrams it is
+    // similar to. It used to also be projected itself, seeded with a fresh `Uuid::new_v4()`
+    // per recall: stored projections are seeded with their engram id, so those 16 cue
+    // neurons could never coincide with a stored neuron and only cost a projection
+    // (12,288 hashes under FLCT1) per recall. Ablation on the M1 harness (same store, same
+    // cue, with/without) gave identical ranked results and scores; see CHANGELOG.
+    if cue_vector.is_some() {
         for (engram_id, sim) in &semantic_sims {
             if *sim < 0.35 {
                 continue;

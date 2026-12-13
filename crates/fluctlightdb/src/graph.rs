@@ -12,8 +12,18 @@ use crate::types::Region;
 pub struct BrainGraph {
     pub synapses: Vec<Synapse>,
     pub neuron_regions: HashMap<NeuronId, Region>,
-    #[serde(default)]
+    /// `(from, to)` -> position in `synapses`. Derived state: never serialised (it used to be,
+    /// at ~24 bytes per synapse) and rebuilt by `rebuild_index()` or lazily by the first
+    /// mutation after a load. Segments written before it was skipped still carry it; those are
+    /// read through [`LegacyBrainGraphDisk`].
+    #[serde(skip)]
     synapse_index: HashMap<(u64, u64), usize>,
+    /// Is `synapse_index` a complete mirror of `synapses`? Kept apart from `adjacency_ready`
+    /// because callers (and tests) may drop the adjacency to force the slow `neighbors()`
+    /// scan while the pair index stays valid. Serde skips this, so a deserialised graph starts
+    /// `false` and the next insert rebuilds the index before trusting it.
+    #[serde(skip)]
+    pair_index_ready: bool,
     /// Outgoing-edge index: `from` -> positions in `synapses`.
     ///
     /// `synapse_index` is keyed by the (from, to) PAIR, so it can answer "does this exact edge
@@ -63,6 +73,7 @@ impl Default for BrainGraph {
             synapses: Vec::new(),
             neuron_regions: HashMap::new(),
             synapse_index: HashMap::new(),
+            pair_index_ready: true,
             adjacency: HashMap::new(),
             adjacency_ready: true,
             has_inhibitory: false,
@@ -77,6 +88,7 @@ impl BrainGraph {
 
     /// Add or strengthen — dedup (from,to) keeping max weight.
     pub fn add_synapse(&mut self, synapse: Synapse) {
+        self.ensure_pair_index();
         self.register_neuron(synapse.from, synapse.region);
         self.register_neuron(synapse.to, synapse.region);
         let key = (synapse.from.0, synapse.to.0);
@@ -141,6 +153,7 @@ impl BrainGraph {
     /// Only for bulk-importing a biological connectome whose degree distribution is the
     /// ground truth (FlyWire hubs reach 12,896 out-edges). Normal writes stay capped.
     pub fn add_synapse_uncapped(&mut self, synapse: Synapse) {
+        self.ensure_pair_index();
         self.register_neuron(synapse.from, synapse.region);
         self.register_neuron(synapse.to, synapse.region);
         let key = (synapse.from.0, synapse.to.0);
@@ -166,14 +179,30 @@ impl BrainGraph {
 
     pub fn rebuild_index(&mut self) {
         self.synapse_index.clear();
+        self.synapse_index.reserve(self.synapses.len());
         self.adjacency.clear();
         self.adjacency.reserve(self.synapses.len());
         for (i, s) in self.synapses.iter().enumerate() {
             self.synapse_index.insert((s.from.0, s.to.0), i);
             self.adjacency.entry(s.from.0).or_default().push(i as u32);
         }
+        self.pair_index_ready = true;
         self.adjacency_ready = true;
         self.has_inhibitory = self.synapses.iter().any(|s| s.weight < 0.0);
+    }
+
+    /// Rebuild only the `(from, to)` pair index if this graph came from serde without it.
+    /// Same contents `rebuild_index()` would produce; adjacency is left as it is.
+    fn ensure_pair_index(&mut self) {
+        if self.pair_index_ready {
+            return;
+        }
+        self.synapse_index.clear();
+        self.synapse_index.reserve(self.synapses.len());
+        for (i, s) in self.synapses.iter().enumerate() {
+            self.synapse_index.insert((s.from.0, s.to.0), i);
+        }
+        self.pair_index_ready = true;
     }
 
     pub fn synapse_count(&self) -> usize {
@@ -343,6 +372,72 @@ impl BrainGraph {
                 }
             }
         }
+    }
+}
+
+/// On-disk shape of [`BrainGraph`] before `synapse_index` was skipped: v4 `graph.seg`
+/// segments whose manifest lacks `graph_omits_pair_index`, and every v3 single-file snapshot.
+///
+/// bincode is not self-describing, so the two shapes cannot be told apart from the bytes;
+/// callers pick the shape from the manifest (v4) or the container format (v3).
+#[derive(Serialize, Deserialize)]
+pub struct LegacyBrainGraphDisk {
+    pub synapses: Vec<Synapse>,
+    pub neuron_regions: HashMap<NeuronId, Region>,
+    pub synapse_index: HashMap<(u64, u64), usize>,
+}
+
+impl From<LegacyBrainGraphDisk> for BrainGraph {
+    fn from(legacy: LegacyBrainGraphDisk) -> Self {
+        // The persisted pair index is dropped and re-derived: it is a pure function of
+        // `synapses`, and trusting a stored copy would only add a way to be wrong.
+        BrainGraph {
+            synapses: legacy.synapses,
+            neuron_regions: legacy.neuron_regions,
+            synapse_index: HashMap::new(),
+            pair_index_ready: false,
+            adjacency: HashMap::new(),
+            adjacency_ready: false,
+            has_inhibitory: false,
+        }
+    }
+}
+
+/// `#[serde(with = "...")]` adapter that keeps the legacy (index-carrying) layout for
+/// containers whose format is frozen, i.e. the v3 single-file snapshot.
+pub mod legacy_disk_layout {
+    use super::*;
+
+    #[derive(Serialize)]
+    struct LegacyRef<'a> {
+        synapses: &'a Vec<Synapse>,
+        neuron_regions: &'a HashMap<NeuronId, Region>,
+        synapse_index: &'a HashMap<(u64, u64), usize>,
+    }
+
+    pub fn serialize<S: serde::Serializer>(g: &BrainGraph, s: S) -> Result<S::Ok, S::Error> {
+        let rebuilt;
+        let index = if g.pair_index_ready {
+            &g.synapse_index
+        } else {
+            rebuilt = g
+                .synapses
+                .iter()
+                .enumerate()
+                .map(|(i, s)| ((s.from.0, s.to.0), i))
+                .collect::<HashMap<_, _>>();
+            &rebuilt
+        };
+        LegacyRef {
+            synapses: &g.synapses,
+            neuron_regions: &g.neuron_regions,
+            synapse_index: index,
+        }
+        .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BrainGraph, D::Error> {
+        LegacyBrainGraphDisk::deserialize(d).map(BrainGraph::from)
     }
 }
 

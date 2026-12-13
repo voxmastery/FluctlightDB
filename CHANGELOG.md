@@ -11,6 +11,16 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ## [Unreleased]
 
+### Performance
+
+- **Storage + write/recall speed (step 1).** Measured before/after on the M1 head-to-head harness in `benchmarks/results/step1_storage_speed_2026-12-12.{json,md}`. The v4 segment format is kept, and v4 stores written by earlier builds load unchanged. `tests/legacy_v4_fixture.rs` checks a store written by 08c15b7f.
+  - Each engram vector is stored once on disk. `semantic.seg` no longer repeats the vectors that `hippocampus.seg` already holds; they are rebuilt from the hippocampus on load. `graph.seg` no longer stores the derived `(from, to)` synapse pair index, which is rebuilt on open. New manifest flags (`semantic_vectors_in_hippocampus`, `graph_omits_pair_index`) pick the layout, so older checkpoints are read through their original shapes. Earlier builds reject a store checkpointed by this build (`unexpected end of file`); there is no downgrade path.
+  - New neuron codec **FLCT2** for new brains. Its EC semantic projection uses allocation-free splitmix64 hashing instead of 12,288 String-hashing calls per vector write and recall. All other neuron ids are identical to FLCT1. Existing FLCT1 brains keep FLCT1 bit for bit and are not re-keyed.
+  - Vector recall no longer projects the cue vector with a fresh random seed. Those neurons could never match a stored one. In an ablation on the M1 harness (fl_vectors, 50 paraphrase + 50 original cues), all 100 recalls returned identical ids and scores with and without the projection.
+  - WAL Experience records encode the vector as `"vec1:f32le:" + base64`, which is bit-exact, instead of a JSON decimal array. Replay still reads the old array form, and an unknown tag is rejected.
+  - Exact vector scan: engram vectors live in one contiguous slab with precomputed norms and a 16-lane dot kernel on stable Rust with no `unsafe`.
+  - Sidecar index: the HNSW graph is built on first semantic search, not maintained on every write. The FTS, mirror and vector rows are written in one transaction.
+
 ### Changed
 
 - Public LoCoMo copy reports 96.8% mean per-question evidence recall at k=150 (72.6% at k=5), maintainer-reported. `benchmarks/results/paper-2026-07-10.json` is superseded by `paper-2026-07-09.json`. Citations link to https://arxiv.org/abs/2608.12365v2. Pooled span recall is 2627/2823 = 93.1%, separate from that mean. CI rejects a 99.0%, 0.99, or 98.1% LoCoMo headline unless the line or JSON object is marked withdrawn, retracted, or superseded.

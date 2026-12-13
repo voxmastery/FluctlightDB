@@ -38,7 +38,15 @@ CREATE INDEX IF NOT EXISTS engram_fts_rows_by_id ON engram_fts_rows(engram_id);
 
 pub struct SidecarIndex {
     conn: Mutex<Connection>,
-    hnsw: Mutex<LabeledIndex<Cosine, String>>,
+    /// Built lazily, on the first [`Self::semantic_search`]. Recall only consults HNSW for
+    /// stores above `EXACT_VECTOR_SCAN_MAX` vectors (an exact slab scan answers below that),
+    /// yet every vector write paid an HNSW insert (`m = 16`, `ef_construction = 200`: ~0.9 ms
+    /// for a 768-d vector, about half of `index_engram`) and every open rebuilt the whole
+    /// graph from SQLite. `None` means "not built"; once built it is kept current
+    /// incrementally exactly as before. Graph build order (rowid order of `engram_vec`) is
+    /// the same order a reopen always rebuilt from, so search results equal those of a
+    /// freshly reopened store.
+    hnsw: Mutex<Option<LabeledIndex<Cosine, String>>>,
 }
 
 impl SidecarIndex {
@@ -49,19 +57,26 @@ impl SidecarIndex {
         let conn = Connection::open(db_path)?;
         conn.execute_batch(SCHEMA)?;
         sync_fts_rows(&conn)?;
-        let sidecar = Self {
+        Ok(Self {
             conn: Mutex::new(conn),
-            hnsw: Mutex::new(new_hnsw()),
-        };
-        sidecar.rebuild_hnsw_from_db()?;
-        Ok(sidecar)
+            hnsw: Mutex::new(None),
+        })
     }
 
     pub fn upsert(&self, engram_id: Uuid, content: &str, vector: Option<&[f32]>) -> Result<()> {
+        let mut lap = crate::stage_timer::start();
         let id_str = engram_id.to_string();
+        let vector = vector.filter(|v| !v.is_empty());
+        // Held for the whole upsert: a concurrent lazy build (which takes `conn`, releases
+        // it, then takes `hnsw`) must not read the table before this row commits and then
+        // miss its vector. Only a built HNSW needs to know whether the vector replaced an
+        // older one.
+        let mut hnsw = self.hnsw.lock().map_err(lock_err)?;
+        let hnsw_built = hnsw.is_some();
         let mut conn = self.conn.lock().map_err(lock_err)?;
-        // One transaction for the delete + insert (+ mirror rows): the FTS row and its
-        // mirror can never disagree after a crash.
+        // One transaction for the FTS delete + insert, its mirror rows and the vector: one
+        // commit per write instead of two, and the row, mirror and vector can never disagree
+        // after a crash.
         let tx = conn.transaction()?;
         delete_fts_rows(&tx, &id_str)?;
         tx.execute(
@@ -72,43 +87,37 @@ impl SidecarIndex {
             "INSERT INTO engram_fts_rows(fts_rowid, engram_id) VALUES (?1, ?2)",
             params![tx.last_insert_rowid(), id_str],
         )?;
-        tx.commit()?;
+        lap.lap("idx.fts");
         let mut vector_changed = false;
         let mut had_vector = false;
         if let Some(vec) = vector {
-            if !vec.is_empty() {
-                let prev: Option<Vec<u8>> = conn
-                    .query_row(
-                        "SELECT vec FROM engram_vec WHERE engram_id = ?1",
-                        params![id_str],
-                        |row| row.get(0),
-                    )
+            let blob = vector_to_blob(vec);
+            if hnsw_built {
+                let prev: Option<Vec<u8>> = tx
+                    .prepare_cached("SELECT vec FROM engram_vec WHERE engram_id = ?1")?
+                    .query_row(params![id_str], |row| row.get(0))
                     .ok();
                 had_vector = prev.is_some();
-                let blob = vector_to_blob(vec);
                 vector_changed = prev.as_ref() != Some(&blob);
-                conn.execute(
-                    "INSERT INTO engram_vec(engram_id, dim, vec) VALUES (?1, ?2, ?3)
-                     ON CONFLICT(engram_id) DO UPDATE SET dim=excluded.dim, vec=excluded.vec",
-                    params![id_str, vec.len() as i64, blob],
-                )?;
             }
+            tx.prepare_cached(
+                "INSERT INTO engram_vec(engram_id, dim, vec) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(engram_id) DO UPDATE SET dim=excluded.dim, vec=excluded.vec",
+            )?
+            .execute(params![id_str, vec.len() as i64, blob])?;
         }
+        tx.commit()?;
         drop(conn);
+        lap.lap("idx.vec_commit");
         if vector_changed {
             if had_vector {
-                // HNSW has no delete — rare update path rebuilds from SQLite.
-                self.rebuild_hnsw_from_db()?;
-            } else if let Some(vec) = vector {
-                self.hnsw_insert(vec, &id_str)?;
+                // HNSW has no delete — rare update path drops it; the next search rebuilds.
+                *hnsw = None;
+            } else if let (Some(vec), Some(h)) = (vector, hnsw.as_mut()) {
+                h.insert(vec.to_vec(), id_str);
             }
         }
-        Ok(())
-    }
-
-    fn hnsw_insert(&self, vector: &[f32], id_str: &str) -> Result<()> {
-        let mut h = self.hnsw.lock().map_err(lock_err)?;
-        h.insert(vector.to_vec(), id_str.to_string());
+        lap.lap("idx.hnsw");
         Ok(())
     }
 
@@ -123,7 +132,7 @@ impl SidecarIndex {
         )?;
         tx.commit()?;
         drop(conn);
-        self.rebuild_hnsw_from_db()?;
+        *self.hnsw.lock().map_err(lock_err)? = None;
         Ok(())
     }
 
@@ -174,7 +183,13 @@ impl SidecarIndex {
         if cue_vector.is_empty() || limit == 0 {
             return Ok(Vec::new());
         }
-        let h = self.hnsw.lock().map_err(lock_err)?;
+        if self.hnsw.lock().map_err(lock_err)?.is_none() {
+            self.rebuild_hnsw_from_db()?;
+        }
+        let guard = self.hnsw.lock().map_err(lock_err)?;
+        let Some(h) = guard.as_ref() else {
+            return Ok(Vec::new());
+        };
         if h.is_empty() {
             return Ok(Vec::new());
         }
@@ -216,7 +231,7 @@ impl SidecarIndex {
                 }
             }
         }
-        self.rebuild_hnsw_from_db()?;
+        *self.hnsw.lock().map_err(lock_err)? = None;
         Ok(())
     }
 
@@ -244,7 +259,7 @@ impl SidecarIndex {
             }
             h.insert(vec, id_str);
         }
-        *self.hnsw.lock().map_err(lock_err)? = h;
+        *self.hnsw.lock().map_err(lock_err)? = Some(h);
         Ok(())
     }
 }
@@ -576,12 +591,18 @@ mod tests {
                 .unwrap();
         }
 
-        let h = idx.hnsw.lock().unwrap();
-        assert_eq!(h.len(), 256);
-        drop(h);
-
+        // Nothing is built until a search needs it.
+        assert!(idx.hnsw.lock().unwrap().is_none());
         let hits = idx.semantic_search(&unit_vec(42, 8), 5).unwrap();
         assert!(!hits.is_empty());
+        assert_eq!(idx.hnsw.lock().unwrap().as_ref().unwrap().len(), 256);
+
+        // Once built, further vector writes extend it in place.
+        for i in 256..260 {
+            idx.upsert(Uuid::new_v4(), &format!("doc {i}"), Some(&unit_vec(i, 8)))
+                .unwrap();
+        }
+        assert_eq!(idx.hnsw.lock().unwrap().as_ref().unwrap().len(), 260);
     }
 
     #[test]
@@ -592,10 +613,15 @@ mod tests {
         let id = Uuid::new_v4();
         let vec = unit_vec(3, 8);
         idx.upsert(id, "alpha beta gamma", Some(&vec)).unwrap();
-        let before = idx.hnsw.lock().unwrap().len();
+        idx.semantic_search(&vec, 1).unwrap(); // build it
+        let before = idx.hnsw.lock().unwrap().as_ref().unwrap().len();
         idx.upsert(id, "alpha beta gamma delta", Some(&vec))
             .unwrap();
-        assert_eq!(idx.hnsw.lock().unwrap().len(), before);
+        let guard = idx.hnsw.lock().unwrap();
+        let h = guard
+            .as_ref()
+            .expect("same vector must not drop the built graph");
+        assert_eq!(h.len(), before);
     }
 
     #[test]

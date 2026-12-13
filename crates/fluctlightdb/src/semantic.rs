@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::engram::Engram;
 use crate::hippocampus::Hippocampus;
 use crate::id::NeuronId;
+pub use crate::vector_slab::VectorSlab;
 
 /// Default embedding dimension when callers use hash-projection fallback (MiniLM-compatible).
 pub const DEFAULT_SEMANTIC_DIM: usize = 384;
@@ -22,7 +22,9 @@ const EC_PROJECTION_BANDS: usize = 16;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct SemanticField {
     pub dimension: u16,
-    pub engram_vectors: HashMap<Uuid, Vec<f32>>,
+    /// One dense vector per engram, in a contiguous slab (see [`VectorSlab`]). Serialises
+    /// exactly like the `HashMap<Uuid, Vec<f32>>` it replaced.
+    pub engram_vectors: VectorSlab,
     pub ec_semantic_neurons: HashMap<Uuid, Vec<NeuronId>>,
     pub centroids: Vec<SemanticCentroid>,
 }
@@ -56,6 +58,11 @@ impl SemanticField {
         ec
     }
 
+    /// Project a cue vector onto EC neurons under `cue_id`'s hyperplanes.
+    ///
+    /// Recall no longer calls this (see `activation::activate_from_hybrid`): projections are
+    /// seeded per id, so a cue projection only matches stored ones when `cue_id` is the
+    /// engram id itself. Kept for API compatibility.
     pub fn cue_ec_neurons(
         &self,
         cue_vector: &[f32],
@@ -70,20 +77,23 @@ impl SemanticField {
     }
 
     /// Cosine similarity recall boost per engram (hippocampal index lookup).
-    pub fn engram_similarities(
+    ///
+    /// Takes ids rather than engrams: the caller used to clone every candidate engram (its
+    /// episode text and its own copy of the vector) just to read `id` here.
+    pub fn engram_similarities<'a>(
         &self,
         cue_vector: &[f32],
-        engrams: &[Engram],
+        engram_ids: impl IntoIterator<Item = &'a Uuid>,
     ) -> HashMap<Uuid, f32> {
         let mut out = HashMap::new();
         if cue_vector.is_empty() {
             return out;
         }
-        for engram in engrams {
-            if let Some(stored) = self.engram_vectors.get(&engram.id) {
+        for id in engram_ids {
+            if let Some(stored) = self.engram_vectors.get(id) {
                 let sim = cosine_similarity(cue_vector, stored);
                 if sim > 0.05 {
-                    out.insert(engram.id, sim);
+                    out.insert(*id, sim);
                 }
             }
         }
@@ -99,7 +109,7 @@ impl SemanticField {
     ) -> u32 {
         let mut merged = 0u32;
         for engram_id in replay_ids {
-            let Some(vector) = self.engram_vectors.get(engram_id).cloned() else {
+            let Some(vector) = self.engram_vectors.get(engram_id).map(<[f32]>::to_vec) else {
                 continue;
             };
             let Some(engram) = hippocampus.engrams.iter().find(|e| e.id == *engram_id) else {
@@ -163,6 +173,70 @@ impl SemanticField {
     }
 }
 
+/// Which `engram_vectors` entries a checkpoint must still write, when the rest are re-derived
+/// on load from `Episode::semantic_vector` in the hippocampus segment (see
+/// [`SemanticField::rehydrate_from_hippocampus`]). `None` means the field cannot round-trip
+/// that way and must be written whole.
+///
+/// The write path registers an engram's vector and its EC projection together
+/// ([`SemanticField::register_engram`]) and every removal drops both, so for a normal brain
+/// the vector of each id in `ec_semantic_neurons` is exactly its episode's vector and the
+/// exception list is empty: the 768 floats per engram are stored once, in `hippocampus.seg`.
+pub fn hippocampus_backed_exceptions<'a>(
+    field: &'a SemanticField,
+    hippocampus: &Hippocampus,
+) -> Option<Vec<(&'a Uuid, &'a [f32])>> {
+    let episode_vectors = episode_vector_map(hippocampus);
+    let mut exceptions = Vec::new();
+    for (id, v) in field.engram_vectors.iter() {
+        let reproducible = field.ec_semantic_neurons.contains_key(id)
+            && episode_vectors.get(id).is_some_and(|ev| *ev == v);
+        if !reproducible {
+            exceptions.push((id, v));
+        }
+    }
+    // An id with an EC projection but no stored vector would be resurrected by the
+    // rehydration rule if its episode carries a vector: not representable, write whole.
+    for id in field.ec_semantic_neurons.keys() {
+        if !field.engram_vectors.contains_key(id) && episode_vectors.contains_key(id) {
+            return None;
+        }
+    }
+    Some(exceptions)
+}
+
+/// id -> non-empty episode vector; the first engram wins on a (never expected) duplicate id,
+/// identically on the write and the load side.
+fn episode_vector_map(hippocampus: &Hippocampus) -> HashMap<Uuid, &[f32]> {
+    let mut map = HashMap::with_capacity(hippocampus.engrams.len());
+    for e in &hippocampus.engrams {
+        if let Some(v) = e.episode.semantic_vector.as_deref() {
+            if !v.is_empty() {
+                map.entry(e.id).or_insert(v);
+            }
+        }
+    }
+    map
+}
+
+impl SemanticField {
+    /// Inverse of [`hippocampus_backed_exceptions`]: every id with an EC projection and no
+    /// vector loaded from the segment gets its episode's vector back.
+    pub fn rehydrate_from_hippocampus(&mut self, hippocampus: &Hippocampus) {
+        let episode_vectors = episode_vector_map(hippocampus);
+        for e in &hippocampus.engrams {
+            if self.engram_vectors.contains_key(&e.id)
+                || !self.ec_semantic_neurons.contains_key(&e.id)
+            {
+                continue;
+            }
+            if let Some(v) = episode_vectors.get(&e.id) {
+                self.engram_vectors.insert(e.id, v.to_vec());
+            }
+        }
+    }
+}
+
 /// Random hyperplane projection → sparse EC neuron IDs (entorhinal gateway).
 /// Project a dense vector onto sparse EC semantic neurons via signed random bands.
 ///
@@ -175,6 +249,9 @@ pub fn project_to_ec_neurons(
     seed_id: Uuid,
     codec: u8,
 ) -> Vec<NeuronId> {
+    if codec == crate::id::CODEC_FLCT2 {
+        return project_flct2(vector, life_id, seed_id);
+    }
     let mut neurons = Vec::with_capacity(EC_PROJECTION_BANDS);
     for band in 0..EC_PROJECTION_BANDS {
         let mut acc = 0.0_f32;
@@ -189,19 +266,69 @@ pub fn project_to_ec_neurons(
     neurons
 }
 
+/// splitmix64 (Steele, Lea & Flood 2014): the standard 64-bit finalizer of the SplitMix
+/// generator. Integer-only, allocation-free, full avalanche.
+#[inline]
+fn splitmix64(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Domain tags so FLCT2 sign streams and surface ids never coincide with each other.
+const FLCT2_SIGN_DOMAIN: u64 = 0x464c_4354_3245_4353; // "FLCT2ECS"
+const FLCT2_SURFACE_DOMAIN: u64 = 0x464c_4354_3245_4e49; // "FLCT2ENI"
+
+/// FLCT2 EC projection. Frozen: pinned by `tests::flct2_projection_golden`.
+///
+/// * key  = splitmix64 chain over `life` (hi, lo) and `seed` (hi, lo) as u64 halves;
+/// * band b, dimension i: sign bit `i % 64` of `splitmix64(band_key ^ (i / 64))`, where
+///   `band_key = splitmix64(key ^ b)`; bit set means -1. One hash covers 64 dimensions:
+///   12 hashes per band for a 768-d vector, 192 per call (FLCT1 does 12,288, each formatting
+///   five strings);
+/// * acc  = signed sum, accumulated in 8 lanes (lane `i % 8`) then reduced in a fixed order;
+/// * id   = `splitmix64(splitmix64(SURFACE ^ b) ^ q)` with `q = round(acc * 1e4)` as i64 —
+///   the same 4-decimal quantisation as FLCT1's `"ec:sem:{band}:{acc:.4}"` surface, without
+///   the string.
+fn project_flct2(vector: &[f32], life_id: Uuid, seed_id: Uuid) -> Vec<NeuronId> {
+    let (lh, ll) = life_id.as_u64_pair();
+    let (sh, sl) = seed_id.as_u64_pair();
+    let mut key = splitmix64(FLCT2_SIGN_DOMAIN);
+    for w in [lh, ll, sh, sl] {
+        key = splitmix64(key ^ w);
+    }
+    let mut neurons = Vec::with_capacity(EC_PROJECTION_BANDS);
+    for band in 0..EC_PROJECTION_BANDS as u64 {
+        let band_key = splitmix64(key ^ band);
+        let mut lanes = [0.0_f32; 8];
+        for (w, chunk) in vector.chunks(64).enumerate() {
+            let bits = splitmix64(band_key ^ w as u64);
+            for (j, &v) in chunk.iter().enumerate() {
+                // Flip the IEEE sign bit when the hash bit is set: v * (+-1) without a branch.
+                let flip = (((bits >> j) & 1) as u32) << 31;
+                lanes[j % 8] += f32::from_bits(v.to_bits() ^ flip);
+            }
+        }
+        let acc = ((lanes[0] + lanes[4]) + (lanes[2] + lanes[6]))
+            + ((lanes[1] + lanes[5]) + (lanes[3] + lanes[7]));
+        // `as` saturates and maps NaN to 0, so a malformed vector still yields a stable id.
+        let q = (acc * 10_000.0).round() as i64;
+        let surface = splitmix64(FLCT2_SURFACE_DOMAIN ^ band);
+        neurons.push(NeuronId(splitmix64(surface ^ q as u64)));
+    }
+    neurons
+}
+
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     let n = a.len().min(b.len());
     if n == 0 {
         return 0.0;
     }
-    let mut dot = 0.0_f32;
-    let mut na = 0.0_f32;
-    let mut nb = 0.0_f32;
-    for i in 0..n {
-        dot += a[i] * b[i];
-        na += a[i] * a[i];
-        nb += b[i] * b[i];
-    }
+    let (a, b) = (&a[..n], &b[..n]);
+    let dot = crate::vector_slab::dot(a, b);
+    let na = crate::vector_slab::dot(a, a);
+    let nb = crate::vector_slab::dot(b, b);
     if na <= 1e-8 || nb <= 1e-8 {
         return 0.0;
     }
@@ -264,6 +391,125 @@ mod tests {
         assert_eq!(a.len(), EC_PROJECTION_BANDS);
     }
 
+    fn golden_input() -> (Vec<f32>, Uuid, Uuid) {
+        let v: Vec<f32> = (0..768)
+            .map(|i| ((i as f32 * 0.731).sin() + (i as f32 * 0.113).cos()) / 40.0)
+            .collect();
+        (
+            v,
+            Uuid::from_u128(0x0f1c_7119_0000_4000_8000_0000_0000_0001),
+            Uuid::from_u128(0x0e00_0000_0000_4000_8000_0000_0000_002a),
+        )
+    }
+
+    /// FLCT1's projection is what every FLCT1 brain's stored `ec_semantic_neurons` (and the
+    /// graph edges wired to them) were derived with. It must never move.
+    #[test]
+    fn flct1_projection_golden() {
+        let (v, life, seed) = golden_input();
+        let got: Vec<u64> = project_to_ec_neurons(&v, life, seed, crate::id::CODEC_FLCT1)
+            .iter()
+            .map(|n| n.0)
+            .collect();
+        assert_eq!(
+            got,
+            [
+                0xf01bf13d1a3c9cc0,
+                0xa83edd6282e6b36d,
+                0x4ae8a36a0fb2c206,
+                0xa107c273cfe1a6b8,
+                0x333e3db7a6226808,
+                0xfba5240fcdc7e97c,
+                0x8b13bc531538869e,
+                0xa534996e7d590f6a,
+                0xbe46ebc26b4632dd,
+                0x9476012cc9917849,
+                0x2a5776f154fc2e3b,
+                0xfcf820946cd05db2,
+                0xb7670744c8ee8412,
+                0x3263c12239b6fb78,
+                0xb8aaa287b164d00d,
+                0xe178178479b48703,
+            ],
+            "FLCT1 EC projection changed: FLCT1 brains would stop matching their stored \
+             semantic neurons. Add a new codec instead."
+        );
+    }
+
+    /// FLCT2's projection, frozen the same way.
+    #[test]
+    fn flct2_projection_golden() {
+        let (v, life, seed) = golden_input();
+        let got: Vec<u64> = project_to_ec_neurons(&v, life, seed, crate::id::CODEC_FLCT2)
+            .iter()
+            .map(|n| n.0)
+            .collect();
+        assert_eq!(
+            got,
+            [
+                0x460a0953f1ddbe87,
+                0x86a25bf274578cc4,
+                0xb0b4b5337d433bd2,
+                0x62bc314fdae4f486,
+                0xdf4ebf68e18ef139,
+                0xf94faea837f5896a,
+                0xe5a58acde024421a,
+                0xb88c87b64d535bb4,
+                0xd20e2cf9e0cab486,
+                0x77b79284db890e15,
+                0x4c843006e682f160,
+                0xd021fd036014f75c,
+                0xd10493ee1c6d0932,
+                0x4615fad5c541e3a6,
+                0xfc192fa4e084ff5c,
+                0x228ac33bf687cd87,
+            ],
+            "FLCT2 EC projection changed: FLCT2 brains would stop matching their stored \
+             semantic neurons. Add a new codec instead."
+        );
+    }
+
+    /// FLCT2 is a random-sign projection like FLCT1: same band count, seeded by life and
+    /// seed, deterministic, and its sums match a plain per-dimension reference.
+    #[test]
+    fn flct2_projection_matches_reference_definition() {
+        let (v, life, seed) = golden_input();
+        let a = project_to_ec_neurons(&v, life, seed, crate::id::CODEC_FLCT2);
+        assert_eq!(a.len(), EC_PROJECTION_BANDS);
+        assert_eq!(
+            a,
+            project_to_ec_neurons(&v, life, seed, crate::id::CODEC_FLCT2)
+        );
+        assert_ne!(a, project_to_ec_neurons(&v, life, Uuid::from_u128(7), 2));
+        assert_ne!(a, project_to_ec_neurons(&v, Uuid::from_u128(7), seed, 2));
+        // Reference: one sign per dimension, plain f64 sum. Rounding to 4 decimals makes the
+        // lane order irrelevant except at exact .5e-4 boundaries, absent from this input.
+        let (lh, ll) = life.as_u64_pair();
+        let (sh, sl) = seed.as_u64_pair();
+        let mut key = splitmix64(FLCT2_SIGN_DOMAIN);
+        for w in [lh, ll, sh, sl] {
+            key = splitmix64(key ^ w);
+        }
+        for (band, got) in a.iter().enumerate() {
+            let band_key = splitmix64(key ^ band as u64);
+            let acc: f64 = v
+                .iter()
+                .enumerate()
+                .map(|(i, &x)| {
+                    let bit = (splitmix64(band_key ^ (i / 64) as u64) >> (i % 64)) & 1;
+                    if bit == 1 {
+                        -(x as f64)
+                    } else {
+                        x as f64
+                    }
+                })
+                .sum();
+            let q = (acc * 10_000.0).round() as i64;
+            let want = splitmix64(splitmix64(FLCT2_SURFACE_DOMAIN ^ band as u64) ^ q as u64);
+            assert_eq!(got.0, want, "band {band}");
+        }
+    }
+
     #[test]
     fn semantic_field_registers_and_matches() {
         let mut field = SemanticField::default();
@@ -272,7 +518,7 @@ mod tests {
         let v = vec![0.5, 0.5, 0.0];
         field.register_engram(id, life, v.clone(), crate::id::CURRENT_CODEC);
         let cue = vec![0.48, 0.52, 0.01];
-        let engram = Engram {
+        let engram = crate::engram::Engram {
             id,
             life_id: life,
             neurons: vec![],
@@ -296,7 +542,7 @@ mod tests {
             replay_count: 0,
             is_core: false,
         };
-        let sims = field.engram_similarities(&cue, &[engram]);
+        let sims = field.engram_similarities(&cue, [&engram.id]);
         assert!(sims.get(&id).copied().unwrap_or(0.0) > 0.9);
     }
 }

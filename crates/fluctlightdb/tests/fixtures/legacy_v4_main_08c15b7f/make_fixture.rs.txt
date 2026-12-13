@@ -1,0 +1,122 @@
+//! SCRATCH, run only in the main-branch worktree: writes the legacy v4 fixture.
+use fluctlightdb::brain::FluctlightBrain;
+use fluctlightdb::types::Episode;
+
+const DIM: usize = 16;
+const TEXTS: &[&str] = &[
+    "Caroline went to the LGBTQ support group on Monday",
+    "Melanie painted a sunrise over the lake last week",
+    "the payment gateway timed out twice during checkout",
+    "Bob adopted a rescue dog named Pepper from the shelter",
+    "the invoice for March was paid by bank transfer",
+    "Alice is planning a trip to Paris in the spring",
+    "the database migration failed on the staging server",
+    "Caroline is researching adoption agencies for her future family",
+    "Melanie signed up for a pottery class downtown",
+    "the ledger shows a refund issued to the customer",
+    "Bob ran a half marathon in under two hours",
+    "Alice finished reading a book about sleep science",
+    "the support ticket about dark mode was closed",
+    "Caroline gave a talk at her school about identity",
+    "Melanie's kids built a sandcastle at the beach",
+    "the nightly backup job retried after a timeout",
+    "Bob is learning to play the violin",
+    "Alice's meeting with the landlord went well",
+    "the cache hit rate dropped after the deploy",
+    "Caroline bought a new necklace from her grandmother's shop",
+];
+const WAL_TAIL: &[&str] = &[
+    "Melanie went camping with her family in the mountains",
+    "the payment retry succeeded on the third attempt",
+    "Bob cooked pasta for his friends on Friday",
+];
+const CUES: &[&str] = &[
+    "what did Caroline research",
+    "payment gateway timeout",
+    "Melanie painting",
+    "Bob dog",
+    "backup retry",
+];
+
+fn vec_for(text: &str) -> Vec<f32> {
+    // Deterministic bag-of-hashed-words embedding, unit length.
+    let mut v = vec![0.0f32; DIM];
+    for w in text.to_lowercase().split_whitespace() {
+        let mut h: u64 = 1469598103934665603;
+        for b in w.bytes() { h = (h ^ b as u64).wrapping_mul(1099511628211); }
+        v[(h % DIM as u64) as usize] += if (h >> 32) & 1 == 0 { 1.0 } else { -0.5 };
+    }
+    let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+    v.into_iter().map(|x| x / n).collect()
+}
+
+fn ep(text: &str) -> Episode {
+    let mut e = Episode::new(text, "fixture", 0.6);
+    e.semantic_vector = Some(vec_for(text));
+    e
+}
+
+fn recall_all(path: &std::path::Path) -> serde_json::Value {
+    let brain = FluctlightBrain::open(path).unwrap();
+    let mut out = serde_json::Map::new();
+    for cue in CUES {
+        let v = vec_for(cue);
+        let with: Vec<String> = brain.activate_scoped(cue, Some(&v), None, 5).recalls.iter().map(|r| r.engram_id.to_string()).collect();
+        let without: Vec<String> = brain.activate_scoped(cue, None, None, 5).recalls.iter().map(|r| r.engram_id.to_string()).collect();
+        out.insert(cue.to_string(), serde_json::json!({"with_vector": with, "without_vector": without}));
+    }
+    serde_json::json!({
+        "engrams": brain.hippocampus.engrams.len(),
+        "synapses": brain.graph.synapse_count(),
+        "neuron_codec": brain.life.neuron_codec,
+        "semantic_vectors": brain.semantic.engram_vectors.len(),
+        "centroids": brain.semantic.centroids.len(),
+        "recall": out,
+    })
+}
+
+#[test]
+#[ignore]
+fn make_legacy_v4_fixture() {
+    let out = std::path::PathBuf::from(std::env::var("FIXTURE_OUT").unwrap());
+    let _ = std::fs::remove_dir_all(&out);
+    let store = out.join("brain");
+    {
+        let mut brain = FluctlightBrain::open(&store).unwrap();
+        for t in TEXTS { brain.experience(ep(t)).unwrap(); }
+        brain.experience(Episode::new("an episode stored without any vector", "fixture", 0.5)).unwrap();
+        brain.sleep().unwrap();
+        brain.checkpoint().unwrap();
+        for t in WAL_TAIL { brain.experience(ep(t)).unwrap(); }
+        // Leave the tail in the WAL only (no Drop checkpoint).
+        std::mem::forget(brain);
+    }
+    for entry in std::fs::read_dir(&store).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("recall_index") || name.contains("lock") {
+            let p = entry.path();
+            if p.is_dir() { std::fs::remove_dir_all(p).unwrap() } else { std::fs::remove_file(p).unwrap() }
+        }
+    }
+    // Expected results from THIS (main) build, opened from two fresh copies.
+    let mut results = Vec::new();
+    for _ in 0..2 {
+        let tmp = tempfile::tempdir().unwrap();
+        let copy = tmp.path().join("brain");
+        copy_dir(&store, &copy);
+        results.push(recall_all(&copy));
+    }
+    assert_eq!(results[0], results[1], "main build recall not reproducible on this fixture");
+    let mut exp = results.remove(0);
+    exp["vectors"] = serde_json::json!(TEXTS.iter().chain(WAL_TAIL).map(|t| (t.to_string(), vec_for(t))).collect::<std::collections::BTreeMap<_, _>>());
+    exp["cue_vectors"] = serde_json::json!(CUES.iter().map(|c| (c.to_string(), vec_for(c))).collect::<std::collections::BTreeMap<_, _>>());
+    std::fs::write(out.join("expected_main.json"), serde_json::to_string_pretty(&exp).unwrap()).unwrap();
+}
+
+fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for e in std::fs::read_dir(src).unwrap().flatten() {
+        let to = dst.join(e.file_name());
+        if e.path().is_dir() { copy_dir(&e.path(), &to) } else { std::fs::copy(e.path(), to).unwrap(); }
+    }
+}

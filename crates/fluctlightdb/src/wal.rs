@@ -1,5 +1,6 @@
 //! Write-ahead log v2 — segmented rotation + checkpoint watermark replay.
 
+use std::borrow::Cow;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -78,6 +79,8 @@ pub fn wal_enabled() -> bool {
 #[allow(clippy::large_enum_variant)]
 pub enum WalEntry {
     Experience {
+        /// Written with the compact vector encoding ([`wal_episode`]); both encodings read.
+        #[serde(with = "wal_episode")]
         episode: Episode,
         #[serde(default)]
         assigned_engram_id: Option<uuid::Uuid>,
@@ -100,6 +103,18 @@ pub enum WalEntry {
     SwarmTransaction {
         transaction: crate::swarm::SwarmTransaction,
     },
+}
+
+impl<'a> From<&'a WalEntry> for Cow<'a, WalEntry> {
+    fn from(entry: &'a WalEntry) -> Self {
+        Cow::Borrowed(entry)
+    }
+}
+
+impl From<WalEntry> for Cow<'_, WalEntry> {
+    fn from(entry: WalEntry) -> Self {
+        Cow::Owned(entry)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,7 +146,7 @@ pub struct WalReplicationFrame {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct WalRecord {
+struct WalRecord<'a> {
     #[serde(default = "legacy_envelope_version")]
     envelope_version: u32,
     #[serde(default = "legacy_mutation_version")]
@@ -157,13 +172,15 @@ struct WalRecord {
     fence_token: u64,
     #[serde(default)]
     idempotency_key: Option<String>,
+    /// Borrowed on the append path (no clone of the episode and its vector), owned on read.
     #[serde(flatten)]
-    entry: WalEntry,
+    entry: Cow<'a, WalEntry>,
 }
 
-impl WalRecord {
-    fn new(seq: u64, entry: WalEntry) -> Self {
-        let assigned_ids = match &entry {
+impl<'a> WalRecord<'a> {
+    fn new(seq: u64, entry: impl Into<Cow<'a, WalEntry>>) -> Self {
+        let entry = entry.into();
+        let assigned_ids = match &*entry {
             WalEntry::Experience {
                 assigned_engram_id: Some(id),
                 ..
@@ -172,7 +189,7 @@ impl WalRecord {
         };
         let mut seed = Sha256::new();
         seed.update(seq.to_le_bytes());
-        seed.update(serde_json::to_vec(&entry).unwrap_or_default());
+        seed.update(serde_json::to_vec(&*entry).unwrap_or_default());
         Self {
             envelope_version: WAL_ENVELOPE_VERSION,
             mutation_schema_version: CANONICAL_MUTATION_SCHEMA_VERSION,
@@ -191,7 +208,7 @@ impl WalRecord {
         }
     }
 
-    fn new_fenced(seq: u64, entry: WalEntry, identity: &WalIdentity) -> Self {
+    fn new_fenced(seq: u64, entry: impl Into<Cow<'a, WalEntry>>, identity: &WalIdentity) -> Self {
         let mut record = Self::new(seq, entry);
         record.writer_epoch = identity.writer_epoch;
         record.tenant_uuid = Some(identity.tenant_uuid);
@@ -216,7 +233,7 @@ impl WalRecord {
             assigned_ids: self.assigned_ids.clone(),
             deterministic_seed: self.deterministic_seed,
             policy_version: self.policy_version,
-            mutation: self.entry.clone(),
+            mutation: self.entry.clone().into_owned(),
         }
     }
 
@@ -326,7 +343,7 @@ fn list_segments_inner(brain_path: &Path) -> Vec<PathBuf> {
 }
 
 pub fn append(brain_path: &Path, seq: u64, entry: &WalEntry) -> Result<()> {
-    append_record(brain_path, WalRecord::new(seq, entry.clone()))
+    append_record(brain_path, WalRecord::new(seq, entry))
 }
 
 pub fn append_fenced(
@@ -336,10 +353,7 @@ pub fn append_fenced(
     identity: &WalIdentity,
 ) -> Result<()> {
     validate_existing_identity(brain_path, identity)?;
-    append_record(
-        brain_path,
-        WalRecord::new_fenced(seq, entry.clone(), identity),
-    )
+    append_record(brain_path, WalRecord::new_fenced(seq, entry, identity))
 }
 
 pub fn replication_frames(
@@ -465,7 +479,7 @@ pub fn append_replication_frames(
     Ok(frames.last().map(|frame| frame.seq).unwrap_or_default())
 }
 
-fn append_record(brain_path: &Path, record: WalRecord) -> Result<()> {
+fn append_record(brain_path: &Path, record: WalRecord<'_>) -> Result<()> {
     let path = active_segment(brain_path);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -619,7 +633,7 @@ pub fn replay(brain: &mut FluctlightBrain, brain_path: &Path, after_seq: u64) ->
             if record.seq <= after_seq {
                 continue;
             }
-            apply_entry(brain, record.entry)?;
+            apply_entry(brain, record.entry.into_owned())?;
             count += 1;
         }
     }
@@ -698,7 +712,7 @@ pub fn replay_with_corruption_skip(
                 record.seq
             )));
         }
-        apply_entry(brain, record.entry)?;
+        apply_entry(brain, record.entry.into_owned())?;
         expected_seq = expected_seq.saturating_add(1);
         count += 1;
     }
@@ -752,6 +766,143 @@ fn apply_entry(brain: &mut FluctlightBrain, entry: WalEntry) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// WAL encoding of an [`Episode`]: identical JSON to `Episode`'s own serde, except that
+/// `semantic_vector` is written as one tagged string, `"vec1:f32le:<base64>"` (the raw
+/// little-endian `f32` bytes, standard base64 with padding), instead of a JSON array.
+///
+/// A 768-d vector was ~8-9 KB of decimal floats per record, formatted twice per write (once
+/// for the line, once for `deterministic_seed`); the tagged form is 4,107 bytes, bit-exact
+/// (the decimal form could not carry NaN: serde_json writes `null`, which then failed
+/// replay), and cheap to produce. Reading accepts both forms, so WAL segments written by
+/// earlier builds replay unchanged. `vec1` versions the encoding; an unknown tag is an error.
+pub(crate) mod wal_episode {
+    use base64::Engine as _;
+    use serde::de::{self, SeqAccess, Visitor};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::types::{Episode, Provenance, RagRef};
+
+    pub(crate) const VECTOR_TAG: &str = "vec1:f32le:";
+
+    struct CompactVec<'a>(&'a [f32]);
+
+    impl Serialize for CompactVec<'_> {
+        fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            let mut bytes = Vec::with_capacity(self.0.len() * 4);
+            for f in self.0 {
+                bytes.extend_from_slice(&f.to_le_bytes());
+            }
+            let mut out = String::with_capacity(VECTOR_TAG.len() + bytes.len().div_ceil(3) * 4);
+            out.push_str(VECTOR_TAG);
+            base64::engine::general_purpose::STANDARD.encode_string(&bytes, &mut out);
+            s.serialize_str(&out)
+        }
+    }
+
+    /// Field-for-field `Episode`, borrowing. `wal_episode_matches_episode_json_without_vector`
+    /// keeps the two in lockstep.
+    #[derive(Serialize)]
+    struct EpisodeOut<'a> {
+        content: &'a str,
+        context: &'a str,
+        outcome: &'a Option<String>,
+        salience_hint: f32,
+        semantic_vector: Option<CompactVec<'a>>,
+        agent_id: &'a Option<String>,
+        tenant_id: &'a Option<String>,
+        rag: &'a Option<RagRef>,
+        provenance: &'a Option<Provenance>,
+    }
+
+    pub fn serialize<S: Serializer>(e: &Episode, s: S) -> Result<S::Ok, S::Error> {
+        EpisodeOut {
+            content: &e.content,
+            context: &e.context,
+            outcome: &e.outcome,
+            salience_hint: e.salience_hint,
+            semantic_vector: e.semantic_vector.as_deref().map(CompactVec),
+            agent_id: &e.agent_id,
+            tenant_id: &e.tenant_id,
+            rag: &e.rag,
+            provenance: &e.provenance,
+        }
+        .serialize(s)
+    }
+
+    /// Either a JSON array of numbers (every earlier build) or a tagged string.
+    struct WireVec(Vec<f32>);
+
+    impl<'de> Deserialize<'de> for WireVec {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+            struct V;
+            impl<'de> Visitor<'de> for V {
+                type Value = WireVec;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("an array of floats or a \"vec1:f32le:\" base64 string")
+                }
+                fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<WireVec, A::Error> {
+                    let mut v = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+                    while let Some(x) = seq.next_element::<f32>()? {
+                        v.push(x);
+                    }
+                    Ok(WireVec(v))
+                }
+                fn visit_str<E: de::Error>(self, s: &str) -> Result<WireVec, E> {
+                    let b64 = s.strip_prefix(VECTOR_TAG).ok_or_else(|| {
+                        let tag: String = s.chars().take(16).collect();
+                        E::custom(format!("unknown WAL vector encoding {tag:?}"))
+                    })?;
+                    let bytes = base64::engine::general_purpose::STANDARD
+                        .decode(b64)
+                        .map_err(E::custom)?;
+                    let (words, rest) = bytes.as_chunks::<4>();
+                    if !rest.is_empty() {
+                        return Err(E::custom("WAL vector byte length is not a multiple of 4"));
+                    }
+                    Ok(WireVec(
+                        words.iter().map(|w| f32::from_le_bytes(*w)).collect(),
+                    ))
+                }
+            }
+            d.deserialize_any(V)
+        }
+    }
+
+    /// Same fields and `#[serde(default)]`s as `Episode`.
+    #[derive(Deserialize)]
+    struct EpisodeIn {
+        content: String,
+        context: String,
+        outcome: Option<String>,
+        salience_hint: f32,
+        #[serde(default)]
+        semantic_vector: Option<WireVec>,
+        #[serde(default)]
+        agent_id: Option<String>,
+        #[serde(default)]
+        tenant_id: Option<String>,
+        #[serde(default)]
+        rag: Option<RagRef>,
+        #[serde(default)]
+        provenance: Option<Provenance>,
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Episode, D::Error> {
+        let e = EpisodeIn::deserialize(d)?;
+        Ok(Episode {
+            content: e.content,
+            context: e.context,
+            outcome: e.outcome,
+            salience_hint: e.salience_hint,
+            semantic_vector: e.semantic_vector.map(|v| v.0),
+            agent_id: e.agent_id,
+            tenant_id: e.tenant_id,
+            rag: e.rag,
+            provenance: e.provenance,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1049,7 +1200,7 @@ mod tests {
         let line = serde_json::to_string(&record).unwrap();
         let back: WalRecord = serde_json::from_str(&line).unwrap();
         assert_eq!(back.seq, 42);
-        assert!(matches!(back.entry, WalEntry::Experience { .. }));
+        assert!(matches!(*back.entry, WalEntry::Experience { .. }));
     }
 
     #[test]
@@ -1170,6 +1321,152 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("stale or mixed-generation WAL"));
+    }
+
+    fn vector_episode(content: &str, v: Vec<f32>) -> Episode {
+        let mut e = Episode::new(content, "test", 0.6);
+        e.semantic_vector = Some(v);
+        e
+    }
+
+    /// Without a vector the WAL episode encoding is byte-identical to `Episode`'s own serde
+    /// (the mirror structs have not drifted from `Episode`).
+    #[test]
+    fn wal_episode_matches_episode_json_without_vector() {
+        let mut e = Episode::new("plain", "ctx", 0.3);
+        e.outcome = Some("ok".into());
+        e.agent_id = Some("agent-7".into());
+        let entry = WalEntry::Experience {
+            episode: e.clone(),
+            assigned_engram_id: None,
+        };
+        let wal = serde_json::to_value(&entry).unwrap();
+        assert_eq!(wal["episode"], serde_json::to_value(&e).unwrap());
+    }
+
+    /// The compact encoding is bit-exact, NaN and signed zero included, and much smaller.
+    #[test]
+    fn wal_vector_encoding_is_compact_and_bit_exact() {
+        let mut v: Vec<f32> = (0..768).map(|i| ((i as f32) * 0.37).sin() / 27.7).collect();
+        v[3] = f32::NAN;
+        v[4] = -0.0;
+        v[5] = f32::MIN_POSITIVE / 3.0;
+        let entry = WalEntry::Experience {
+            episode: vector_episode("compact vector line", v.clone()),
+            assigned_engram_id: Some(uuid::Uuid::from_u128(5)),
+        };
+        let line = serde_json::to_string(&WalRecord::new(1, &entry)).unwrap();
+        let encoded = serde_json::to_value(&entry).unwrap()["episode"]["semantic_vector"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(encoded.starts_with(wal_episode::VECTOR_TAG));
+        assert_eq!(encoded.len(), wal_episode::VECTOR_TAG.len() + 4096);
+        let back: WalRecord = serde_json::from_str(&line).unwrap();
+        let WalEntry::Experience { episode, .. } = back.entry.into_owned() else {
+            panic!("experience expected");
+        };
+        let got = episode.semantic_vector.unwrap();
+        assert_eq!(got.len(), v.len());
+        for (a, b) in got.iter().zip(&v) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+
+        let mut finite = v.clone();
+        finite[3] = 0.5;
+        let old_style = serde_json::to_string(&finite).unwrap();
+        assert!(
+            line.len() < old_style.len(),
+            "whole compact record ({} B) should be smaller than the decimal vector alone ({} B)",
+            line.len(),
+            old_style.len()
+        );
+    }
+
+    /// Compact vector encode/decode under Miri (pure Rust: serde_json + base64).
+    #[test]
+    fn miri_wal_compact_vector_roundtrip() {
+        let v = vec![0.25f32, -0.0, f32::NAN, f32::MIN_POSITIVE / 3.0, -7.5];
+        let entry = WalEntry::Experience {
+            episode: vector_episode("miri compact vector", v.clone()),
+            assigned_engram_id: None,
+        };
+        let line = serde_json::to_string(&WalRecord::new(9, &entry)).unwrap();
+        let back: WalRecord = serde_json::from_str(&line).unwrap();
+        let WalEntry::Experience { episode, .. } = back.entry.into_owned() else {
+            panic!("experience expected");
+        };
+        let got = episode.semantic_vector.unwrap();
+        let bits = |x: &[f32]| x.iter().map(|f| f.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&got), bits(&v));
+    }
+
+    #[test]
+    fn wal_vector_unknown_encoding_tag_is_rejected() {
+        let entry = WalEntry::Experience {
+            episode: vector_episode("tag check", vec![1.0, 2.0]),
+            assigned_engram_id: None,
+        };
+        let mut value = serde_json::to_value(WalRecord::new(1, &entry)).unwrap();
+        value["episode"]["semantic_vector"] = serde_json::json!("vec9:f16:AAAA");
+        let err = serde_json::from_value::<WalRecord>(value).unwrap_err();
+        assert!(
+            err.to_string().contains("unknown WAL vector encoding"),
+            "{err}"
+        );
+    }
+
+    /// WAL segments written before the compact encoding carry the vector as a JSON array of
+    /// numbers. They must replay unchanged, alongside new-style records in the same segment.
+    #[test]
+    #[cfg_attr(miri, ignore = "opens brain (sqlite3 FFI)")]
+    fn legacy_json_array_vector_records_still_replay() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("legacy-vec.flct");
+        let brain = FluctlightBrain::open(&path).unwrap();
+        brain.checkpoint().unwrap();
+        drop(brain);
+        let old_vec = vec![0.25f32, -0.5, 0.125, 1.0e-3];
+        let new_vec = vec![-0.75f32, 0.5, 0.0, 2.5];
+        // Old record: the vector as a decimal array, exactly as earlier builds wrote it.
+        let old_entry = WalEntry::Experience {
+            episode: vector_episode("invoice paid by card on monday", old_vec.clone()),
+            assigned_engram_id: Some(uuid::Uuid::from_u128(1)),
+        };
+        let mut old_line = serde_json::to_value(WalRecord::new(1, &old_entry)).unwrap();
+        old_line["episode"]["semantic_vector"] = serde_json::to_value(&old_vec).unwrap();
+        assert!(old_line["episode"]["semantic_vector"].is_array());
+        let wal_file = wal_path(&path);
+        fs::create_dir_all(wal_file.parent().unwrap()).unwrap();
+        fs::write(&wal_file, format!("{old_line}\n")).unwrap();
+        append(
+            &path,
+            2,
+            &WalEntry::Experience {
+                episode: vector_episode("garden hose leaks near the shed", new_vec.clone()),
+                assigned_engram_id: Some(uuid::Uuid::from_u128(2)),
+            },
+        )
+        .unwrap();
+
+        let replayed = FluctlightBrain::open(&path).unwrap();
+        let vec_of = |id: u128| {
+            replayed
+                .hippocampus
+                .engrams
+                .iter()
+                .find(|e| e.id == uuid::Uuid::from_u128(id))
+                .and_then(|e| e.episode.semantic_vector.clone())
+        };
+        assert_eq!(vec_of(1), Some(old_vec.clone()));
+        assert_eq!(vec_of(2), Some(new_vec.clone()));
+        assert_eq!(
+            replayed
+                .semantic
+                .engram_vectors
+                .get(&uuid::Uuid::from_u128(1)),
+            Some(old_vec.as_slice())
+        );
     }
 
     #[test]

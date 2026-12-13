@@ -1,6 +1,7 @@
 //! Dump a brain's synapse graph as a flat binary buffer numpy can mmap zero-copy.
 //!
-//! Reads `graph.seg` directly through the engine's own segment reader — no brain open,
+//! Reads `graph.seg` directly through the engine's own segment reader (in the layout the
+//! generation's manifest records) — no brain open,
 //! so it takes no store lock and a live serve is undisturbed.
 //!
 //! Record layout, little-endian, tightly packed, 20 bytes per synapse:
@@ -21,7 +22,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let graph: BrainGraph = match fluctlightdb::segment::read_segment(&dir, "graph") {
+    let graph: BrainGraph = match fluctlightdb::manifest::read_graph_segment(&dir) {
         Ok(g) => g,
         Err(e) => {
             eprintln!("read graph.seg failed: {e}");

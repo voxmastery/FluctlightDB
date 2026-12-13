@@ -186,7 +186,7 @@ fn write_fingerprint() {
         // == FluctlightBrain::experience(), with the assigned id fixed.
         if wal::wal_enabled() {
             brain
-                .wal_append(WalEntry::Experience {
+                .wal_append(&WalEntry::Experience {
                     episode: episode.clone(),
                     assigned_engram_id: Some(id),
                 })

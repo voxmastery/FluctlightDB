@@ -14,7 +14,11 @@ fn main() {
     use fluctlightdb::*;
     probe::<life::LifeState>(&dir, "life");
     probe::<development::DevelopmentState>(&dir, "development");
-    probe::<graph::BrainGraph>(&dir, "graph");
+    let t0 = std::time::Instant::now();
+    match manifest::read_graph_segment(&dir) {
+        Ok(_) => println!("  {:<22} OK   ({:?})", "graph", t0.elapsed()),
+        Err(e) => println!("  {:<22} FAIL {e} ({:?})", "graph", t0.elapsed()),
+    }
     probe::<hippocampus::Hippocampus>(&dir, "hippocampus");
     probe::<cortex::Cortex>(&dir, "cortex");
     probe::<amygdala::Amygdala>(&dir, "amygdala");
