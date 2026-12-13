@@ -217,6 +217,11 @@ def pack_brain(brain_dir: PathLike, out_path: PathLike, *, overwrite: bool = Fal
                         raise PackError(f"brain changed during pack (file grew): {entry['path']}")
                 if reader.hash.hexdigest() != entry["sha256"]:
                     raise PackError(f"brain changed during pack: {entry['path']}")
+            # A checkpoint published after the first walk adds files the manifest
+            # does not list while CURRENT may already name them; walk again so such
+            # a pack fails here instead of restoring a brain that cannot open.
+            if [rel for rel, _ in iter_brain_files(root)] != [f["path"] for f in files]:
+                raise PackError("brain changed during pack (files added or removed)")
         os.replace(tmp_name, out)
     except tarfile.TarError as exc:
         _unlink_quiet(tmp_name)

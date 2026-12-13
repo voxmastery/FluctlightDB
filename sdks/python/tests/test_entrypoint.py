@@ -47,7 +47,7 @@ class TestEntryPoint(unittest.TestCase):
             self.assertEqual(main(["mcp", "--brain", "/tmp/some-brain"]), 0)
             import os
 
-            self.assertEqual(os.environ["FLUCTLIGHT_BRAIN_PATH"], "/tmp/some-brain")
+            self.assertEqual(os.environ["FLUCTLIGHT_BRAIN_PATH"], os.path.abspath("/tmp/some-brain"))
         run.assert_called_once_with()
 
     def test_usage_lists_new_commands(self) -> None:

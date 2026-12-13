@@ -21,9 +21,11 @@ import os
 import shutil
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Iterator, Optional, Sequence
 
 from .packs import (
     PackError,
@@ -116,6 +118,14 @@ class State:
     meta: dict[str, Any] = field(default_factory=dict)
 
 
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
 class Store:
     def __init__(self, root: str | os.PathLike[str]) -> None:
         self.root = Path(root)
@@ -197,10 +207,51 @@ class Store:
         value = path.read_text(encoding="utf-8").strip()
         return value or None
 
+    def _write_atomic(self, dest: Path, data: bytes) -> None:
+        fd, tmp = tempfile.mkstemp(prefix="." + dest.name + "-", suffix=".tmp", dir=str(dest.parent))
+        try:
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            os.replace(tmp, dest)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+
     def _set_head(self, snap_id: str) -> None:
-        tmp = self.root / "HEAD.tmp"
-        tmp.write_text(snap_id + "\n", encoding="utf-8")
-        os.replace(tmp, self.root / "HEAD")
+        self._write_atomic(self.root / "HEAD", (snap_id + "\n").encode("utf-8"))
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Hold the store-wide lock (one writer moves HEAD at a time)."""
+        self.ensure()
+        fh = open(self.root / "LOCK", "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                while True:
+                    try:
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.05)
+                try:
+                    yield
+                finally:
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            fh.close()
 
     def load(self, snap_id: str) -> dict[str, Any]:
         path = self.snapshots / f"{snap_id}.json"
@@ -249,38 +300,40 @@ class Store:
         root = Path(brain_dir)
         if not root.is_dir():
             raise GitError(f"brain path is not a directory: {root}")
+        store_root = self.root.resolve()
         files = []
         for rel, full in iter_brain_files(root):
+            # A store kept inside the brain (e.g. the default ./.fluct-git with
+            # --brain .) must not snapshot its own objects and records.
+            if _inside(full.resolve(), store_root):
+                continue
             digest, size = self.put_file(full)
             files.append({"path": rel, "size": size, "sha256": digest})
         memories = _memories_of_copy(lambda dest: self._materialize(files, dest))
         memories_obj = self.put_bytes(_canonical(memories)) if memories is not None else None
-        parent = self.head()
-        if parent is not None:
-            prev = self.load(parent)
-            if prev["files"] == files and prev.get("memories") == memories_obj:
-                return parent, prev, False
-        record = {
-            "format": SNAPSHOT_FORMAT,
-            "format_version": SNAPSHOT_VERSION,
-            "parent": parent,
-            "created_at": _utc_now(),
-            "message": message,
-            "source": str(root.resolve()),
-            "engine": _engine_info(),
-            "file_count": len(files),
-            "total_size": sum(f["size"] for f in files),
-            "memory_count": None if memories is None else len(memories),
-            "memories": memories_obj,
-            "files": files,
-        }
-        snap_id = hashlib.sha256(_canonical(record)).hexdigest()
-        self.ensure()
-        path = self.snapshots / f"{snap_id}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(_canonical(record))
-        os.replace(tmp, path)
-        self._set_head(snap_id)
+        with self._locked():
+            parent = self.head()
+            if parent is not None:
+                prev = self.load(parent)
+                if prev["files"] == files and prev.get("memories") == memories_obj:
+                    return parent, prev, False
+            record = {
+                "format": SNAPSHOT_FORMAT,
+                "format_version": SNAPSHOT_VERSION,
+                "parent": parent,
+                "created_at": _utc_now(),
+                "message": message,
+                "source": str(root.resolve()),
+                "engine": _engine_info(),
+                "file_count": len(files),
+                "total_size": sum(f["size"] for f in files),
+                "memory_count": None if memories is None else len(memories),
+                "memories": memories_obj,
+                "files": files,
+            }
+            snap_id = hashlib.sha256(_canonical(record)).hexdigest()
+            self._write_atomic(self.snapshots / f"{snap_id}.json", _canonical(record))
+            self._set_head(snap_id)
         return snap_id, record, True
 
     def log(self, start: Optional[str] = None) -> list[tuple[str, dict[str, Any]]]:

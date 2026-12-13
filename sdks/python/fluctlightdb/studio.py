@@ -82,7 +82,8 @@ def resolve_binary(explicit: Optional[str]) -> str:
         return found
     if not path.is_file() or not os.access(path, os.X_OK):
         raise StudioError(f"fluctlight binary is not an executable file: {path}")
-    return str(path)
+    # Absolute, so Popen runs this file instead of searching PATH for its bare name.
+    return str(path.absolute())
 
 
 def build_command(args: argparse.Namespace) -> list[str]:

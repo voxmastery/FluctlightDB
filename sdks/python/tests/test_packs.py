@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from fluctlightdb.packs import (
@@ -115,6 +116,24 @@ class TestPackRoundTrip(unittest.TestCase):
         self.assertFalse((dest / ".brain.lock").exists())
         leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(".fluct-")]
         self.assertEqual(leftovers, [])
+
+    def test_pack_fails_when_files_appear_mid_pack(self) -> None:
+        from fluctlightdb import packs
+
+        real = packs.iter_brain_files
+        calls = {"n": 0}
+
+        def walk(root):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                (Path(root) / "gen-new.seg").write_bytes(b"new generation")
+            return real(root)
+
+        out = self.root / "race.fluct"
+        with mock.patch.object(packs, "iter_brain_files", walk):
+            with self.assertRaises(packs.PackError):
+                packs.pack_brain(self.brain, out)
+        self.assertFalse(out.exists())
 
     def test_pack_refuses_existing_output_unless_overwrite(self) -> None:
         out = self.root / "b.fluct"

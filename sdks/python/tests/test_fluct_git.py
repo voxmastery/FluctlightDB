@@ -68,6 +68,41 @@ class TestFluctGitFiles(unittest.TestCase):
         self.assertEqual(len(objects), 2)
         self.assertEqual(self.store.head(), sid2)
 
+    def test_store_inside_brain_is_not_snapshotted(self) -> None:
+        inner = Store(self.brain / ".fluct-git")
+        first, record, _ = inner.snapshot(self.brain, "one")
+        self.assertEqual([f["path"] for f in record["files"]], ["a.seg", "gen/b.seg"])
+        again, _, created = inner.snapshot(self.brain, "two")
+        self.assertFalse(created, "the store's own files must not change the brain")
+        self.assertEqual(again, first)
+
+    def test_concurrent_snapshots_keep_a_linear_history(self) -> None:
+        import threading
+
+        brains = []
+        for i in range(6):
+            b = self.root / f"brain{i}"
+            b.mkdir()
+            (b / "x.seg").write_bytes(f"v{i}".encode())
+            brains.append(b)
+        errors: list[BaseException] = []
+
+        def run(b: Path) -> None:
+            try:
+                Store(self.root / "shared").snapshot(b, b.name)
+            except BaseException as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+
+        threads = [threading.Thread(target=run, args=(b,)) for b in brains]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        shared = Store(self.root / "shared")
+        self.assertEqual(len(shared.log()), len(brains))
+        self.assertEqual(len(shared.all_ids()), len(brains))
+
     def test_log_refs_and_diff(self) -> None:
         s1, _, _ = self.store.snapshot(self.brain, "one")
         (self.brain / "a.seg").write_bytes(b"alpha-2")

@@ -107,6 +107,7 @@ class TestStudioArgs(unittest.TestCase):
         self.assertEqual(studio.build_env_overrides("127.0.0.1", {"FLUCTLIGHT_SERVER_MODE": "production"}), {})
         self.assertEqual(studio.build_env_overrides("0.0.0.0", {}), {})
 
+    @unittest.skipIf(os.name == "nt", "the fake binary is a POSIX shell script")
     def test_launch_passes_args_and_exit_code(self) -> None:
         code, _, err = _run(["--brain", str(self.brain), "--bin", str(self.fake_bin), "--port", "8800"])
         self.assertEqual(code, 7)
@@ -115,6 +116,16 @@ class TestStudioArgs(unittest.TestCase):
             self.argv_log.read_text().split(),
             ["development", "serve", "--path", str(self.brain.resolve()), "--addr", "127.0.0.1:8800"],
         )
+
+    def test_relative_binary_is_made_absolute(self) -> None:
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            resolved = studio.resolve_binary(os.path.join(".", "fluctlight"))
+        finally:
+            os.chdir(cwd)
+        self.assertTrue(os.path.isabs(resolved))
+        self.assertTrue(os.path.samefile(resolved, self.fake_bin))
 
     def test_studio_url(self) -> None:
         self.assertEqual(studio.studio_url("0.0.0.0", 1), "http://127.0.0.1:1/")
