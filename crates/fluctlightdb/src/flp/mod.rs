@@ -130,7 +130,9 @@ fn unshuffled_f32(bytes: &[u8], n: usize, what: &str) -> Result<Vec<f32>> {
 /// (synapse weights take a few hundred values), shuffled raw floats otherwise.
 fn dict_f32(w: &mut ColWriter, vals: &[f32]) {
     let mut table: Vec<u32> = Vec::new();
-    let mut index: HashMap<u32, u32> = HashMap::new();
+    // Only lookups: the table order is first-seen order, whatever the hasher.
+    let mut index: HashMap<u32, u32, std::hash::BuildHasherDefault<crate::id::NeuronIdHasher>> =
+        HashMap::default();
     for v in vals {
         let bits = v.to_bits();
         if let std::collections::hash_map::Entry::Vacant(slot) = index.entry(bits) {
@@ -987,21 +989,21 @@ fn write_graph(pack: &mut PackWriter, graph: &BrainGraph, table: &mut NeuronTabl
     let mut wv = ColWriter::new();
     dict_f32(&mut wv, &weights);
     dict_f32(&mut wv, &ready);
-    // Region map: neurons absent from the table so far are interned in sorted order, so the
-    // byte column below covers every key.
-    let mut missing: Vec<NeuronId> = graph
-        .neuron_regions
-        .keys()
-        .filter(|n| !table.ord.contains_key(n))
-        .copied()
-        .collect();
-    missing.sort_unstable();
-    for n in missing {
-        table.intern(n);
-    }
+    // Region map: one byte per table neuron. Neurons absent from the table so far are
+    // interned in sorted order, so the byte column covers every key. One lookup per key.
     let mut map = vec![0u8; table.ids.len()];
+    let mut missing: Vec<(NeuronId, u8)> = Vec::new();
     for (n, r) in &graph.neuron_regions {
-        map[table.ord[n] as usize] = region_code(*r);
+        match table.ord.get(n) {
+            Some(&o) => map[o as usize] = region_code(*r),
+            None => missing.push((*n, region_code(*r))),
+        }
+    }
+    missing.sort_unstable_by_key(|m| m.0);
+    for (n, code) in missing {
+        let o = table.intern(n);
+        debug_assert_eq!(o as usize, map.len());
+        map.push(code);
     }
     let mut mapw = ColWriter::new();
     mapw.varint(map.len() as u64);
