@@ -8,7 +8,10 @@ import re
 import unittest
 from pathlib import Path
 
-_HAS_MCP = importlib.util.find_spec("mcp.server.fastmcp") is not None
+try:
+    _HAS_MCP = importlib.util.find_spec("mcp.server.fastmcp") is not None
+except ModuleNotFoundError:  # parent package "mcp" absent
+    _HAS_MCP = False
 
 _MEMORY_TOOLS = {
     "memory_remember",
@@ -22,6 +25,11 @@ _MEMORY_TOOLS = {
     "fluctlight_handoff",
     "fluctlight_list_handoffs",
     "fluctlight_session_context",
+    "remember",
+    "recall",
+    "status",
+    "pack",
+    "unpack",
 }
 
 
@@ -48,7 +56,7 @@ class TestMcpExtra(unittest.TestCase):
         self.assertFalse(parsed.specifier.contains("2.1.0"))
 
     @unittest.skipUnless(_HAS_MCP, "mcp extra not installed (pip install 'fluctlightdb[mcp]')")
-    def test_fastmcp_registers_eleven_tools(self) -> None:
+    def test_fastmcp_registers_memory_and_brain_tools(self) -> None:
         from mcp.server.fastmcp import FastMCP
 
         from fluctlightdb.mcp_server import build_server

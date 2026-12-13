@@ -56,6 +56,7 @@ all = ["fluctlightdb[native,mcp,langchain,llamaindex]"]
 fluctlightdb = "fluctlightdb.__main__:main"
 fluctlight-project = "fluctlightdb.cli:main"
 fluctlight-swarm-mcp = "fluctlightdb.swarm_mcp:run"
+fluctlight-git = "fluctlightdb.fluct_git:main"
 
 [tool.setuptools.package-data]
 fluctlightdb = ["templates/**/*"]

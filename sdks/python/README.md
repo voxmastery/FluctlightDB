@@ -51,6 +51,10 @@ Frozen JSON: [benchmarks/results/paper-2026-07-09.json](https://github.com/voxma
 
 - [Getting started](https://github.com/voxmastery/FluctlightDB/blob/main/docs/GETTING_STARTED.md)
 - [Multi-agent monorepos](https://github.com/voxmastery/FluctlightDB/blob/main/docs/MULTI_AGENT.md) — `fluctlight-project init`, MCP, hooks, handoffs
+- [MCP server](https://github.com/voxmastery/FluctlightDB/blob/main/docs/INTEGRATIONS.md) — `fluctlightdb mcp --brain DIR`
+- [Brain Packs](https://github.com/voxmastery/FluctlightDB/blob/main/docs/BRAIN_PACKS.md) — `fluctlightdb pack` / `unpack`, single-file `.fluct` brains
+- [Snapshots and diffs](https://github.com/voxmastery/FluctlightDB/blob/main/docs/FLUCT_GIT.md) — `fluctlight-git snapshot` / `log` / `diff` / `restore`
+- [Studio](https://github.com/voxmastery/FluctlightDB/blob/main/docs/STUDIO.md) — `fluctlightdb studio --brain DIR`
 - [Platform compatibility](https://github.com/voxmastery/FluctlightDB/blob/main/docs/PLATFORM_COMPAT.md) — Windows, macOS, Linux
 - [Full README & reproduction](https://github.com/voxmastery/FluctlightDB)
 - [Paper (LaTeX)](https://github.com/voxmastery/FluctlightDB/tree/main/papers/arxiv-v1)

@@ -7,8 +7,8 @@ import os
 from typing import Optional
 
 
-def _connect_agent():
-    from .brain import connect_agent
+def _brain_path() -> Optional[str]:
+    """``FLUCTLIGHT_BRAIN_PATH`` (``fluctlightdb mcp --brain``), else the project agent spoke."""
     from .project import find_project_root
 
     path = os.environ.get("FLUCTLIGHT_BRAIN_PATH")
@@ -18,7 +18,13 @@ def _connect_agent():
         candidate = root / ".fluctlight" / "agents" / agent
         if candidate.is_dir():
             path = str(candidate)
-    return connect_agent(path, retain_days=30)
+    return path
+
+
+def _connect_agent():
+    from .brain import connect_agent
+
+    return connect_agent(_brain_path(), retain_days=30)
 
 
 def _connect_project():
@@ -51,6 +57,72 @@ def memory_recall(cue: str, limit: int = 8, mode: str = "auto") -> str:
     return json.dumps(brain.recall(cue, mode=mode, limit=limit), indent=2)
 
 
+# --- Brain-scoped tools: remember / recall / status / pack / unpack ---
+
+
+def remember(content: str, context: str = "mcp", salience: float = 0.6) -> str:
+    """Store a durable memory in the brain this server points at."""
+    return memory_remember(content, context=context, salience=salience)
+
+
+def recall(cue: str, limit: int = 8, mode: str = "auto") -> str:
+    """Recall memories matching a cue from the brain this server points at."""
+    return memory_recall(cue, limit=limit, mode=mode)
+
+
+def _require_brain_path() -> str:
+    path = _brain_path()
+    if not path:
+        raise ValueError("no brain configured: start with `fluctlightdb mcp --brain DIR` or set FLUCTLIGHT_BRAIN_PATH")
+    return path
+
+
+def status() -> str:
+    """Brain path, engine status (engrams, stage, ...) and on-disk size."""
+    from .packs import build_file_manifest
+
+    path = _require_brain_path()
+    payload: dict = {"brain_path": os.path.abspath(path), "exists": os.path.isdir(path)}
+    if payload["exists"]:
+        files = build_file_manifest(path)
+        payload["files"] = len(files)
+        payload["bytes"] = sum(f["size"] for f in files)
+        from .brain import FluctlightBrain
+
+        payload["engine"] = FluctlightBrain.connect_agent(path, readonly=True, retain_days=None).status()
+    return json.dumps(payload, indent=2)
+
+
+def pack(output: str, overwrite: bool = False) -> str:
+    """Write the brain to a single portable .fluct Brain Pack at ``output``."""
+    from .packs import pack_brain
+
+    manifest = pack_brain(_require_brain_path(), output, overwrite=overwrite)
+    return json.dumps(_pack_summary(output, manifest), indent=2)
+
+
+def unpack(pack: str, dest: str) -> str:
+    """Verify every sha256 in a .fluct pack and extract it into an empty ``dest``."""
+    from .packs import unpack_pack
+
+    manifest = unpack_pack(pack, dest)
+    return json.dumps(_pack_summary(dest, manifest), indent=2)
+
+
+def _pack_summary(path: str, manifest: dict) -> dict:
+    return {
+        "path": os.path.abspath(path),
+        "format_version": manifest["format_version"],
+        "created_at": manifest["created_at"],
+        "engine": manifest["engine"],
+        "file_count": manifest["file_count"],
+        "total_size": manifest["total_size"],
+    }
+
+
+BRAIN_TOOLS = (remember, recall, status, pack, unpack)
+
+
 def build_server():
     """FastMCP server with the memory tools. Does not start the stdio loop."""
     try:
@@ -67,6 +139,9 @@ def build_server():
 
     mcp.tool()(memory_remember)
     mcp.tool()(memory_recall)
+
+    for fn in BRAIN_TOOLS:
+        mcp.tool()(fn)
 
     @mcp.tool()
     def memory_resolve(cue: str) -> str:
