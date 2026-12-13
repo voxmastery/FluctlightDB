@@ -42,6 +42,21 @@ class TestEntryPoint(unittest.TestCase):
             self.assertEqual(main(["mcp", "--port", "1"]), 2)
         run.assert_not_called()
 
+    def test_mcp_brain_flag_sets_brain_path(self) -> None:
+        with mock.patch.dict("os.environ", {}, clear=False), mock.patch("fluctlightdb.mcp_server.run") as run:
+            self.assertEqual(main(["mcp", "--brain", "/tmp/some-brain"]), 0)
+            import os
+
+            self.assertEqual(os.environ["FLUCTLIGHT_BRAIN_PATH"], "/tmp/some-brain")
+        run.assert_called_once_with()
+
+    def test_usage_lists_new_commands(self) -> None:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            main(["--help"])
+        for cmd in ("  pack ", "  unpack "):
+            self.assertIn(cmd, out.getvalue())
+
     def test_console_script_declared(self) -> None:
         text = (_PKG / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('fluctlightdb = "fluctlightdb.__main__:main"', text)
