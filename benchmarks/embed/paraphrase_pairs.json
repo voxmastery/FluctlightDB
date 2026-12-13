@@ -1,0 +1,151 @@
+{
+  "description": "Built-in embedder paraphrase + identifier recall set. Each query must retrieve its own memory among all memories in the same set (recall@k over the set). Hand-written for this benchmark; not tuned against any model.",
+  "paraphrase": [
+    {
+      "memory": "User prefers dark mode",
+      "query": "theme preference"
+    },
+    {
+      "memory": "I live in Bengaluru",
+      "query": "what is the user's hometown"
+    },
+    {
+      "memory": "I am allergic to peanuts",
+      "query": "dietary restriction"
+    },
+    {
+      "memory": "My daughter's name is Meera",
+      "query": "what is my child called"
+    },
+    {
+      "memory": "The user works as a nurse at a city hospital",
+      "query": "what is their job"
+    },
+    {
+      "memory": "We adopted a golden retriever last spring",
+      "query": "does the user have a pet"
+    },
+    {
+      "memory": "My flight to Tokyo departs on Friday morning",
+      "query": "when is the trip to Japan"
+    },
+    {
+      "memory": "I've been learning to play the violin",
+      "query": "musical instrument hobby"
+    },
+    {
+      "memory": "The user is vegetarian and avoids meat",
+      "query": "food preferences"
+    },
+    {
+      "memory": "Please reply to me in Spanish",
+      "query": "preferred language for answers"
+    },
+    {
+      "memory": "My laptop battery dies within an hour",
+      "query": "computer hardware problem"
+    },
+    {
+      "memory": "I run five kilometers every morning",
+      "query": "exercise routine"
+    },
+    {
+      "memory": "The meeting with the investors moved to Thursday",
+      "query": "when is the funding call"
+    },
+    {
+      "memory": "I can't stand loud music while working",
+      "query": "noise sensitivity at work"
+    },
+    {
+      "memory": "The user's birthday is on March 3rd",
+      "query": "date of birth"
+    },
+    {
+      "memory": "I drive a red Honda Civic",
+      "query": "what car does the user own"
+    },
+    {
+      "memory": "She graduated with a degree in mechanical engineering",
+      "query": "educational background"
+    },
+    {
+      "memory": "Our rent went up by ten percent this year",
+      "query": "housing costs increased"
+    },
+    {
+      "memory": "I get anxious before public speaking",
+      "query": "fear of presenting"
+    },
+    {
+      "memory": "The app crashes whenever I upload a photo",
+      "query": "image upload bug"
+    },
+    {
+      "memory": "I'm saving money to buy a house",
+      "query": "financial goal"
+    },
+    {
+      "memory": "The user takes medication for high blood pressure",
+      "query": "health condition"
+    },
+    {
+      "memory": "Call me Gani, not Ganesh",
+      "query": "nickname"
+    },
+    {
+      "memory": "My favourite cuisine is Thai food",
+      "query": "what food do I like most"
+    }
+  ],
+  "identifier": [
+    {
+      "memory": "Invoice #4821 was paid on Monday",
+      "query": "status of invoice #4821"
+    },
+    {
+      "memory": "Invoice #4822 is still overdue",
+      "query": "is invoice #4822 paid"
+    },
+    {
+      "memory": "Ticket FLU-45 tracks the embedder work",
+      "query": "what is FLU-45 about"
+    },
+    {
+      "memory": "Ticket FLU-44 merged the site PRs",
+      "query": "what happened in FLU-44"
+    },
+    {
+      "memory": "The crash is in src/recall/calm.rs line 210",
+      "query": "bug in calm.rs"
+    },
+    {
+      "memory": "Config lives at ~/.config/fluct/settings.toml",
+      "query": "where is settings.toml"
+    },
+    {
+      "memory": "Order ORD-99812 shipped via DHL",
+      "query": "tracking for ORD-99812"
+    },
+    {
+      "memory": "Order ORD-99813 was cancelled",
+      "query": "what happened to ORD-99813"
+    },
+    {
+      "memory": "The API key prefix is fl_live_7Q2",
+      "query": "which key starts with fl_live_7Q2"
+    },
+    {
+      "memory": "Release v0.5.24 is on PyPI",
+      "query": "is v0.5.24 published"
+    },
+    {
+      "memory": "Release v0.5.25 adds the swarm bus",
+      "query": "what is in v0.5.25"
+    },
+    {
+      "memory": "Contact ops@acme.io for outages",
+      "query": "who is ops@acme.io"
+    }
+  ]
+}

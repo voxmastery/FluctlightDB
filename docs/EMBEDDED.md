@@ -44,7 +44,7 @@ You still need `turn_end(flush=True)` for **persistence across restarts** and fu
 
 ## Offline lexical cues
 
-Without an embedder, cues need **token overlap** with stored text (e.g. cue `"dark mode"` for content `"User prefers dark mode"`). Paraphrases like `"theme preference"` need `semantic_vector=` or an embedder — see [EMBEDDINGS.md](EMBEDDINGS.md).
+Without an embedder, cues need **token overlap** with stored text (e.g. cue `"dark mode"` for content `"User prefers dark mode"`). Paraphrases like `"theme preference"` need `semantic_vector=` or an embedder: pass `connect_embedded(path, embedder="builtin")` for the built-in pure-Rust one ([BUILTIN_EMBEDDER.md](BUILTIN_EMBEDDER.md)), or see [EMBEDDINGS.md](EMBEDDINGS.md).
 
 ## Security (single-agent)
 

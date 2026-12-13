@@ -1,0 +1,20 @@
+[package]
+name = "fluctlight-embed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Built-in pure-Rust embedders for FluctlightDB: a static neural projection tier (Model2Vec-compatible + Cognitive Resonance Projection) and a dependency-light BERT/MiniLM transformer encoder that loads standard safetensors weights."
+publish = false
+
+[lib]
+name = "fluctlight_embed"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fluctlight-embed"
+path = "src/bin/fluctlight-embed.rs"
+
+[dependencies]
+serde_json = "1"
