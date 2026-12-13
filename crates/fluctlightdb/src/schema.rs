@@ -288,12 +288,15 @@ pub fn compose_schemas_for_cue(store: &SchemaStore, cue: &str) -> Vec<Schema> {
 
 /// Deterministic CLS crystallize: theme groups + atomic relations.
 /// Composition across relations happens at query time via [`compose_schemas_for_cue`].
-pub fn crystallize_from_engrams(store: &mut SchemaStore, engrams: &[crate::engram::Engram]) {
+pub fn crystallize_from_engrams<E: std::borrow::Borrow<crate::engram::Engram>>(
+    store: &mut SchemaStore,
+    engrams: &[E],
+) {
     use std::collections::HashMap;
 
     let mut groups: HashMap<String, Vec<Uuid>> = HashMap::new();
     let mut statements: HashMap<String, String> = HashMap::new();
-    for e in engrams {
+    for e in engrams.iter().map(|e| e.borrow()) {
         let key = schema_key(&e.episode.content);
         groups.entry(key.clone()).or_default().push(e.id);
         statements
@@ -321,7 +324,7 @@ pub fn crystallize_from_engrams(store: &mut SchemaStore, engrams: &[crate::engra
     }
 
     // Atomic relations — one schema per extracted edge (no person|lang concat).
-    for e in engrams {
+    for e in engrams.iter().map(|e| e.borrow()) {
         if let Some(mut schema) = try_atomic_schema(&e.episode.content, e.id) {
             if let Some(prev) = store.active_head_for_key(&schema.key) {
                 schema = schema.superseding(prev.id);
