@@ -69,8 +69,9 @@ pub fn norm(a: &[f32]) -> f32 {
 /// * `Cosine` (default, what every store used before the setting existed): the cue and each
 ///   stored vector are compared after L2 normalisation.
 /// * `Dot`: raw inner product. Needs no norm at all, and keeps the vector length as signal;
-///   for embedders whose vectors are not unit length (all-mpnet-base-v2 as used by the M1
-///   harness, for example) that ranks differently from cosine.
+///   for embedders whose vectors are not unit length (multi-qa-mpnet-base-dot-v1, the M1
+///   harness embedder, gives vectors of norm 5 to 7, for example) that ranks differently
+///   from cosine.
 ///
 /// The metric applies to CALM recall (see [`crate::calm`]). The legacy blend is calibrated on
 /// cosine thresholds and always uses cosine.
