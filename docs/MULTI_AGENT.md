@@ -35,6 +35,14 @@ Optional scaffolds (default: all):
 
 Brains are gitignored by default (local-first). Use `--team-sync` to commit the shared project hub.
 
+
+## Live coordination on one machine (Swarm Bus v2)
+
+Handoffs and shared brains cover memory across sessions. For agents running **at the same time** on one host,
+[Swarm Bus v2](SWARM_BUS.md) adds a live channel: a Rust daemon on a Unix socket for decisions, file locks,
+questions and blockers (tens of microseconds per round trip), with a sidecar that persists every message into a
+FluctlightDB brain. It is single-host (Linux/macOS); use `fluctlight-serve` for multi-host setups.
+
 ## Python API
 
 ```python

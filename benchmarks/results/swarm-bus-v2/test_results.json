@@ -1,0 +1,26 @@
+{
+ "pack": {
+  "bytes": 66923,
+  "files": 67,
+  "engrams": 6
+ },
+ "concurrency": {
+  "agents": 8,
+  "messages": 2000,
+  "wall_ms": 157.3,
+  "note": "each agent thread mixes converse / v1 post / v2 post+recall+inbox; Python client threads share one GIL"
+ },
+ "durability": {
+  "acked_before_busd_kill": 18008,
+  "journal_after_restart": 18008,
+  "total_messages": 18009,
+  "map_lines_at_sidecar_kill": 5952,
+  "persist_statuses": {
+   "ok": 17954,
+   "dedup": 55
+  },
+  "brain_engrams": 18010,
+  "deep_recall_sample": "25/25"
+ },
+ "failed": []
+}

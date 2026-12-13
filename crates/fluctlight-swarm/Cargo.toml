@@ -1,0 +1,17 @@
+[package]
+name = "fluctlight-swarm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "FluctlightDB Swarm Bus v2: single-host hot-path coordination daemon (swarm-busd) and native CLI (swarm-bus). std only, no dependencies."
+publish = false
+
+[[bin]]
+name = "swarm-busd"
+path = "src/main.rs"
+
+[[bin]]
+name = "swarm-bus"
+path = "src/bin/swarm-bus.rs"

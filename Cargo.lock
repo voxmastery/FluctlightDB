@@ -549,6 +549,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluctlight-swarm"
+version = "0.5.24"
+
+[[package]]
 name = "fluctlightdb"
 version = "0.5.24"
 dependencies = [

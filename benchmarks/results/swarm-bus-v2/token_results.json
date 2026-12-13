@@ -1,0 +1,661 @@
+{
+ "meta": {
+  "tiktoken": "0.14.0",
+  "date": "2026-12-13T18:32:05+0530",
+  "corpus": "bench/corpus.py: seeded templates over real file paths / fn names from wt-cli-packs; 45% replies; 6 agents; 8 topics"
+ },
+ "real_v1_traffic_10_messages_transcript": {
+  "tokens": {
+   "json_api": {
+    "o200k_base": 1473,
+    "cl100k_base": 1459,
+    "bytes": 3707
+   },
+   "json_min": {
+    "o200k_base": 419,
+    "cl100k_base": 417,
+    "bytes": 1606
+   },
+   "v1": {
+    "o200k_base": 435,
+    "cl100k_base": 420,
+    "bytes": 1209
+   },
+   "v2": {
+    "o200k_base": 255,
+    "cl100k_base": 253,
+    "bytes": 864
+   }
+  },
+  "ratios": {
+   "o200k_base": {
+    "json_api/v2": 5.78,
+    "json_min/v2": 1.64,
+    "v1/v2": 1.71,
+    "json_api/v1": 3.39
+   },
+   "cl100k_base": {
+    "json_api/v2": 5.77,
+    "json_min/v2": 1.65,
+    "v1/v2": 1.66,
+    "json_api/v1": 3.47
+   }
+  }
+ },
+ "real_v1_traffic_terminal_b_inbox": {
+  "tokens": {
+   "json_api": {
+    "o200k_base": 907,
+    "cl100k_base": 898,
+    "bytes": 2254
+   },
+   "v1": {
+    "o200k_base": 272,
+    "cl100k_base": 262,
+    "bytes": 723
+   },
+   "v2": {
+    "o200k_base": 168,
+    "cl100k_base": 167,
+    "bytes": 531
+   },
+   "json_min": {
+    "o200k_base": 257,
+    "cl100k_base": 256,
+    "bytes": 959
+   }
+  },
+  "ratios": {
+   "o200k_base": {
+    "json_api/v2": 5.4,
+    "json_min/v2": 1.53,
+    "v1/v2": 1.62,
+    "json_api/v1": 3.33
+   },
+   "cl100k_base": {
+    "json_api/v2": 5.38,
+    "json_min/v2": 1.53,
+    "v1/v2": 1.57,
+    "json_api/v1": 3.43
+   }
+  }
+ },
+ "single_message_100": {
+  "emit_sum": {
+   "json_min": {
+    "o200k_base": 4200,
+    "cl100k_base": 4170,
+    "bytes": 16014
+   },
+   "json_pretty": {
+    "o200k_base": 5453,
+    "cl100k_base": 5447,
+    "bytes": 17911
+   },
+   "v1": {
+    "o200k_base": 3086,
+    "cl100k_base": 2961,
+    "bytes": 10260
+   },
+   "v2": {
+    "o200k_base": 2208,
+    "cl100k_base": 2200,
+    "bytes": 8487
+   }
+  },
+  "read_selfcontained_sum": {
+   "json_api": {
+    "o200k_base": 15223,
+    "cl100k_base": 15116,
+    "bytes": 41518
+   },
+   "json_min": {
+    "o200k_base": 4733,
+    "cl100k_base": 4727,
+    "bytes": 17106
+   },
+   "v1": {
+    "o200k_base": 4358,
+    "cl100k_base": 4232,
+    "bytes": 12352
+   },
+   "v2": {},
+   "v2_selfcontained": {
+    "o200k_base": 3440,
+    "cl100k_base": 3422,
+    "bytes": 10447
+   }
+  },
+  "read_per_message_o200k": {
+   "json_api": {
+    "mean": 152.23,
+    "median": 149.0,
+    "min": 131,
+    "max": 189
+   },
+   "json_min": {
+    "mean": 47.33,
+    "median": 44.5,
+    "min": 31,
+    "max": 81
+   },
+   "v1": {
+    "mean": 43.58,
+    "median": 41.0,
+    "min": 23,
+    "max": 80
+   },
+   "v2_selfcontained": {
+    "mean": 34.4,
+    "median": 35.0,
+    "min": 15,
+    "max": 59
+   }
+  },
+  "read_live_stream_sum": {
+   "json_api": {
+    "o200k_base": 43959,
+    "cl100k_base": 43671,
+    "bytes": 119727
+   },
+   "json_min": {
+    "o200k_base": 13529,
+    "cl100k_base": 13531,
+    "bytes": 48506
+   },
+   "v1": {
+    "o200k_base": 12513,
+    "cl100k_base": 12166,
+    "bytes": 34736
+   },
+   "v2": {
+    "o200k_base": 6818,
+    "cl100k_base": 6820,
+    "bytes": 22507
+   }
+  },
+  "read_live_stream_ratios": {
+   "o200k_base": {
+    "json_api/v2": 6.45,
+    "json_min/v2": 1.98,
+    "v1/v2": 1.84,
+    "json_api/v1": 3.51
+   },
+   "cl100k_base": {
+    "json_api/v2": 6.4,
+    "json_min/v2": 1.98,
+    "v1/v2": 1.78,
+    "json_api/v1": 3.59
+   }
+  }
+ },
+ "thread_20_messages_x5": {
+  "per_seed": {
+   "51": {
+    "json_api": {
+     "o200k_base": 2663,
+     "cl100k_base": 2643,
+     "bytes": 6527
+    },
+    "json_min": {
+     "o200k_base": 720,
+     "cl100k_base": 720,
+     "bytes": 2678
+    },
+    "v1": {
+     "o200k_base": 660,
+     "cl100k_base": 639,
+     "bytes": 1701
+    },
+    "v2": {
+     "o200k_base": 243,
+     "cl100k_base": 243,
+     "bytes": 791
+    }
+   },
+   "52": {
+    "json_api": {
+     "o200k_base": 2663,
+     "cl100k_base": 2642,
+     "bytes": 6322
+    },
+    "json_min": {
+     "o200k_base": 695,
+     "cl100k_base": 695,
+     "bytes": 2473
+    },
+    "v1": {
+     "o200k_base": 631,
+     "cl100k_base": 610,
+     "bytes": 1502
+    },
+    "v2": {
+     "o200k_base": 181,
+     "cl100k_base": 181,
+     "bytes": 548
+    }
+   },
+   "53": {
+    "json_api": {
+     "o200k_base": 2717,
+     "cl100k_base": 2673,
+     "bytes": 6607
+    },
+    "json_min": {
+     "o200k_base": 761,
+     "cl100k_base": 738,
+     "bytes": 2758
+    },
+    "v1": {
+     "o200k_base": 697,
+     "cl100k_base": 654,
+     "bytes": 1780
+    },
+    "v2": {
+     "o200k_base": 270,
+     "cl100k_base": 266,
+     "bytes": 986
+    }
+   },
+   "54": {
+    "json_api": {
+     "o200k_base": 2669,
+     "cl100k_base": 2648,
+     "bytes": 6409
+    },
+    "json_min": {
+     "o200k_base": 734,
+     "cl100k_base": 732,
+     "bytes": 2559
+    },
+    "v1": {
+     "o200k_base": 664,
+     "cl100k_base": 623,
+     "bytes": 1584
+    },
+    "v2": {
+     "o200k_base": 227,
+     "cl100k_base": 225,
+     "bytes": 734
+    }
+   },
+   "55": {
+    "json_api": {
+     "o200k_base": 2663,
+     "cl100k_base": 2622,
+     "bytes": 6417
+    },
+    "json_min": {
+     "o200k_base": 728,
+     "cl100k_base": 705,
+     "bytes": 2567
+    },
+    "v1": {
+     "o200k_base": 662,
+     "cl100k_base": 619,
+     "bytes": 1603
+    },
+    "v2": {
+     "o200k_base": 239,
+     "cl100k_base": 235,
+     "bytes": 821
+    }
+   }
+  },
+  "sum": {
+   "json_api": {
+    "o200k_base": 13375,
+    "cl100k_base": 13228,
+    "bytes": 32282
+   },
+   "json_min": {
+    "o200k_base": 3638,
+    "cl100k_base": 3590,
+    "bytes": 13035
+   },
+   "v1": {
+    "o200k_base": 3314,
+    "cl100k_base": 3145,
+    "bytes": 8170
+   },
+   "v2": {
+    "o200k_base": 1160,
+    "cl100k_base": 1150,
+    "bytes": 3880
+   }
+  },
+  "ratios": {
+   "o200k_base": {
+    "json_api/v2": 11.53,
+    "json_min/v2": 3.14,
+    "v1/v2": 2.86,
+    "json_api/v1": 4.04
+   },
+   "cl100k_base": {
+    "json_api/v2": 11.5,
+    "json_min/v2": 3.12,
+    "v1/v2": 2.73,
+    "json_api/v1": 4.21
+   }
+  }
+ },
+ "conversation_100_messages_x3": {
+  "per_seed": {
+   "41": {
+    "transcript": {
+     "json_api": {
+      "o200k_base": 14408,
+      "cl100k_base": 14299,
+      "bytes": 36341
+     },
+     "json_min": {
+      "o200k_base": 4503,
+      "cl100k_base": 4497,
+      "bytes": 17007
+     },
+     "v1": {
+      "o200k_base": 4457,
+      "cl100k_base": 4331,
+      "bytes": 12451
+     },
+     "v2": {
+      "o200k_base": 2138,
+      "cl100k_base": 2118,
+      "bytes": 6537
+     }
+    },
+    "live_polling": {
+     "json_api": {
+      "o200k_base": 36586,
+      "cl100k_base": 36291,
+      "bytes": 99207
+     },
+     "json_min": {
+      "o200k_base": 12999,
+      "cl100k_base": 13001,
+      "bytes": 48278
+     },
+     "v1": {
+      "o200k_base": 12674,
+      "cl100k_base": 12324,
+      "bytes": 34964
+     },
+     "v2": {
+      "o200k_base": 6796,
+      "cl100k_base": 6789,
+      "bytes": 22055
+     }
+    },
+    "emit": {
+     "json_min": {
+      "o200k_base": 4200,
+      "cl100k_base": 4170,
+      "bytes": 16014
+     },
+     "json_pretty": {
+      "o200k_base": 5453,
+      "cl100k_base": 5447,
+      "bytes": 17911
+     },
+     "v1": {
+      "o200k_base": 3086,
+      "cl100k_base": 2961,
+      "bytes": 10260
+     },
+     "v2": {
+      "o200k_base": 2208,
+      "cl100k_base": 2200,
+      "bytes": 8487
+     }
+    }
+   },
+   "42": {
+    "transcript": {
+     "json_api": {
+      "o200k_base": 14047,
+      "cl100k_base": 13956,
+      "bytes": 35008
+     },
+     "json_min": {
+      "o200k_base": 4212,
+      "cl100k_base": 4231,
+      "bytes": 15785
+     },
+     "v1": {
+      "o200k_base": 4126,
+      "cl100k_base": 4035,
+      "bytes": 11150
+     },
+     "v2": {
+      "o200k_base": 1887,
+      "cl100k_base": 1868,
+      "bytes": 5772
+     }
+    },
+    "live_polling": {
+     "json_api": {
+      "o200k_base": 35168,
+      "cl100k_base": 34960,
+      "bytes": 94328
+     },
+     "json_min": {
+      "o200k_base": 12039,
+      "cl100k_base": 12126,
+      "bytes": 44384
+     },
+     "v1": {
+      "o200k_base": 11555,
+      "cl100k_base": 11324,
+      "bytes": 30995
+     },
+     "v2": {
+      "o200k_base": 5854,
+      "cl100k_base": 5848,
+      "bytes": 18732
+     }
+    },
+    "emit": {
+     "json_min": {
+      "o200k_base": 3909,
+      "cl100k_base": 3910,
+      "bytes": 14792
+     },
+     "json_pretty": {
+      "o200k_base": 5162,
+      "cl100k_base": 5181,
+      "bytes": 16683
+     },
+     "v1": {
+      "o200k_base": 2726,
+      "cl100k_base": 2639,
+      "bytes": 8959
+     },
+     "v2": {
+      "o200k_base": 1882,
+      "cl100k_base": 1887,
+      "bytes": 7083
+     }
+    }
+   },
+   "43": {
+    "transcript": {
+     "json_api": {
+      "o200k_base": 14150,
+      "cl100k_base": 14027,
+      "bytes": 35381
+     },
+     "json_min": {
+      "o200k_base": 4308,
+      "cl100k_base": 4282,
+      "bytes": 16144
+     },
+     "v1": {
+      "o200k_base": 4214,
+      "cl100k_base": 4067,
+      "bytes": 11512
+     },
+     "v2": {
+      "o200k_base": 1911,
+      "cl100k_base": 1893,
+      "bytes": 5741
+     }
+    },
+    "live_polling": {
+     "json_api": {
+      "o200k_base": 38961,
+      "cl100k_base": 38574,
+      "bytes": 104151
+     },
+     "json_min": {
+      "o200k_base": 13370,
+      "cl100k_base": 13312,
+      "bytes": 49171
+     },
+     "v1": {
+      "o200k_base": 12811,
+      "cl100k_base": 12356,
+      "bytes": 34317
+     },
+     "v2": {
+      "o200k_base": 6485,
+      "cl100k_base": 6456,
+      "bytes": 19913
+     }
+    },
+    "emit": {
+     "json_min": {
+      "o200k_base": 4006,
+      "cl100k_base": 3958,
+      "bytes": 15151
+     },
+     "json_pretty": {
+      "o200k_base": 5277,
+      "cl100k_base": 5251,
+      "bytes": 17065
+     },
+     "v1": {
+      "o200k_base": 2826,
+      "cl100k_base": 2681,
+      "bytes": 9321
+     },
+     "v2": {
+      "o200k_base": 1969,
+      "cl100k_base": 1954,
+      "bytes": 7495
+     }
+    }
+   }
+  },
+  "transcript_sum": {
+   "json_api": {
+    "o200k_base": 42605,
+    "cl100k_base": 42282,
+    "bytes": 106730
+   },
+   "json_min": {
+    "o200k_base": 13023,
+    "cl100k_base": 13010,
+    "bytes": 48936
+   },
+   "v1": {
+    "o200k_base": 12797,
+    "cl100k_base": 12433,
+    "bytes": 35113
+   },
+   "v2": {
+    "o200k_base": 5936,
+    "cl100k_base": 5879,
+    "bytes": 18050
+   }
+  },
+  "transcript_ratios": {
+   "o200k_base": {
+    "json_api/v2": 7.18,
+    "json_min/v2": 2.19,
+    "v1/v2": 2.16,
+    "json_api/v1": 3.33
+   },
+   "cl100k_base": {
+    "json_api/v2": 7.19,
+    "json_min/v2": 2.21,
+    "v1/v2": 2.11,
+    "json_api/v1": 3.4
+   }
+  },
+  "live_polling_sum": {
+   "json_api": {
+    "o200k_base": 110715,
+    "cl100k_base": 109825,
+    "bytes": 297686
+   },
+   "json_min": {
+    "o200k_base": 38408,
+    "cl100k_base": 38439,
+    "bytes": 141833
+   },
+   "v1": {
+    "o200k_base": 37040,
+    "cl100k_base": 36004,
+    "bytes": 100276
+   },
+   "v2": {
+    "o200k_base": 19135,
+    "cl100k_base": 19093,
+    "bytes": 60700
+   }
+  },
+  "live_polling_ratios": {
+   "o200k_base": {
+    "json_api/v2": 5.79,
+    "json_min/v2": 2.01,
+    "v1/v2": 1.94,
+    "json_api/v1": 2.99
+   },
+   "cl100k_base": {
+    "json_api/v2": 5.75,
+    "json_min/v2": 2.01,
+    "v1/v2": 1.89,
+    "json_api/v1": 3.05
+   }
+  }
+ },
+ "ablation_string_dictionary": {
+  "seed": 41,
+  "transcript_v2_with_dict": {
+   "o200k_base": 2138,
+   "cl100k_base": 2118,
+   "bytes": 6537
+  },
+  "transcript_v2_without_dict": {
+   "o200k_base": 2399,
+   "cl100k_base": 2375,
+   "bytes": 8503
+  },
+  "live_v2_with_dict": {
+   "o200k_base": 6796,
+   "cl100k_base": 6789,
+   "bytes": 22055
+  },
+  "live_v2_without_dict": {
+   "o200k_base": 7160,
+   "cl100k_base": 7141,
+   "bytes": 25305
+  }
+ },
+ "wire_spec_v2_doc": {
+  "o200k_base": 694,
+  "cl100k_base": 690,
+  "bytes": 2330,
+  "lines": 20
+ },
+ "wire_spec_v1_doc": {
+  "o200k_base": 514,
+  "cl100k_base": 497,
+  "bytes": 1633
+ },
+ "text_floor_seed41": {
+  "message_bodies_only_o200k": 1595,
+  "v2_transcript_o200k": 2138,
+  "v1_transcript_o200k": 4457
+ }
+}

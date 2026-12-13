@@ -140,6 +140,8 @@ fluctlight-project init
 
 Claude + Codex share `.fluctlight/project/` brains, handoffs, MCP. See [MULTI_AGENT.md](docs/MULTI_AGENT.md).
 
+**Swarm Bus v2** — parallel agents on one machine coordinate over a local Unix-socket bus (Rust daemon, 12–30 µs median round trips with a persistent client) while every message is persisted into a FluctlightDB brain in the background. Linux/macOS. See [SWARM_BUS.md](docs/SWARM_BUS.md).
+
 ---
 
 ## Choose your path
@@ -176,6 +178,7 @@ docker run -p 8792:8792 \
 | [LEADERBOARD.md](docs/LEADERBOARD.md) | Public results policy (no third-party agent-memory registry) |
 | [INTEGRATIONS.md](docs/INTEGRATIONS.md) | LangChain, LlamaIndex, OpenAI Agents |
 | [MULTI_AGENT.md](docs/MULTI_AGENT.md) | Hub + spoke, MCP, handoffs |
+| [SWARM_BUS.md](docs/SWARM_BUS.md) | Swarm Bus v2: microsecond local coordination bus for parallel agents, persisted to a brain |
 | [Manifesto.md](docs/Manifesto.md) | Brain-native design (vision) |
 | [PUBLISHING.md](docs/PUBLISHING.md) | PyPI release (maintainers) |
 | [MAINTAINER.md](MAINTAINER.md) | Bus factor, co-maintainer path |
