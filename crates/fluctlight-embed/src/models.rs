@@ -166,6 +166,25 @@ fn unique_part_file(dir: &Path, file: &str) -> Result<PathBuf> {
     err("could not create a unique temporary download file")
 }
 
+/// Download one pinned file to `tmp`, verify its hash, then move it into place.
+fn download_verified(spec: &ModelSpec, f: &str, sha: &str, tmp: &Path, dest: &Path) -> Result<()> {
+    let status = std::process::Command::new("curl")
+        .args(["-fsSL", "--retry", "3", "-o"])
+        .arg(tmp)
+        .arg(file_url(spec, f))
+        .status()
+        .map_err(|e| EmbedError(format!("could not run curl: {e}")))?;
+    if !status.success() {
+        return err(format!("download failed for {f} ({status})"));
+    }
+    let got = file_hex_digest(tmp)?;
+    if got != sha {
+        return err(format!("{f}: sha256 mismatch after download (got {got})"));
+    }
+    std::fs::rename(tmp, dest)?;
+    Ok(())
+}
+
 /// Ensure `spec` is in the cache (download + verify missing/corrupt files) and return its dir.
 pub fn fetch(spec: &ModelSpec) -> Result<PathBuf> {
     let dir = model_dir(spec);
@@ -182,22 +201,12 @@ pub fn fetch(spec: &ModelSpec) -> Result<PathBuf> {
             ));
         }
         let tmp = unique_part_file(&dir, f)?;
-        let status = std::process::Command::new("curl")
-            .args(["-fsSL", "--retry", "3", "-o"])
-            .arg(&tmp)
-            .arg(file_url(spec, f))
-            .status()
-            .map_err(|e| EmbedError(format!("could not run curl: {e}")))?;
-        if !status.success() {
+        let result = download_verified(spec, f, sha, &tmp, &dest);
+        if result.is_err() {
+            // never leave partial downloads behind, whatever step failed
             let _ = std::fs::remove_file(&tmp);
-            return err(format!("download failed for {f} ({status})"));
         }
-        let got = file_hex_digest(&tmp)?;
-        if got != *sha {
-            let _ = std::fs::remove_file(&tmp);
-            return err(format!("{f}: sha256 mismatch after download (got {got})"));
-        }
-        std::fs::rename(&tmp, &dest)?;
+        result?;
     }
     Ok(dir)
 }
