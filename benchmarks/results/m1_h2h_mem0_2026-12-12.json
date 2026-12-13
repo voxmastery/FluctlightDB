@@ -1,0 +1,640 @@
+{
+ "benchmark": "M1 head-to-head: FluctlightDB vs Mem0 OSS on paraphrase cues_v1 (hit@5)",
+ "cues_sha256": "d1f00b2f04beb1d4254746ce97d5503d7c5a74ebe49577852c4a19c08c8d8932",
+ "date": "2026-12-12",
+ "harness": "benchmarks/paraphrase/h2h_mem0.py (+ h2h_summarize.py)",
+ "locomo": "locomo10.json (sha256 checked against cues_v1 source_sha256 by check_cues.py: 50 cues, 0 failures)",
+ "embedder": "sentence-transformers/multi-qa-mpnet-base-dot-v1, CPU, vectors precomputed once by embed_cache.py",
+ "vector_cache_sha256": "da9ff86e733b1e249bc8bfd0e36ae5da4061b3735d1e697c2814b815ac7e9a28",
+ "hardware": "8 vCPU Intel(R) Xeon(R) Processor, 15 GiB RAM, Linux 6.12.115+, Python 3.13.5, CPU only, M1_THREADS=4",
+ "install": "fresh uv venv from PyPI: fluctlightdb==0.5.24, fluctlightdb-native==0.5.24, mem0ai 2.2.1, qdrant-client 1.20.1, fastembed 0.9.1, spacy 3.8.21 + en_core_web_sm 3.8.0, sentence-transformers 6.3.0, torch 2.15.0+cpu, numpy 2.5.5",
+ "protocol": "one store per LoCoMo conversation (10 stores, 5,882 turns total incl. all turns of each conversation), every turn written as '{speaker}: {text}', 5 cues per conversation, hit = gold dia_id in top 5; 3 back-to-back repeats per system x cue set; latency = wall time of each write call / each recall call in-process (embedding excluded: both engines get the same cached vectors); disk = bytes of every file under the store dir after the store is closed",
+ "not_run": [
+  "Mem0 infer=True (needs an LLM; no local LLM on the box and no paid API used)",
+  "--embed live (end-to-end with in-process embedding): started, stopped for time before any result was written",
+  "Supermemory local",
+  "the >=6 head-to-head scenarios, precision guard"
+ ],
+ "results": {
+  "fl_default|orig|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    13,
+    13,
+    13
+   ],
+   "hit_at_5_median": 13,
+   "hit_at_5_min": 13,
+   "hit_at_5_max": 13,
+   "recall_p50_ms_per_run": [
+    2.444,
+    2.465,
+    2.521
+   ],
+   "recall_p95_ms_per_run": [
+    4.027,
+    3.881,
+    3.717
+   ],
+   "write_p50_ms_per_run": [
+    1.988,
+    2.013,
+    2.034
+   ],
+   "write_p95_ms_per_run": [
+    3.527,
+    3.573,
+    3.561
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    37097801,
+    36950453,
+    36965701
+   ],
+   "extra_run1": {
+    "sleep_ms_per_store": {
+     "n": 10,
+     "p50_ms": 15.08,
+     "p95_ms": 24.344,
+     "mean_ms": 16.208
+    }
+   },
+   "versions": {
+    "fluctlightdb": "0.5.24",
+    "fluctlightdb-native": "0.5.24"
+   },
+   "uptime_before_per_run": [
+    "18:25:17 up 20:08,  0 users,  load average: 2.42, 9.23, 10.17",
+    "18:29:26 up 20:12,  0 users,  load average: 1.63, 4.89, 8.13",
+    "18:33:39 up 20:16,  0 users,  load average: 2.47, 3.44, 6.73"
+   ]
+  },
+  "fl_default|para|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    0,
+    0,
+    1
+   ],
+   "hit_at_5_median": 0,
+   "hit_at_5_min": 0,
+   "hit_at_5_max": 1,
+   "recall_p50_ms_per_run": [
+    1.474,
+    1.432,
+    1.554
+   ],
+   "recall_p95_ms_per_run": [
+    3.086,
+    3.096,
+    3.095
+   ],
+   "write_p50_ms_per_run": [
+    2.003,
+    1.994,
+    2.021
+   ],
+   "write_p95_ms_per_run": [
+    3.511,
+    3.613,
+    3.606
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    37070973,
+    37051473,
+    37010037
+   ],
+   "extra_run1": {
+    "sleep_ms_per_store": {
+     "n": 10,
+     "p50_ms": 14.617,
+     "p95_ms": 18.177,
+     "mean_ms": 14.989
+    }
+   },
+   "versions": {
+    "fluctlightdb": "0.5.24",
+    "fluctlightdb-native": "0.5.24"
+   },
+   "uptime_before_per_run": [
+    "18:25:04 up 20:07,  0 users,  load average: 2.41, 9.46, 10.25",
+    "18:29:13 up 20:12,  0 users,  load average: 1.75, 5.03, 8.21",
+    "18:33:26 up 20:16,  0 users,  load average: 2.51, 3.50, 6.81"
+   ]
+  },
+  "fl_vectors|orig|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    22,
+    22,
+    22
+   ],
+   "hit_at_5_median": 22,
+   "hit_at_5_min": 22,
+   "hit_at_5_max": 22,
+   "recall_p50_ms_per_run": [
+    7.739,
+    7.753,
+    7.693
+   ],
+   "recall_p95_ms_per_run": [
+    9.212,
+    9.371,
+    9.515
+   ],
+   "write_p50_ms_per_run": [
+    6.564,
+    6.51,
+    6.544
+   ],
+   "write_p95_ms_per_run": [
+    8.425,
+    8.445,
+    8.482
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    83395361,
+    83719757,
+    83714377
+   ],
+   "extra_run1": {
+    "sleep_ms_per_store": {
+     "n": 10,
+     "p50_ms": 24.212,
+     "p95_ms": 29.165,
+     "mean_ms": 24.399
+    }
+   },
+   "versions": {
+    "fluctlightdb": "0.5.24",
+    "fluctlightdb-native": "0.5.24"
+   },
+   "uptime_before_per_run": [
+    "18:26:09 up 20:09,  0 users,  load average: 1.66, 7.87, 9.65",
+    "18:30:19 up 20:13,  0 users,  load average: 2.06, 4.45, 7.79",
+    "18:34:31 up 20:17,  0 users,  load average: 1.83, 3.12, 6.45"
+   ]
+  },
+  "fl_vectors|para|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    24,
+    24,
+    24
+   ],
+   "hit_at_5_median": 24,
+   "hit_at_5_min": 24,
+   "hit_at_5_max": 24,
+   "recall_p50_ms_per_run": [
+    6.716,
+    6.827,
+    6.783
+   ],
+   "recall_p95_ms_per_run": [
+    8.513,
+    8.422,
+    8.476
+   ],
+   "write_p50_ms_per_run": [
+    6.503,
+    6.548,
+    6.499
+   ],
+   "write_p95_ms_per_run": [
+    8.483,
+    8.477,
+    8.354
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    83814629,
+    83371153,
+    82985793
+   ],
+   "extra_run1": {
+    "sleep_ms_per_store": {
+     "n": 10,
+     "p50_ms": 24.861,
+     "p95_ms": 27.504,
+     "mean_ms": 23.838
+    }
+   },
+   "versions": {
+    "fluctlightdb": "0.5.24",
+    "fluctlightdb-native": "0.5.24"
+   },
+   "uptime_before_per_run": [
+    "18:25:29 up 20:08,  0 users,  load average: 2.18, 8.84, 10.03",
+    "18:29:39 up 20:12,  0 users,  load average: 1.64, 4.73, 8.03",
+    "18:33:52 up 20:16,  0 users,  load average: 2.39, 3.39, 6.68"
+   ]
+  },
+  "mem0_dense|orig|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    20,
+    20,
+    20
+   ],
+   "hit_at_5_median": 20,
+   "hit_at_5_min": 20,
+   "hit_at_5_max": 20,
+   "recall_p50_ms_per_run": [
+    131.803,
+    130.774,
+    133.629
+   ],
+   "recall_p95_ms_per_run": [
+    224.398,
+    231.465,
+    243.017
+   ],
+   "write_p50_ms_per_run": [
+    3.407,
+    3.464,
+    3.459
+   ],
+   "write_p95_ms_per_run": [
+    4.886,
+    4.976,
+    4.969
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    51314400,
+    51306208,
+    51314400
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 86,
+    "entity_boosts_fired": 0,
+    "bm25_lane": false,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:27:23 up 20:10,  0 users,  load average: 1.92, 6.63, 9.09",
+    "18:31:34 up 20:14,  0 users,  load average: 2.18, 3.94, 7.35",
+    "18:35:46 up 20:18,  0 users,  load average: 1.55, 2.72, 6.05"
+   ]
+  },
+  "mem0_dense|para|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    26,
+    26,
+    26
+   ],
+   "hit_at_5_median": 26,
+   "hit_at_5_min": 26,
+   "hit_at_5_max": 26,
+   "recall_p50_ms_per_run": [
+    31.953,
+    31.418,
+    37.059
+   ],
+   "recall_p95_ms_per_run": [
+    220.682,
+    211.448,
+    220.912
+   ],
+   "write_p50_ms_per_run": [
+    3.422,
+    3.487,
+    3.477
+   ],
+   "write_p95_ms_per_run": [
+    4.82,
+    5.139,
+    4.997
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    51293348,
+    51268772,
+    51297444
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 28,
+    "entity_boosts_fired": 0,
+    "bm25_lane": false,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:26:49 up 20:09,  0 users,  load average: 1.76, 7.10, 9.32",
+    "18:30:59 up 20:13,  0 users,  load average: 1.85, 4.11, 7.54",
+    "18:35:11 up 20:18,  0 users,  load average: 1.49, 2.87, 6.22"
+   ]
+  },
+  "mem0_hybrid|orig|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    28,
+    28,
+    28
+   ],
+   "hit_at_5_median": 28,
+   "hit_at_5_min": 28,
+   "hit_at_5_max": 28,
+   "recall_p50_ms_per_run": [
+    116.22,
+    133.261,
+    131.485
+   ],
+   "recall_p95_ms_per_run": [
+    216.4,
+    257.662,
+    220.678
+   ],
+   "write_p50_ms_per_run": [
+    3.625,
+    3.601,
+    3.633
+   ],
+   "write_p95_ms_per_run": [
+    5.177,
+    5.132,
+    5.185
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    53047008,
+    53067488,
+    53051104
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 86,
+    "entity_boosts_fired": 0,
+    "bm25_lane": true,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:28:35 up 20:11,  0 users,  load average: 1.45, 5.46, 8.49",
+    "18:32:47 up 20:15,  0 users,  load average: 2.04, 3.57, 6.97",
+    "18:37:00 up 20:19,  0 users,  load average: 2.19, 2.63, 5.75"
+   ]
+  },
+  "mem0_hybrid|para|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    9,
+    9,
+    9
+   ],
+   "hit_at_5_median": 9,
+   "hit_at_5_min": 9,
+   "hit_at_5_max": 9,
+   "recall_p50_ms_per_run": [
+    44.208,
+    46.196,
+    45.653
+   ],
+   "recall_p95_ms_per_run": [
+    214.11,
+    260.395,
+    218.033
+   ],
+   "write_p50_ms_per_run": [
+    3.647,
+    3.627,
+    3.675
+   ],
+   "write_p95_ms_per_run": [
+    5.224,
+    5.159,
+    5.239
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    53038244,
+    53042340,
+    53030052
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 28,
+    "entity_boosts_fired": 0,
+    "bm25_lane": true,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:27:59 up 20:10,  0 users,  load average: 1.71, 6.00, 8.77",
+    "18:32:10 up 20:15,  0 users,  load average: 2.65, 3.85, 7.19",
+    "18:36:22 up 20:19,  0 users,  load average: 1.57, 2.60, 5.88"
+   ]
+  },
+  "mem0_veconly|orig|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    20,
+    20,
+    20
+   ],
+   "hit_at_5_median": 20,
+   "hit_at_5_min": 20,
+   "hit_at_5_max": 20,
+   "recall_p50_ms_per_run": [
+    9.218,
+    9.129,
+    10.546
+   ],
+   "recall_p95_ms_per_run": [
+    18.925,
+    29.599,
+    32.168
+   ],
+   "write_p50_ms_per_run": [
+    3.508,
+    3.559,
+    3.614
+   ],
+   "write_p95_ms_per_run": [
+    5.051,
+    5.317,
+    5.54
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    51193992,
+    51173512,
+    51177608
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 0,
+    "entity_boosts_fired": 0,
+    "bm25_lane": false,
+    "query_entity_extraction": false,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:41:30 up 20:24,  0 users,  load average: 3.87, 3.50, 5.31",
+    "18:42:33 up 20:25,  0 users,  load average: 2.64, 3.21, 5.10",
+    "18:43:36 up 20:26,  0 users,  load average: 2.38, 3.02, 4.90"
+   ]
+  },
+  "mem0_veconly|para|cache": {
+   "runs": 3,
+   "n": 50,
+   "hit_at_5_per_run": [
+    26,
+    26,
+    26
+   ],
+   "hit_at_5_median": 26,
+   "hit_at_5_min": 26,
+   "hit_at_5_max": 26,
+   "recall_p50_ms_per_run": [
+    9.038,
+    9.032,
+    9.311
+   ],
+   "recall_p95_ms_per_run": [
+    24.267,
+    18.506,
+    21.861
+   ],
+   "write_p50_ms_per_run": [
+    3.526,
+    3.547,
+    3.506
+   ],
+   "write_p95_ms_per_run": [
+    5.135,
+    5.106,
+    5.148
+   ],
+   "write_calls_per_run": 5882,
+   "recall_calls_per_run": 50,
+   "disk_bytes_total_per_run": [
+    51193992,
+    51165320,
+    51177608
+   ],
+   "extra_run1": {
+    "embed_cache_misses": 0,
+    "entity_boosts_fired": 0,
+    "bm25_lane": false,
+    "query_entity_extraction": false,
+    "threshold": 0.0,
+    "infer": false
+   },
+   "versions": {
+    "mem0ai": "2.2.1",
+    "qdrant-client": "1.20.1",
+    "fastembed": "0.9.1",
+    "spacy": "3.8.21"
+   },
+   "uptime_before_per_run": [
+    "18:40:58 up 20:23,  0 users,  load average: 5.31, 3.69, 5.44",
+    "18:42:01 up 20:24,  0 users,  load average: 3.05, 3.34, 5.20",
+    "18:43:05 up 20:26,  0 users,  load average: 2.46, 3.11, 4.99"
+   ]
+  }
+ },
+ "gold_rank_per_cue_run1": {
+  "p00": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 1, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": 1},
+  "p01": {"fl_default|orig|cache": 3, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 4, "mem0_dense|para|cache": 3, "mem0_hybrid|orig|cache": 2, "mem0_hybrid|para|cache": 4, "mem0_veconly|orig|cache": 4, "mem0_veconly|para|cache": 3},
+  "p02": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 5, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 5, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 5},
+  "p03": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p04": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 3, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 5, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p05": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p06": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p07": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 1, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 3, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 1},
+  "p08": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p09": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 4, "mem0_dense|orig|cache": 5, "mem0_dense|para|cache": 3, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 5, "mem0_veconly|para|cache": 3},
+  "p10": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 3, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": 1},
+  "p11": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 1, "mem0_dense|orig|cache": 5, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 5, "mem0_hybrid|para|cache": 4, "mem0_veconly|orig|cache": 5, "mem0_veconly|para|cache": 2},
+  "p12": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 4, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 2, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 2, "mem0_veconly|para|cache": 2},
+  "p13": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 2, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 3, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 2, "mem0_hybrid|para|cache": 3, "mem0_veconly|orig|cache": 3, "mem0_veconly|para|cache": 1},
+  "p14": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 4, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p15": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 4, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 4, "mem0_hybrid|orig|cache": 5, "mem0_hybrid|para|cache": 4, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 4},
+  "p16": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 2, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": 5, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": 5},
+  "p17": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p18": {"fl_default|orig|cache": 4, "fl_default|para|cache": null, "fl_vectors|orig|cache": 2, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p19": {"fl_default|orig|cache": 2, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 3, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 1},
+  "p20": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 5, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 5, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 5, "mem0_veconly|para|cache": null},
+  "p21": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p22": {"fl_default|orig|cache": 2, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": 2},
+  "p23": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 1, "mem0_dense|orig|cache": 2, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 2, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 2, "mem0_veconly|para|cache": 1},
+  "p24": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 3, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p25": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 4, "fl_vectors|para|cache": 5, "mem0_dense|orig|cache": 3, "mem0_dense|para|cache": 5, "mem0_hybrid|orig|cache": 2, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 3, "mem0_veconly|para|cache": 5},
+  "p26": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p27": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 5, "fl_vectors|para|cache": 5, "mem0_dense|orig|cache": 5, "mem0_dense|para|cache": 5, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 5, "mem0_veconly|para|cache": 5},
+  "p28": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 3, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p29": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 4, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p30": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 5, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p31": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 4, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p32": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 3, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 2, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 3, "mem0_hybrid|para|cache": 3, "mem0_veconly|orig|cache": 2, "mem0_veconly|para|cache": 1},
+  "p33": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 5, "mem0_hybrid|para|cache": 5, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p34": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p35": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 3, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p36": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p37": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p38": {"fl_default|orig|cache": 2, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p39": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p40": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 4, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 2, "mem0_dense|para|cache": 5, "mem0_hybrid|orig|cache": 4, "mem0_hybrid|para|cache": 5, "mem0_veconly|orig|cache": 2, "mem0_veconly|para|cache": 5},
+  "p41": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p42": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 5, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 5, "mem0_veconly|para|cache": null},
+  "p43": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": 4, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": 2},
+  "p44": {"fl_default|orig|cache": 1, "fl_default|para|cache": null, "fl_vectors|orig|cache": 2, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 2, "mem0_hybrid|para|cache": 3, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null},
+  "p45": {"fl_default|orig|cache": 4, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": null},
+  "p46": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 4, "fl_vectors|para|cache": 5, "mem0_dense|orig|cache": 4, "mem0_dense|para|cache": 1, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 4, "mem0_veconly|para|cache": 1},
+  "p47": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": 5, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": null},
+  "p48": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": 1, "fl_vectors|para|cache": 2, "mem0_dense|orig|cache": 1, "mem0_dense|para|cache": 2, "mem0_hybrid|orig|cache": 1, "mem0_hybrid|para|cache": 2, "mem0_veconly|orig|cache": 1, "mem0_veconly|para|cache": 2},
+  "p49": {"fl_default|orig|cache": null, "fl_default|para|cache": null, "fl_vectors|orig|cache": null, "fl_vectors|para|cache": null, "mem0_dense|orig|cache": null, "mem0_dense|para|cache": null, "mem0_hybrid|orig|cache": null, "mem0_hybrid|para|cache": null, "mem0_veconly|orig|cache": null, "mem0_veconly|para|cache": null}
+ }
+}
