@@ -17,17 +17,58 @@ const VERSION: u32 = 3;
 const HEADER_LEN: usize = 28;
 const LEGACY_HEADER_LEN: usize = 12;
 
-pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in data {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xEDB8_8320
+/// Slice-by-8 tables for the reflected IEEE polynomial, built at compile time.
+/// `CRC_TABLES[0]` is the classic byte table; table `k` advances a byte through `k` more
+/// zero bytes, so eight input bytes fold in with eight lookups.
+const CRC_TABLES: [[u32; 256]; 8] = {
+    let mut t = [[0u32; 256]; 8];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0xEDB8_8320
             } else {
-                crc >> 1
+                c >> 1
             };
+            k += 1;
         }
+        t[0][i] = c;
+        i += 1;
+    }
+    let mut i = 0;
+    while i < 256 {
+        let mut k = 1;
+        while k < 8 {
+            let prev = t[k - 1][i];
+            t[k][i] = (prev >> 8) ^ t[0][(prev & 0xff) as usize];
+            k += 1;
+        }
+        i += 1;
+    }
+    t
+};
+
+/// CRC-32 (IEEE 802.3, reflected, as in zlib). Same values as the bit-at-a-time loop it
+/// replaced (`crc32_bitwise` in the tests), several times faster on pack-sized inputs.
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
+    let t = &CRC_TABLES;
+    let mut crc = 0xFFFF_FFFFu32;
+    let (chunks, tail) = data.as_chunks::<8>();
+    for c in chunks {
+        let lo = crc ^ u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        crc = t[7][(lo & 0xff) as usize]
+            ^ t[6][((lo >> 8) & 0xff) as usize]
+            ^ t[5][((lo >> 16) & 0xff) as usize]
+            ^ t[4][(lo >> 24) as usize]
+            ^ t[3][c[4] as usize]
+            ^ t[2][c[5] as usize]
+            ^ t[1][c[6] as usize]
+            ^ t[0][c[7] as usize];
+    }
+    for &b in tail {
+        crc = (crc >> 8) ^ t[0][((crc ^ u32::from(b)) & 0xff) as usize];
     }
     !crc
 }
@@ -717,6 +758,47 @@ mod tests {
     use crate::swarm::{BeginSwarm, SwarmTransaction, WorkerSlot, WorkerStatus};
     use crate::types::Episode;
     use tempfile::tempdir;
+
+    /// The bit-at-a-time CRC the table version replaced: the reference it must match.
+    fn crc32_bitwise(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_crc32_table_matches_bitwise_reference() {
+        assert_eq!(crc32_ieee(b""), 0);
+        // Standard check value for CRC-32/ISO-HDLC.
+        assert_eq!(crc32_ieee(b"123456789"), 0xCBF4_3926);
+        let mut state = 0x1234_5678_9abc_def0u64;
+        let data: Vec<u8> = (0..300)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            })
+            .collect();
+        // Every length 0..300 exercises each tail length and chunk count.
+        for len in 0..data.len() {
+            assert_eq!(
+                crc32_ieee(&data[..len]),
+                crc32_bitwise(&data[..len]),
+                "len {len}"
+            );
+        }
+    }
 
     #[test]
     #[cfg_attr(miri, ignore = "opens brain (sqlite3 FFI)")]
