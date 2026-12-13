@@ -948,9 +948,48 @@ fn json_val_to_py<T: serde::Serialize>(py: Python<'_>, val: &T) -> PyResult<Py<P
     Ok(py.import("json")?.call_method1("loads", (s,))?.into())
 }
 
+/// Built-in pure-Rust embedder (Tier 1 static/resonance, Tier 2 neural transformer).
+#[pyclass(name = "BuiltinEmbedder")]
+struct PyBuiltinEmbedder {
+    inner: Box<dyn fluctlight_embed::Embedder>,
+}
+
+#[pymethods]
+impl PyBuiltinEmbedder {
+    #[new]
+    #[pyo3(signature = (model_dir=None, tier="resonance"))]
+    fn new(model_dir: Option<String>, tier: &str) -> PyResult<Self> {
+        let tier = fluctlight_embed::Tier::parse(tier)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let dir = model_dir.map(std::path::PathBuf::from);
+        let inner = fluctlight_embed::load(tier, dir.as_deref())
+            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        Ok(PyBuiltinEmbedder { inner })
+    }
+
+    fn embed(&self, text: &str) -> Vec<f32> {
+        self.inner.embed(text)
+    }
+
+    fn embed_batch(&self, texts: Vec<String>) -> Vec<Vec<f32>> {
+        texts.iter().map(|t| self.inner.embed(t)).collect()
+    }
+
+    #[getter]
+    fn dim(&self) -> usize {
+        self.inner.dim()
+    }
+
+    #[getter]
+    fn name(&self) -> String {
+        self.inner.name().to_string()
+    }
+}
+
 #[pymodule]
 fn fluctlightdb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBrain>()?;
+    m.add_class::<PyBuiltinEmbedder>()?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

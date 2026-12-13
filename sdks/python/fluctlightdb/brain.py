@@ -1124,14 +1124,21 @@ def connect_embedded(
     secure_dir: bool = True,
     embedding_metric: Optional[str] = None,
     recall_mode: Optional[str] = None,
-) -> FluctlightBrain:
+    embedder: Any = None,
+) -> Any:
     """Production embedded brain — prefer over ``connect_agent()`` for shipped single-process agents.
 
     ``embedding_metric`` (``"cosine"`` | ``"dot"``) and ``recall_mode`` (``"calm"`` | ``"legacy"``)
     set how recalls with ``semantic_vector`` are ranked and are saved with the store; ``None``
     keeps the store's setting (default: cosine, calm).
+    
+    embedder turns on built-in semantic recall: "builtin" (pure-Rust Tier 1,
+    potion-base-8M + resonance), "neural" (pure-Rust all-MiniLM-L6-v2), a
+    fluctlightdb.embed.BuiltinEmbedder, any object with .encode(text), or a callable.
+    None (default) keeps the previous lexical/graph behaviour unchanged. Use the same
+    embedder for a store across runs: vectors of different sizes don't mix.
     """
-    return FluctlightBrain.connect_embedded(
+    brain = FluctlightBrain.connect_embedded(
         path,
         readonly=readonly,
         retain_days=retain_days,
@@ -1139,6 +1146,12 @@ def connect_embedded(
         embedding_metric=embedding_metric,
         recall_mode=recall_mode,
     )
+    if embedder is None:
+        return brain
+    from .embed import EmbeddingBrain, resolve_embedder
+
+    fn = resolve_embedder(embedder)
+    return brain if fn is None else EmbeddingBrain(brain, fn)
 
 
 def connect_chorus(

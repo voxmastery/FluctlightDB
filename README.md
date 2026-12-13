@@ -37,6 +37,8 @@ brain.checkpoint()
 
 **Modes:** `connect_embedded()` (production single-agent) · `connect_agent()` · `connect_chorus()` (bulk IR/LoCoMo) · `connect_index()` (vector-fast baseline) · `connect_project()` (multi-tool monorepo).
 
+**Built-in semantic recall (pure Rust, no API key):** `connect_embedded(path, embedder="builtin")` embeds every write and cue in-process with the `fluctlight-embed` crate (static neural projection + identifier-preserving resonance subspace, ~5 µs/text; or `embedder="neural"` for a pure-Rust MiniLM transformer). Weights are fetched once and SHA-256 verified, never bundled. See [docs/BUILTIN_EMBEDDER.md](docs/BUILTIN_EMBEDDER.md).
+
 **Integrations:** [INTEGRATIONS.md](docs/INTEGRATIONS.md) · MCP: `pip install "fluctlightdb[mcp]"`
 
 ## Benchmarks (frozen July 2026)

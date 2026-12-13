@@ -1,0 +1,126 @@
+{
+  "benchmark": "fluctlight-embed built-in embedders",
+  "date": "2026-12-13",
+  "machine": "shared Linux dev box, Intel Xeon (8 vCPU), rustc 1.85.1 --release; latency is wall-clock per single text, includes tokenization; box had other workloads running",
+  "models": {
+    "potion-base-8M": "minishlab/potion-base-8M@bf8b0566 (MIT)",
+    "all-MiniLM-L6-v2": "sentence-transformers/all-MiniLM-L6-v2@1110a243 (Apache-2.0)"
+  },
+  "notes": "Hand-written 24-pair paraphrase set and 12-pair identifier set (benchmarks/embed/paraphrase_pairs.json). Each query ranks its own memory among all memories in its set. Small sets: treat as a sanity check, not a leaderboard number. resonance semantic_share=0.8 was set before running and not tuned on this set.",
+  "recall_and_latency": {
+    "iters": 10,
+    "pairs_file": "benchmarks/embed/paraphrase_pairs.json",
+    "sets": {
+      "identifier": {
+        "lexical_resonance_only": {
+          "dim": 256,
+          "embedder": "resonance-lexical",
+          "hits_at_1": 12,
+          "hits_at_3": 12,
+          "latency_samples": 240,
+          "latency_us_p50": 2.0,
+          "latency_us_p95": 3.2,
+          "mrr": 1.0,
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0
+        },
+        "n": 12,
+        "neural_transformer": {
+          "dim": 384,
+          "embedder": "all-MiniLM-L6-v2",
+          "hits_at_1": 10,
+          "hits_at_3": 12,
+          "latency_samples": 240,
+          "latency_us_p50": 12078.6,
+          "latency_us_p95": 17084.8,
+          "mrr": 0.9167,
+          "recall_at_1": 0.8333333333333334,
+          "recall_at_3": 1.0
+        },
+        "static": {
+          "dim": 256,
+          "embedder": "potion-base-8M",
+          "hits_at_1": 10,
+          "hits_at_3": 12,
+          "latency_samples": 240,
+          "latency_us_p50": 2.7,
+          "latency_us_p95": 4.0,
+          "mrr": 0.9167,
+          "recall_at_1": 0.8333333333333334,
+          "recall_at_3": 1.0
+        },
+        "static_plus_resonance": {
+          "dim": 512,
+          "embedder": "potion-base-8M",
+          "hits_at_1": 12,
+          "hits_at_3": 12,
+          "latency_samples": 240,
+          "latency_us_p50": 5.7,
+          "latency_us_p95": 8.6,
+          "mrr": 1.0,
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0
+        }
+      },
+      "paraphrase": {
+        "lexical_resonance_only": {
+          "dim": 256,
+          "embedder": "resonance-lexical",
+          "hits_at_1": 3,
+          "hits_at_3": 4,
+          "latency_samples": 480,
+          "latency_us_p50": 1.9,
+          "latency_us_p95": 3.0,
+          "mrr": 0.2101,
+          "recall_at_1": 0.125,
+          "recall_at_3": 0.16666666666666666
+        },
+        "n": 24,
+        "neural_transformer": {
+          "dim": 384,
+          "embedder": "all-MiniLM-L6-v2",
+          "hits_at_1": 19,
+          "hits_at_3": 23,
+          "latency_samples": 480,
+          "latency_us_p50": 10315.6,
+          "latency_us_p95": 15596.4,
+          "mrr": 0.8833,
+          "recall_at_1": 0.7916666666666666,
+          "recall_at_3": 0.9583333333333334
+        },
+        "static": {
+          "dim": 256,
+          "embedder": "potion-base-8M",
+          "hits_at_1": 13,
+          "hits_at_3": 20,
+          "latency_samples": 480,
+          "latency_us_p50": 1.9,
+          "latency_us_p95": 3.1,
+          "mrr": 0.7029,
+          "recall_at_1": 0.5416666666666666,
+          "recall_at_3": 0.8333333333333334
+        },
+        "static_plus_resonance": {
+          "dim": 512,
+          "embedder": "potion-base-8M",
+          "hits_at_1": 12,
+          "hits_at_3": 20,
+          "latency_samples": 480,
+          "latency_us_p50": 4.5,
+          "latency_us_p95": 6.9,
+          "mrr": 0.6668,
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.8333333333333334
+        }
+      }
+    },
+    "threads": 8
+  },
+  "reference_parity": {
+    "texts": 74,
+    "neural_vs_onnxruntime_min_cosine": 1.0,
+    "neural_vs_onnxruntime_mean_cosine": 1.0,
+    "static_vs_model2vec_min_cosine": 1.0,
+    "static_vs_model2vec_mean_cosine": 1.0
+  }
+}

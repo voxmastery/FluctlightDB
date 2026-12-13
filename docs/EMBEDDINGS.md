@@ -7,12 +7,13 @@ FluctlightDB is an **embedded** memory engine. Whether you need **network access
 | Path | Embeddings required? | Network on first run? | Who provides vectors |
 |------|---------------------|------------------------|----------------------|
 | **`connect_agent()` / `connect()`** | Optional | **No** (offline by default) | You pass `semantic_vector=` if you want dense recall; else lexical + graph |
+| **`connect_embedded(embedder="builtin")`** | Built in | **Once**: pinned weights fetched + SHA-256 verified, then cached | Pure-Rust `fluctlight-embed` (see [BUILTIN_EMBEDDER.md](BUILTIN_EMBEDDER.md)) |
 | **`connect_chorus()` / PRISM** | **Yes** for CHORUS imprint/recall | Only if **you** call an embedder | Your code or benchmark harness |
 | **`connect_index()`** | **Yes** for vector-fast IR | Only if **you** call an embedder | Your code or benchmark harness |
 | **Benchmarks (LoCoMo, BEIR)** | **Yes** | **Yes** — Chroma ONNX MiniLM download on first embed | `chromadb.utils.embedding_functions.ONNXMiniLM_L6_V2()` |
 | **LongMemEval harness** | **Yes** | **Yes** — mpnet model via embed server or Colab | `multi-qa-mpnet-base-dot-v1` (see `embed-server/`) |
 
-**Production agent path does not auto-download models.** The engine stores whatever vectors you supply at write time.
+**Production agent path does not auto-download models** unless you opt in with `embedder=`. The engine stores whatever vectors you supply at write time.
 
 ## Agent mode (recommended for live agents)
 
@@ -32,6 +33,10 @@ hits = brain.activate("theme preference", semantic_vector=vec)
 ```
 
 You control the embedder, hosting, and offline policy.
+
+## Built-in embedder (no third-party service)
+
+`connect_embedded(path, embedder="builtin")` (or `"neural"`) computes `semantic_vector` in-process with the pure-Rust `fluctlight-embed` crate. Weights download once from a pinned revision, are SHA-256 verified and cached (`FLUCTLIGHT_MODEL_DIR`, `FLUCTLIGHT_OFFLINE=1`). The default (`embedder=None`) is unchanged: no downloads. Details and measured numbers: [BUILTIN_EMBEDDER.md](BUILTIN_EMBEDDER.md).
 
 ## CHORUS / index mode (bulk IR, benchmarks)
 

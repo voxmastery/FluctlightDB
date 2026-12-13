@@ -143,6 +143,7 @@ jobs:
           python -m unittest tests.test_recall_settings -v
           python -m unittest tests.test_mcp_memory -v
           python -m unittest tests.test_langchain_memory -v
+          python -m unittest tests.test_builtin_embedder -v
 
       - name: Swarm Bus v2 (daemon + client + sidecar)
         run: |
