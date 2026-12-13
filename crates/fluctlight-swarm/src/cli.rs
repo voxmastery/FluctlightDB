@@ -165,7 +165,6 @@ pub fn main() {
                 "--message",
                 "--file",
                 "--as",
-                "--ref",
             ],
             &["--compact", "--v2"],
         ),

@@ -299,17 +299,22 @@ class Persister(threading.Thread):
                     nl = buf.find(b"\n")
                     if nl < 0:
                         break
-                    line, buf = buf[:nl], buf[nl + 1:]
+                    line = buf[:nl]
                     try:
                         m = json.loads(line)
                         seq = int(m["seq"])
                     except (ValueError, KeyError, TypeError):
+                        buf = buf[nl + 1:]
                         continue
                     self.journal_seq = max(self.journal_seq, seq)
                     if seq <= self.seq:
+                        buf = buf[nl + 1:]
                         continue
                     self.idle.clear()
+                    # the line stays in buf until the brain write succeeds: an engine error is retried
+                    # (after the backoff below) instead of skipping this seq and saving later progress
                     eid, status = self.write(m)
+                    buf = buf[nl + 1:]
                     key = {"ok": "persisted", "salted": "salted", "legacy": "legacy", "dedup": "replay_dedup", "rejected": "rejected"}[status]
                     self.counts[key] += 1
                     if status != "rejected":

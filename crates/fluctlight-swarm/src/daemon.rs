@@ -220,6 +220,9 @@ struct State {
     doc_len: Vec<u16>,
     total_len: u64,
     journal: File,
+    /// Set after a failed journal append: the daemon then refuses every post until restarted, so
+    /// in-memory sequence numbers can never diverge from what recovery replays from the journal.
+    journal_failed: Option<String>,
     meta: File,
     dirty: Arc<AtomicBool>,
     started: Instant,
@@ -675,7 +678,14 @@ impl State {
         }
     }
 
-    fn do_post(&mut self, d: Draft) -> R<u32> {
+    /// Every rule do_post enforces before it changes anything (used to validate converse batches up front).
+    fn check_draft(&self, d: &Draft) -> R<()> {
+        if let Some(e) = &self.journal_failed {
+            return err(
+                503,
+                format!("journal write failed earlier ({}); restart swarm-busd", e),
+            );
+        }
         let from_s = d.from.trim();
         if from_s.is_empty() || from_s == "all" || from_s == "*" || from_s == "-" {
             return err(400, "'from' is required");
@@ -689,6 +699,15 @@ impl State {
         {
             return err(400, "agent and topic names must not contain whitespace");
         }
+        if d.reff != 0 && d.reff as usize > self.msgs.len() {
+            return err(404, format!("no frame {}", b36(d.reff as u64)));
+        }
+        Ok(())
+    }
+
+    fn do_post(&mut self, d: Draft) -> R<u32> {
+        self.check_draft(&d)?;
+        let from_s = d.from.trim();
         let from = self.agent(from_s);
         let to = if d.to.is_empty() {
             self.default_dst(from, d.reff)
@@ -724,7 +743,14 @@ impl State {
         let seq = self.index(m);
         let mut line = self.record_json(seq, None);
         line.push('\n');
+        let before = self.journal.metadata().map(|md| md.len()).ok();
         if let Err(e) = self.journal.write_all(line.as_bytes()) {
+            // drop any partial record so it cannot swallow a later line, then stop accepting posts:
+            // the message is already indexed in memory, and only a restart (journal replay) is consistent
+            if let Some(n) = before {
+                let _ = self.journal.set_len(n);
+            }
+            self.journal_failed = Some(e.to_string());
             return err(500, format!("journal write failed: {}", e));
         }
         self.dirty.store(true, Ordering::Relaxed);
@@ -1023,6 +1049,8 @@ impl State {
                                     ' ' => body.push_str("%20"),
                                     ',' => body.push_str("%2C"),
                                     '$' => body.push_str("%24"),
+                                    '%' => body.push_str("%25"),
+                                    '\\' => body.push_str("%5C"),
                                     c => body.push(c),
                                 }
                             }
@@ -1190,7 +1218,9 @@ impl State {
                             self.expand_v2(
                                 &f.replace("%20", " ")
                                     .replace("%2C", ",")
-                                    .replace("%24", "\\$"),
+                                    .replace("%24", "\\$")
+                                    .replace("%5C", "\\\\")
+                                    .replace("%25", "%"),
                             )
                         })
                         .collect();
@@ -1309,9 +1339,15 @@ impl State {
                     }
                 }
                 let me = self.reader(&me_s).ok_or_else(|| ApiErr(400, "converse needs an agent".into()))?;
-                out.push_str("ok");
-                for mut d in drafts {
+                // validate the whole batch with do_post's rules before posting any of it
+                for (i, d) in drafts.iter_mut().enumerate() {
                     d.from = me_s.clone();
+                    if let Err(ApiErr(c, m)) = self.check_draft(d) {
+                        return err(c, format!("frame {}: {} (nothing posted)", i + 1, m));
+                    }
+                }
+                out.push_str("ok");
+                for d in drafts {
                     let seq = self.do_post(d)?;
                     out.push(' ');
                     out.push_str(&b36(seq as u64));
@@ -1702,6 +1738,7 @@ fn load(root: &str, dirty: Arc<AtomicBool>) -> State {
         acc: Vec::new(),
         touched: Vec::new(),
         cursor_dirty: HashSet::new(),
+        journal_failed: None,
         str_min_seen: std::env::var("SWARM_DICT_MIN_SEEN")
             .ok()
             .and_then(|x| x.parse().ok())
@@ -1961,6 +1998,41 @@ extern "C" fn on_term(_sig: i32) {
 
 extern "C" {
     fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    fn flock(fd: i32, operation: i32) -> i32;
+}
+
+/// Exclusive, non-blocking lock on <root>/busd.lock, held for the life of the process, so a second
+/// daemon can never take over the socket or append to the same journal.
+fn lock_root(root: &str) -> File {
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+    use std::os::unix::io::AsRawFd;
+    if let Err(e) = std::fs::create_dir_all(root) {
+        eprintln!("swarm-busd: cannot create {}: {}", root, e);
+        std::process::exit(1);
+    }
+    let path = format!("{}/busd.lock", root);
+    let f = match OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("swarm-busd: cannot open {}: {}", path, e);
+            std::process::exit(1);
+        }
+    };
+    // SAFETY: flock on a valid, owned file descriptor; no memory is shared with the callee.
+    if unsafe { flock(f.as_raw_fd(), LOCK_EX | LOCK_NB) } != 0 {
+        eprintln!(
+            "swarm-busd: another swarm-busd already owns {} (lock {}); not starting",
+            root, path
+        );
+        std::process::exit(3);
+    }
+    f
 }
 
 pub fn main() {
@@ -1971,6 +2043,7 @@ pub fn main() {
     }
     let root = std::env::var("SWARM_ROOT").unwrap_or_else(|_| default_root());
     let sock = std::env::var("SWARM_BUS_SOCK").unwrap_or_else(|_| format!("{}/bus.sock", root));
+    let _root_lock = lock_root(&root);
     let fsync_ms: u64 = std::env::var("SWARM_FSYNC_MS")
         .ok()
         .and_then(|x| x.parse().ok())

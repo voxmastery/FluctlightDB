@@ -91,6 +91,42 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(BusError("!413 line too long").status, 413)
 
 
+class ClientEdgeTests(unittest.TestCase):
+    def test_file_path_encoding_is_reversible(self):
+        d = V2Decoder()
+        frame = frame_v2("taking both", kind="lock", files=["report%20final.txt", "a\\nb.rs", "x y,z$.rs"])
+        files_tok = frame.split(" ")[1]
+        recs = d.decode("@D @a=terminal-a\n1 aL " + files_tok + " taking both")
+        self.assertEqual(recs[0]["files"], ["report%20final.txt", "a\\nb.rs", "x y,z$.rs"])
+
+    @unittest.skipUnless(HAS_UNIX, "Swarm Bus needs Unix domain sockets")
+    def test_socket_closed_before_terminator_raises(self):
+        import threading
+
+        root = tempfile.mkdtemp(prefix="fl-swarm-eof-")
+        path = os.path.join(root, "bus.sock")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(path)
+        srv.listen(1)
+
+        def serve():
+            conn, _ = srv.accept()
+            conn.recv(1024)
+            conn.sendall(b"ok 1\n")  # partial reply, no "." terminator
+            conn.close()
+
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            b = Bus(sock=path)
+            b.agent = None
+            with self.assertRaises(ConnectionError):
+                b.raw("post terminal-a S hi")
+            b.close()
+        finally:
+            srv.close()
+            shutil.rmtree(root, ignore_errors=True)
+
 @unittest.skipUnless(HAS_UNIX, "Swarm Bus needs Unix domain sockets")
 @unittest.skipUnless(_busd_bin(), "swarm-busd not built (set SWARM_BUSD_BIN)")
 class DaemonIntegrationTests(unittest.TestCase):
@@ -123,6 +159,13 @@ class DaemonIntegrationTests(unittest.TestCase):
             self.assertTrue(any("manifest" in line for line in b.recall("pack manifest")))
             with self.assertRaises(BusError):
                 a.req("bogus op")
+        # a reopened client must still expand codes the daemon already sent this agent
+        with Bus("terminal-b", sock=self.sock) as b2:
+            b2.say(frame_v2("ping", to="terminal-a"))
+        with Bus("terminal-a", sock=self.sock) as a2:
+            recs = a2.decoder.decode(a2.unread())
+            self.assertEqual(recs[-1]["from"], "terminal-b")
+            self.assertEqual(recs[-1]["message"], "ping")
 
     def test_cli_against_daemon(self):
         env = dict(self.env, SWARM_AGENT="terminal-c")

@@ -193,3 +193,68 @@ fn radix36(mut n: u32) -> String {
     s.reverse();
     String::from_utf8(s).unwrap()
 }
+
+#[test]
+fn second_daemon_is_refused() {
+    let root = temp_root("lock");
+    let mut d = start(&root);
+    let st = Command::new(env!("CARGO_BIN_EXE_swarm-busd"))
+        .env("SWARM_ROOT", &root)
+        .env_remove("SWARM_BUS_SOCK")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert_eq!(
+        st.code(),
+        Some(3),
+        "second daemon must exit instead of taking over"
+    );
+    let mut c = Conn::open(&root);
+    assert!(
+        c.req("H")[0].starts_with("ok "),
+        "first daemon still serves its socket"
+    );
+    terminate(&mut d);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn converse_batch_is_all_or_nothing() {
+    let root = temp_root("batch");
+    let mut d = start(&root);
+    let s = UnixStream::connect(root.join("bus.sock")).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut w = s.try_clone().unwrap();
+    let mut r = BufReader::new(s);
+    // the second frame decodes to blank text, which only do_post's rules reject
+    w.write_all(b"converse terminal-a 2\nS hello\nS \\n\n")
+        .unwrap();
+    let mut first = String::new();
+    r.read_line(&mut first).unwrap();
+    assert!(first.starts_with("!400 frame 2:"), "{}", first);
+    let mut term = String::new();
+    r.read_line(&mut term).unwrap();
+    let mut c = Conn::open(&root);
+    assert!(
+        c.req("H")[0].starts_with("ok mem=0 "),
+        "nothing from the rejected batch was posted"
+    );
+    terminate(&mut d);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn file_paths_round_trip() {
+    let root = temp_root("files");
+    let mut d = start(&root);
+    let mut c = Conn::open(&root);
+    assert_eq!(
+        c.req("post terminal-a L +report%2520final.txt,a%5Cnb.rs taking both"),
+        vec!["ok 1"]
+    );
+    let dump = c.req("inbox terminal-b").join("\n");
+    assert!(dump.contains("+report%2520final.txt,a%5Cnb.rs"), "{}", dump);
+    terminate(&mut d);
+    let _ = std::fs::remove_dir_all(&root);
+}

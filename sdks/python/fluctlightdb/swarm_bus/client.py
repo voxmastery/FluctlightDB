@@ -54,6 +54,11 @@ def esc2(text: str) -> str:
     return "\\" + t if t[:1] in "#^+" else t
 
 
+def _esc_file(f: str) -> str:
+    """Reversible file-path encoding for +files (decoded by the daemon and V2Decoder)."""
+    return f.replace("%", "%25").replace("\\", "%5C").replace(" ", "%20").replace(",", "%2C").replace("$", "%24")
+
+
 def frame_v2(msg, to=None, kind="status", topic=None, ref=None, files=()) -> str:
     """Build a v2 post frame: K[>DST] [#TOPIC] [^REF] [+files] text (ref = int seq or base-36 str)."""
     head = KIND_CODE[kind] + (">" + ("*" if to == "all" else to) if to else "")
@@ -63,7 +68,7 @@ def frame_v2(msg, to=None, kind="status", topic=None, ref=None, files=()) -> str
     if ref:
         parts.append("^" + (b36(ref) if isinstance(ref, int) else str(ref).lstrip("^")))
     if files:
-        parts.append("+" + ",".join(f.replace(" ", "%20").replace(",", "%2C").replace("$", "%24") for f in files))
+        parts.append("+" + ",".join(_esc_file(f) for f in files))
     parts.append(esc2(msg))
     return " ".join(parts)
 
@@ -147,7 +152,8 @@ class V2Decoder:
                     sr, ref = True, int(tok[1:], 36)
                 elif tok[0] == "+" and not sf:
                     sf = True
-                    files = [self._text(f.replace("%20", " ").replace("%2C", ",").replace("%24", "\\$")) for f in tok[1:].split(",") if f]
+                    files = [self._text(f.replace("%20", " ").replace("%2C", ",").replace("%24", "\\$").replace("%5C", "\\\\").replace("%25", "%"))
+                             for f in tok[1:].split(",") if f]
                 else:
                     break
                 rest = after
@@ -182,6 +188,16 @@ class Bus:
         self.s.connect(self.path)
         self.f = self.s.makefile("rb")
         self.decoder = V2Decoder()
+        if self.agent:
+            # the daemon remembers which codes it already sent this agent (across connections);
+            # load the full dictionary so a fresh decoder can expand them
+            self.sync_dict()
+
+    def sync_dict(self) -> None:
+        """Load the daemon's full v2 dictionary into this client's decoder."""
+        for line in self.dict().splitlines():
+            if line.startswith("@D"):
+                self.decoder.learn(line)
 
     def close(self) -> None:
         try:
@@ -203,7 +219,9 @@ class Bus:
         rl = self.f.readline
         while True:
             line = rl()
-            if not line or line == b".\n":
+            if not line:
+                raise ConnectionError("swarm-busd closed the connection before the end of its reply")
+            if line == b".\n":
                 break
             out.append(line)
         return b"".join(out).decode("utf-8").rstrip("\n")
