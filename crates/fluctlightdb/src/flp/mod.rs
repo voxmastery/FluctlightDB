@@ -1,9 +1,10 @@
 //! FLCT5: the format-version-5 checkpoint pack (`brain.flp`).
 //!
-//! A v4 checkpoint is twenty bincode segments; on the M1 benchmark 70% of its bytes are
-//! neuron ids that the brain can re-grow, 30% are f32 vectors written twice, and the rest is
-//! UUIDs and floats in row order. FLCT5 stores the same brain as columns in one CRC-framed
-//! file (see [`container`]):
+//! A v4 checkpoint is twenty bincode segments. On the M1 benchmark stores most of their bytes
+//! are neuron ids the brain can re-grow (engram ensembles, synapse endpoints, the region map)
+//! and f32 vectors, written row by row next to UUIDs and floats (byte breakdown in
+//! `benchmarks/results/step2_flp_v5_2026-12-13.md`). FLCT5 stores the same brain as columns
+//! in one CRC-framed file (see [`container`]):
 //!
 //! * **Engram genomes** ([`genome`]): an engram's EC / DG / CA3 ensembles are not stored when
 //!   re-growing them from its text, ids, tick and vector reproduces them bit for bit (checked
@@ -17,8 +18,9 @@
 //!   64-byte aligned slabs. Vectors that were not ingested through the code stay exact f32.
 //! * **Columns**: ids raw, counts and ticks as (delta) varints, floats byte-shuffled, text as
 //!   length-prefixed strings, each column deflated when that helps.
-//! * **No derived state**: synapse pair index, adjacency, HNSW and neuron ensembles are all
-//!   rebuilt on open.
+//! * **No derived state**: synapse pair index, adjacency, sign sketches and neuron ensembles
+//!   are all rebuilt on open; the recall sidecar holds text rows only and is rebuilt from the
+//!   brain when it is missing or stale.
 
 pub(crate) mod bytes;
 pub mod container;
