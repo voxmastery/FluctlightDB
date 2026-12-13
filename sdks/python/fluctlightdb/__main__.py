@@ -14,6 +14,8 @@ USAGE = """usage: fluctlightdb <command>
 
 commands:
   mcp [--brain DIR]                  run the FluctlightDB MCP server over stdio
+  studio --brain DIR [--host H] [--port P]
+                                     serve the local Studio (Living Brain viewer)
   pack --brain DIR -o OUT.fluct      write a brain to a portable .fluct Brain Pack
   unpack PACK.fluct --dest DIR       verify every sha256 and extract a Brain Pack
   version                            print the installed fluctlightdb version
@@ -64,6 +66,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 def _dispatch(cmd: str, args: list[str]) -> int:
     if cmd == "mcp":
         return _mcp(args[1:])
+    if cmd == "studio":
+        from .studio import main as studio_main
+
+        return studio_main(args[1:])
     if cmd in ("pack", "unpack"):
         from .pack_cli import main as pack_main
 

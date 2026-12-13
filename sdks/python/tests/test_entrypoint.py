@@ -54,7 +54,7 @@ class TestEntryPoint(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             main(["--help"])
-        for cmd in ("  pack ", "  unpack "):
+        for cmd in ("  studio ", "  pack ", "  unpack "):
             self.assertIn(cmd, out.getvalue())
 
     def test_console_script_declared(self) -> None:
