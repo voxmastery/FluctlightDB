@@ -303,7 +303,11 @@ fn quantized_cosine(r: &[f32], step: f32, levels: u32) -> f32 {
         vv[0] += v * v;
     }
     let (d, n): (f32, f32) = (dot.iter().sum(), vv.iter().sum());
-    if n > 0.0 { d / n.sqrt() } else { -1.0 }
+    if n > 0.0 {
+        d / n.sqrt()
+    } else {
+        -1.0
+    }
 }
 
 /// Encode `x` with `bits` bits per rotated coordinate. `None` for vectors the codec does not
