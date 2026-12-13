@@ -118,8 +118,7 @@ class ClientEdgeTests(unittest.TestCase):
         t = threading.Thread(target=serve, daemon=True)
         t.start()
         try:
-            b = Bus(sock=path)
-            b.agent = None
+            b = Bus(sock=path, load_dict=False)
             with self.assertRaises(ConnectionError):
                 b.raw("post terminal-a S hi")
             b.close()

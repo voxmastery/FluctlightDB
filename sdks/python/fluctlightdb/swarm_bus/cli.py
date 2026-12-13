@@ -146,7 +146,7 @@ def main(argv):
     def wire(line):
         """One request over bus.sock, or POST /f when forced onto TCP."""
         if unix:
-            with Bus(sock=SOCK) as b:
+            with Bus(sock=SOCK, load_dict=False) as b:
                 return b.raw(line)
         return _wire_http(line)
 

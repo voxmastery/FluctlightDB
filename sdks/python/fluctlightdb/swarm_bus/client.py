@@ -181,16 +181,18 @@ class V2Decoder:
 class Bus:
     """Persistent line-protocol connection to bus.sock. Not thread-safe: one Bus per thread."""
 
-    def __init__(self, agent: str | None = None, sock: str | None = None):
+    def __init__(self, agent: str | None = None, sock: str | None = None, load_dict: bool = True):
         self.agent = agent or os.environ.get("SWARM_AGENT")
         self.path = sock or SOCK
         self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.s.connect(self.path)
         self.f = self.s.makefile("rb")
         self.decoder = V2Decoder()
-        if self.agent:
+        if self.agent and load_dict:
             # the daemon remembers which codes it already sent this agent (across connections);
-            # load the full dictionary so a fresh decoder can expand them
+            # load the full dictionary so a fresh decoder can expand them. Raw pass-through callers
+            # (the CLI prints replies for an agent that keeps its own dictionary) pass load_dict=False,
+            # because a dict request also marks every code as delivered to that agent.
             self.sync_dict()
 
     def sync_dict(self) -> None:

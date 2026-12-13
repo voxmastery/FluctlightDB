@@ -50,6 +50,7 @@ KINDS = set(KIND_CODE)
 MAX_BODY = 1 << 20
 BATCH = int(os.environ.get("SWARM_PERSIST_BATCH", "64"))
 IDLE_S = float(os.environ.get("SWARM_PERSIST_IDLE_MS", "20")) / 1000.0
+MAX_WRITE_TRIES = max(1, int(os.environ.get("SWARM_PERSIST_TRIES", "5")))
 CKPT_S = float(os.environ.get("SWARM_CHECKPOINT_S", "2"))
 
 # The engine (fluctlightdb + fluctlightdb-native) is imported in main(), so this module can be
@@ -107,7 +108,7 @@ def memory_count(fresh: bool = False) -> int:
 def bus() -> Bus:
     b = getattr(TL, "bus", None)
     if b is None:
-        b = TL.bus = Bus()
+        b = TL.bus = Bus(load_dict=False)
     return b
 
 
@@ -140,6 +141,7 @@ class Persister(threading.Thread):
         self.counts = {"persisted": 0, "salted": 0, "rejected": 0, "legacy": 0, "replay_dedup": 0}
         self.unverified = 0        # records after the saved state that may already be in the brain WAL
         self.last_error = None
+        self.write_failures: dict[int, int] = {}   # seq -> consecutive failed brain writes
         self.journal_seq = 0
         self.idle = threading.Event()
         self.mapfh = None
@@ -313,7 +315,18 @@ class Persister(threading.Thread):
                     self.idle.clear()
                     # the line stays in buf until the brain write succeeds: an engine error is retried
                     # (after the backoff below) instead of skipping this seq and saving later progress
-                    eid, status = self.write(m)
+                    try:
+                        eid, status = self.write(m)
+                    except Exception as exc:  # noqa: BLE001
+                        n = self.write_failures.get(seq, 0) + 1
+                        self.write_failures[seq] = n
+                        if n < MAX_WRITE_TRIES:
+                            raise
+                        # give up loudly instead of blocking the bus forever: the message stays in the
+                        # journal and is recorded as rejected in persist.map
+                        log("persist: giving up on seq %d after %d failed brain writes: %s" % (seq, n, exc))
+                        eid, status = "-", "rejected"
+                    self.write_failures.pop(seq, None)
                     buf = buf[nl + 1:]
                     key = {"ok": "persisted", "salted": "salted", "legacy": "legacy", "dedup": "replay_dedup", "rejected": "rejected"}[status]
                     self.counts[key] += 1
