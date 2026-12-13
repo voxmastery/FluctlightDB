@@ -1,0 +1,37 @@
+{
+  "format_version": 5,
+  "wal_seq": 18,
+  "wal_checkpoint_seq": 18,
+  "segments": [
+    "life",
+    "development",
+    "neuromodulators",
+    "prefrontal",
+    "attention_schema",
+    "predictive_loop",
+    "worldview",
+    "global_workspace",
+    "connectome",
+    "core_memories",
+    "autonomic",
+    "muon",
+    "tau",
+    "swarm",
+    "amygdala",
+    "hippocampus",
+    "semantic",
+    "graph",
+    "cortex",
+    "recent_separations"
+  ],
+  "tenant_uuid": null,
+  "writer_epoch": 0,
+  "fence_generation": 0,
+  "durability_policy": null,
+  "graph_omits_pair_index": false,
+  "semantic_vectors_in_hippocampus": false,
+  "pack": {
+    "file": "brain.flp",
+    "bytes": 5727
+  }
+}

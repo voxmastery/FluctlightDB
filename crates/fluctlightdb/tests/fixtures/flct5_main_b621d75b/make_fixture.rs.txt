@@ -1,0 +1,160 @@
+//! SCRATCH, run only in a checkout of main @ b621d75b: writes the FLCT5 fixture
+//! `tests/fixtures/flct5_main_b621d75b` (see its README).
+use fluctlightdb::brain::FluctlightBrain;
+use fluctlightdb::types::Episode;
+
+const DIM: usize = 16;
+const SESSION_1: &[&str] = &[
+    "Caroline: I went to a LGBTQ support group yesterday and it was so powerful.",
+    "Melanie: Wow, that's cool! What happened at the support group?",
+    "Caroline: The transgender stories were inspiring. I'm thinking about counseling.",
+    "Melanie: Painting is my therapy; I painted a sunrise over the lake last week.",
+    "Caroline: Researching adoption agencies, it's a big step for a single parent.",
+    "Melanie: My kids loved the camping trip to the mountains, we roasted marshmallows.",
+    "Caroline: Café pottery class was fun, I made a bowl!",
+    "Melanie: The pottery workshop is next Friday.",
+];
+const SESSION_2: &[&str] = &[
+    "Caroline: My grandmother gave me a necklace from Sweden.",
+    "Melanie: We ran a charity race for mental health on Saturday.",
+    "Caroline: I gave a talk at my old school about identity.",
+    "Melanie: Our dog Luna learned to fetch the frisbee.",
+    "Caroline: Reading Becoming Nicole changed how I see my journey.",
+    "Melanie: I signed up for a violin course at the community center.",
+    "the support group meets on Tuesdays in the library",
+    "Caroline: The pride parade downtown was colourful and loud.",
+];
+const WAL_TAIL: &[&str] = &[
+    "Melanie: My husband built a treehouse for the children.",
+    "Caroline: I volunteer at the youth shelter on Tuesdays.",
+    "Melanie: We visited the aquarium and saw jellyfish glowing.",
+];
+const CUES: &[&str] = &[
+    "what did Caroline research",
+    "When is Melanie's pottery workshop?",
+    "camping trip in the mountains",
+    "support group",
+    "who painted the sunrise",
+];
+
+fn vec_for(text: &str) -> Vec<f32> {
+    // Deterministic bag-of-hashed-words embedding, unit length, then scaled by a length that
+    // depends on the text (so cosine and dot product rank differently).
+    let mut v = vec![0.0f32; DIM];
+    let mut h_all: u64 = 1469598103934665603;
+    for w in text.to_lowercase().split_whitespace() {
+        let mut h: u64 = 1469598103934665603;
+        for b in w.bytes() {
+            h = (h ^ b as u64).wrapping_mul(1099511628211);
+            h_all = (h_all ^ b as u64).wrapping_mul(1099511628211);
+        }
+        v[(h % DIM as u64) as usize] += if (h >> 32) & 1 == 0 { 1.0 } else { -0.5 };
+    }
+    let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+    let scale = 0.5 + (h_all % 7) as f32 * 0.4;
+    v.into_iter().map(|x| x / n * scale).collect()
+}
+
+fn write(brain: &mut FluctlightBrain, text: &str, context: &str, vector: bool) {
+    let mut e = Episode::new(text, context, 0.6);
+    if vector {
+        e.semantic_vector = Some(vec_for(text));
+    }
+    let r = brain.experience(e).unwrap();
+    assert!(!r.gate_rejected && !r.deduplicated, "{text}");
+}
+
+fn recall_all(path: &std::path::Path) -> serde_json::Value {
+    let brain = FluctlightBrain::open(path).unwrap();
+    let mut out = serde_json::Map::new();
+    for cue in CUES {
+        let v = vec_for(cue);
+        let ids = |r: fluctlightdb::types::ActivationResult| -> Vec<String> {
+            r.recalls.iter().map(|x| x.engram_id.to_string()).collect()
+        };
+        out.insert(
+            cue.to_string(),
+            serde_json::json!({
+                "with_vector": ids(brain.activate_scoped(cue, Some(&v), None, 5)),
+                "without_vector": ids(brain.activate_scoped(cue, None, None, 5)),
+            }),
+        );
+    }
+    serde_json::json!({
+        "engrams": brain.hippocampus.engrams.len(),
+        "engram_ids": brain.hippocampus.engrams.iter().map(|e| e.id.to_string()).collect::<Vec<_>>(),
+        "synapses": brain.graph.synapse_count(),
+        "neuron_codec": brain.life.neuron_codec,
+        "semantic_vectors": brain.semantic.engram_vectors.len(),
+        "centroids": brain.semantic.centroids.len(),
+        "recall": out,
+    })
+}
+
+#[test]
+#[ignore]
+fn make_flct5_fixture() {
+    let out = std::path::PathBuf::from(std::env::var("FIXTURE_OUT").unwrap());
+    let _ = std::fs::remove_dir_all(&out);
+    let store = out.join("brain");
+    {
+        let mut brain = FluctlightBrain::open(&store).unwrap();
+        for t in SESSION_1 {
+            write(&mut brain, t, "session_1", true);
+        }
+        write(&mut brain, "an episode stored without any vector", "session_1", false);
+        brain.sleep().unwrap();
+        for t in SESSION_2 {
+            write(&mut brain, t, "session_2", true);
+        }
+        brain.checkpoint().unwrap();
+        for t in WAL_TAIL {
+            write(&mut brain, t, "session_2", true);
+        }
+        // Leave the tail in the WAL only (no Drop checkpoint).
+        std::mem::forget(brain);
+    }
+    for entry in std::fs::read_dir(&store).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("recall_index") || name.contains("lock") {
+            let p = entry.path();
+            if p.is_dir() {
+                std::fs::remove_dir_all(p).unwrap()
+            } else {
+                std::fs::remove_file(p).unwrap()
+            }
+        }
+    }
+    let gen = fluctlightdb::manifest::active_generation_dir(&store).unwrap();
+    let manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(gen.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["format_version"], 5);
+    // Expected results from THIS (main) build, opened from two fresh copies.
+    let mut results = Vec::new();
+    for _ in 0..2 {
+        let tmp = tempfile::tempdir().unwrap();
+        let copy = tmp.path().join("brain");
+        copy_dir(&store, &copy);
+        results.push(recall_all(&copy));
+    }
+    assert_eq!(results[0], results[1], "main build recall not reproducible on this fixture");
+    let mut exp = results.remove(0);
+    exp["format_version"] = manifest["format_version"].clone();
+    exp["cue_vectors"] = serde_json::json!(CUES
+        .iter()
+        .map(|c| (c.to_string(), vec_for(c)))
+        .collect::<std::collections::BTreeMap<_, _>>());
+    std::fs::write(out.join("expected_main.json"), serde_json::to_string_pretty(&exp).unwrap()).unwrap();
+}
+
+fn copy_dir(src: &std::path::Path, dst: &std::path::Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for e in std::fs::read_dir(src).unwrap().flatten() {
+        let to = dst.join(e.file_name());
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &to)
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
+    }
+}

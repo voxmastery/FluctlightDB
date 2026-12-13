@@ -1,0 +1,202 @@
+{
+  "centroids": 7,
+  "cue_vectors": {
+    "When is Melanie's pottery workshop?": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -1.1839200258255005,
+      0.0,
+      0.0,
+      2.367840051651001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.1839200258255005
+    ],
+    "camping trip in the mountains": [
+      0.3535533845424652,
+      0.0,
+      -0.1767766922712326,
+      0.0,
+      0.0,
+      0.0,
+      -0.1767766922712326,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.1767766922712326,
+      -0.1767766922712326,
+      0.0,
+      0.0
+    ],
+    "support group": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.804984450340271,
+      0.0,
+      0.0,
+      0.0,
+      -0.4024922251701355,
+      0.0
+    ],
+    "what did Caroline research": [
+      -0.15811388194561005,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.15811388194561005,
+      0.0,
+      0.0,
+      0.3162277638912201,
+      0.3162277638912201,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "who painted the sunrise": [
+      -0.8573213219642639,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -1.7146426439285278,
+      0.0,
+      0.0,
+      -0.8573213219642639,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "engram_ids": [
+    "0fb6398a-c0ff-4dcf-9c8f-2a838b454204",
+    "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+    "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+    "80f977e6-6ad8-4464-8419-ba4c3b918975",
+    "ddc9d335-f51f-4bef-83df-3226cb788fd7",
+    "b8daa6b7-5ec3-455a-8dcf-9c59413e6599",
+    "88cd2f18-e022-4fdc-b9bf-c819585a5535",
+    "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+    "075fcb7f-9950-4a02-ac55-9264ad8682c6",
+    "534ba453-1abf-4479-904f-b72f9a7dab87",
+    "b4d98cd9-de9e-470d-a519-22c6bcff9fbe",
+    "bd1773fe-0c5d-49ec-b0f4-d1fa564b0e57",
+    "d82bed59-dcff-4f9e-bc7e-b81441d0fffc",
+    "c2cd594c-d992-4cba-b10f-6b5700725906",
+    "49707793-0ebe-4486-a916-8a68b25f5102",
+    "833d8bd0-75c9-4599-85bb-4e794a838c0b",
+    "2a2eefc3-1806-43d4-a3a7-d32a2e075636",
+    "7a8cfeb4-3d69-4a98-aea9-f5d22cd829fe",
+    "1dac5afb-abf4-4ea5-aa09-a4e7c53f16bb",
+    "3ae68a39-52cf-45b1-bb6b-6956e75a9140"
+  ],
+  "engrams": 20,
+  "format_version": 5,
+  "neuron_codec": 2,
+  "recall": {
+    "When is Melanie's pottery workshop?": {
+      "with_vector": [
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "80f977e6-6ad8-4464-8419-ba4c3b918975",
+        "88cd2f18-e022-4fdc-b9bf-c819585a5535",
+        "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+        "b8daa6b7-5ec3-455a-8dcf-9c59413e6599"
+      ],
+      "without_vector": [
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "80f977e6-6ad8-4464-8419-ba4c3b918975",
+        "88cd2f18-e022-4fdc-b9bf-c819585a5535",
+        "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+        "b8daa6b7-5ec3-455a-8dcf-9c59413e6599"
+      ]
+    },
+    "camping trip in the mountains": {
+      "with_vector": [
+        "833d8bd0-75c9-4599-85bb-4e794a838c0b",
+        "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+        "b8daa6b7-5ec3-455a-8dcf-9c59413e6599",
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "d82bed59-dcff-4f9e-bc7e-b81441d0fffc"
+      ],
+      "without_vector": [
+        "b8daa6b7-5ec3-455a-8dcf-9c59413e6599",
+        "833d8bd0-75c9-4599-85bb-4e794a838c0b",
+        "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+        "1dac5afb-abf4-4ea5-aa09-a4e7c53f16bb",
+        "7a8cfeb4-3d69-4a98-aea9-f5d22cd829fe"
+      ]
+    },
+    "support group": {
+      "with_vector": [
+        "833d8bd0-75c9-4599-85bb-4e794a838c0b",
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+        "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+        "0fb6398a-c0ff-4dcf-9c8f-2a838b454204"
+      ],
+      "without_vector": [
+        "0fb6398a-c0ff-4dcf-9c8f-2a838b454204",
+        "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+        "833d8bd0-75c9-4599-85bb-4e794a838c0b"
+      ]
+    },
+    "what did Caroline research": {
+      "with_vector": [
+        "c2cd594c-d992-4cba-b10f-6b5700725906",
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "0fb6398a-c0ff-4dcf-9c8f-2a838b454204",
+        "d82bed59-dcff-4f9e-bc7e-b81441d0fffc",
+        "80f977e6-6ad8-4464-8419-ba4c3b918975"
+      ],
+      "without_vector": [
+        "0fb6398a-c0ff-4dcf-9c8f-2a838b454204",
+        "e84ebe72-7fd4-4378-8481-51f1acf66ed3",
+        "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+        "ddc9d335-f51f-4bef-83df-3226cb788fd7",
+        "88cd2f18-e022-4fdc-b9bf-c819585a5535"
+      ]
+    },
+    "who painted the sunrise": {
+      "with_vector": [
+        "8e3944aa-0f21-4620-95ea-adc18956c3ca",
+        "3ae68a39-52cf-45b1-bb6b-6956e75a9140",
+        "d82bed59-dcff-4f9e-bc7e-b81441d0fffc",
+        "b8daa6b7-5ec3-455a-8dcf-9c59413e6599",
+        "80f977e6-6ad8-4464-8419-ba4c3b918975"
+      ],
+      "without_vector": [
+        "80f977e6-6ad8-4464-8419-ba4c3b918975",
+        "c7c26bfc-8c3a-40d2-941a-c392a0d86328",
+        "7a8cfeb4-3d69-4a98-aea9-f5d22cd829fe",
+        "3ae68a39-52cf-45b1-bb6b-6956e75a9140",
+        "49707793-0ebe-4486-a916-8a68b25f5102"
+      ]
+    }
+  },
+  "semantic_vectors": 19,
+  "synapses": 772
+}
