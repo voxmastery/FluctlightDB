@@ -39,8 +39,13 @@ pub const MIN_CODED_DIM: usize = 64;
 /// Default bits per rotated coordinate for new vectors (see the Step 2 ablation).
 pub const DEFAULT_BITS: u8 = 8;
 const SEED_DOMAIN: u64 = 0x464C_4354_3556_5131; // "FLCT5VQ1"
-/// Step candidates searched per vector, as multiples of `sigma / (2^b / 4)`.
-const STEP_GRID: usize = 40;
+/// Step search for the scalar quantizer: `COARSE_GRID` gains over [GAIN_MIN, GAIN_MAX] x
+/// sigma (steps are gain x `sigma / (2^b / 4)`), then `FINE_GRID` gains inside one coarse
+/// interval either side of the best.
+const COARSE_GRID: usize = 12;
+const FINE_GRID: usize = 8;
+const GAIN_MIN: f32 = 0.15;
+const GAIN_MAX: f32 = 2.5;
 
 #[inline]
 fn splitmix64(mut z: u64) -> u64 {
@@ -251,6 +256,47 @@ impl VectorCode {
     }
 }
 
+/// `floor(ri / step + half)` clamped to `[0, top]`. Clamping first makes the value
+/// non-negative, where truncation is floor: same result as floor-then-clamp for an integer
+/// `top`, but it compiles to a vector convert instead of a libm call per coordinate.
+#[inline]
+fn level_of(ri: f32, inv: f32, half: f32, top: f32) -> f32 {
+    ((ri * inv + half).clamp(0.0, top) as i32) as f32
+}
+
+/// Cosine between `r` and its quantization at `step` (levels centred on zero). Eight
+/// independent accumulators so the loop vectorizes.
+fn quantized_cosine(r: &[f32], step: f32, levels: u32) -> f32 {
+    if step.is_nan() || step <= 0.0 {
+        return -2.0;
+    }
+    let inv = 1.0 / step;
+    let half = levels as f32 / 2.0;
+    let top = (levels - 1) as f32;
+    let centre = top / 2.0;
+    let mut dot = [0.0f32; 8];
+    let mut vv = [0.0f32; 8];
+    let (chunks, tail) = r.as_chunks::<8>();
+    for c in chunks {
+        for j in 0..8 {
+            let v = level_of(c[j], inv, half, top) - centre;
+            dot[j] += c[j] * v;
+            vv[j] += v * v;
+        }
+    }
+    for &ri in tail {
+        let v = level_of(ri, inv, half, top) - centre;
+        dot[0] += ri * v;
+        vv[0] += v * v;
+    }
+    let (d, n): (f32, f32) = (dot.iter().sum(), vv.iter().sum());
+    if n > 0.0 {
+        d / n.sqrt()
+    } else {
+        -1.0
+    }
+}
+
 /// Encode `x` with `bits` bits per rotated coordinate. `None` for vectors the codec does not
 /// take (too short, zero, or non-finite); those stay exact.
 pub fn encode(x: &[f32], seed: u64, bits: u8) -> Option<VectorCode> {
@@ -269,49 +315,57 @@ pub fn encode(x: &[f32], seed: u64, bits: u8) -> Option<VectorCode> {
     let unit: Vec<f32> = x.iter().map(|v| v / norm).collect();
     let r = Rotation::get(seed, p).forward(&unit);
     let levels = 1u32 << bits;
-    let centre = (levels - 1) as f32 / 2.0;
     let mut k = vec![0u32; p];
-    let mut fidelity;
-    if bits == 1 {
+    let fidelity = if bits == 1 {
         for (ki, &ri) in k.iter_mut().zip(&r) {
             *ki = u32::from(ri >= 0.0);
         }
         let dotv: f32 = r.iter().map(|v| v.abs()).sum::<f32>() * 0.5;
-        fidelity = dotv / (0.5 * (p as f32).sqrt());
+        dotv / (0.5 * (p as f32).sqrt())
     } else {
         let sigma = (crate::vector_slab::dot(&r, &r) / p as f32).sqrt();
-        let half = levels as f32 / 2.0;
-        fidelity = -2.0;
-        let mut trial = vec![0u32; p];
-        for g in 0..STEP_GRID {
-            let gain = 0.15 + (2.5 - 0.15) * g as f32 / (STEP_GRID - 1) as f32;
+        // Fit the step: cosine between the rotated unit vector and its quantization, over
+        // gains in [GAIN_MIN, GAIN_MAX] x sigma. A coarse grid finds the basin, a finer grid
+        // around the best coarse point refines it.
+        let gain_step = (GAIN_MAX - GAIN_MIN) / (COARSE_GRID - 1) as f32;
+        let mut best = (-2.0f32, f32::NAN);
+        for g in 0..COARSE_GRID {
+            let gain = GAIN_MIN + gain_step * g as f32;
             let step = sigma * gain / (levels as f32 / 4.0);
-            if step.is_nan() || step <= 0.0 {
-                continue;
-            }
-            let mut dotv = 0.0f32;
-            let mut vv = 0.0f32;
-            for (t, &ri) in trial.iter_mut().zip(&r) {
-                let q = (ri / step + half).floor().clamp(0.0, (levels - 1) as f32);
-                *t = q as u32;
-                let v = q - centre;
-                dotv += ri * v;
-                vv += v * v;
-            }
-            let cos = if vv > 0.0 { dotv / vv.sqrt() } else { -1.0 };
-            if cos > fidelity {
-                fidelity = cos;
-                k.copy_from_slice(&trial);
+            let cos = quantized_cosine(&r, step, levels);
+            if cos > best.0 {
+                best = (cos, step);
             }
         }
-    }
+        if best.1.is_finite() {
+            let centre_step = best.1;
+            let span = sigma * gain_step / (levels as f32 / 4.0);
+            for f in 0..FINE_GRID {
+                let step =
+                    centre_step - span + 2.0 * span * (f + 1) as f32 / (FINE_GRID + 1) as f32;
+                let cos = quantized_cosine(&r, step, levels);
+                if cos > best.0 {
+                    best = (cos, step);
+                }
+            }
+            let inv = 1.0 / best.1;
+            let top = (levels - 1) as f32;
+            for (ki, &ri) in k.iter_mut().zip(&r) {
+                *ki = level_of(ri, inv, levels as f32 / 2.0, top) as u32;
+            }
+        }
+        best.0
+    };
     let pb = p / 8;
     let mut planes = vec![0u8; bits as usize * pb];
-    for (i, &ki) in k.iter().enumerate() {
-        for plane in 0..bits as usize {
-            if (ki >> (bits as usize - 1 - plane)) & 1 == 1 {
-                planes[plane * pb + i / 8] |= 1 << (i % 8);
+    for (plane, out) in planes.chunks_exact_mut(pb).enumerate() {
+        let shift = bits as usize - 1 - plane;
+        for (byte, ks) in out.iter_mut().zip(k.as_chunks::<8>().0) {
+            let mut b = 0u8;
+            for (bit, &ki) in ks.iter().enumerate() {
+                b |= (((ki >> shift) & 1) as u8) << bit;
             }
+            *byte = b;
         }
     }
     Some(VectorCode {
