@@ -280,7 +280,7 @@ class Persister(threading.Thread):
                         continue
                     fh = open(JSONL, "rb")
                 chunk = fh.read(1 << 16)
-                if not chunk:
+                if not chunk and b"\n" not in buf:   # a complete line still pending (failed write) is retried below
                     if fh.tell() > os.path.getsize(JSONL):   # journal was truncated (torn tail dropped)
                         fh.close()
                         fh, buf = None, b""
@@ -320,7 +320,7 @@ class Persister(threading.Thread):
                         # never advance past a failed record: retry with backoff (status shows last_error)
                         n = self.write_failures.get(seq, 0) + 1
                         self.write_failures[seq] = n
-                        time.sleep(min(30.0, 0.5 * (2 ** min(n, 6))))
+                        STOP.wait(min(30.0, 0.5 * (2 ** min(n, 6))))
                         raise
                     self.write_failures.pop(seq, None)
                     buf = buf[nl + 1:]
