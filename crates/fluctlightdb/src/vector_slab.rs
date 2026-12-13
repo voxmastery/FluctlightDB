@@ -75,6 +75,13 @@ pub struct VectorSlab {
     /// Vectors whose length is not `dim` (including empty ones). Never expected from the
     /// write path, which embeds with one model; kept so nothing is ever silently dropped.
     odd: HashMap<Uuid, Vec<f32>>,
+    /// Optional 1-bit sign sketch of every slab row under the store's FLCT5 rotation
+    /// (`sketch_words` u64 words per row, parallel to `ids`): the popcount shortlist lane of
+    /// [`crate::index::semantic::semantic_top_k`]. Derived from the rows, never serialised,
+    /// and only switched on for stores large enough to benefit.
+    sketch_seed: Option<u64>,
+    sketch_words: usize,
+    sketches: Vec<u64>,
 }
 
 impl VectorSlab {
@@ -132,10 +139,17 @@ impl VectorSlab {
         }
         self.odd.remove(&id);
         let n = norm(&vector);
+        let sketch = self
+            .sketch_seed
+            .map(|seed| crate::flp::vq::sign_words(&vector, seed));
         if let Some(&slot) = self.slots.get(&id) {
             let slot = slot as usize;
             self.data[slot * self.dim..(slot + 1) * self.dim].copy_from_slice(&vector);
             self.norms[slot] = n;
+            if let Some(words) = sketch {
+                let w = self.sketch_words;
+                self.sketches[slot * w..(slot + 1) * w].copy_from_slice(&words);
+            }
             return;
         }
         let slot = self.ids.len();
@@ -143,6 +157,40 @@ impl VectorSlab {
         self.norms.push(n);
         self.ids.push(id);
         self.slots.insert(id, slot as u32);
+        if let Some(words) = sketch {
+            self.sketch_words = words.len();
+            self.sketches.extend_from_slice(&words);
+        }
+    }
+
+    /// Keep a sign sketch of every slab row under `seed` from now on (computes the missing
+    /// ones). A different seed recomputes them all.
+    pub fn enable_sketches(&mut self, seed: u64) {
+        if self.sketch_seed == Some(seed) {
+            return;
+        }
+        self.sketch_seed = Some(seed);
+        self.sketches.clear();
+        self.sketch_words = crate::flp::vq::padded_dim(self.dim.max(1)) / 64;
+        for slot in 0..self.ids.len() {
+            let words = crate::flp::vq::sign_words(self.row(slot), seed);
+            self.sketches.extend_from_slice(&words);
+        }
+    }
+
+    /// The sketch seed and the row-major sketch words, when sketches are on.
+    pub fn sketches(&self) -> Option<(u64, usize, &[u64])> {
+        let seed = self.sketch_seed?;
+        (self.sketches.len() == self.ids.len() * self.sketch_words).then_some((
+            seed,
+            self.sketch_words,
+            self.sketches.as_slice(),
+        ))
+    }
+
+    /// Row `slot` as `(id, row, norm)`.
+    pub fn row_at(&self, slot: usize) -> (&Uuid, &[f32], f32) {
+        (&self.ids[slot], self.row(slot), self.norms[slot])
     }
 
     pub fn remove(&mut self, id: &Uuid) -> Option<Vec<f32>> {
@@ -158,6 +206,8 @@ impl VectorSlab {
         let dim = self.dim;
         let removed = self.row(slot).to_vec();
         let last = self.ids.len() - 1;
+        let w = self.sketch_words;
+        let sketched = self.sketch_seed.is_some() && self.sketches.len() == self.ids.len() * w;
         if slot != last {
             self.data
                 .copy_within(last * dim..(last + 1) * dim, slot * dim);
@@ -165,10 +215,17 @@ impl VectorSlab {
             let moved = self.ids[last];
             self.ids[slot] = moved;
             self.slots.insert(moved, slot as u32);
+            if sketched {
+                self.sketches
+                    .copy_within(last * w..(last + 1) * w, slot * w);
+            }
         }
         self.data.truncate(last * dim);
         self.norms.truncate(last);
         self.ids.truncate(last);
+        if sketched {
+            self.sketches.truncate(last * w);
+        }
         if self.ids.is_empty() && self.odd.is_empty() {
             // Let an emptied field adopt a new dimension, as the old map effectively did.
             self.dim = 0;

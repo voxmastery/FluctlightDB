@@ -33,9 +33,92 @@ fn cosine_with_norms(a: &[f32], a_norm: f32, b: &[f32], b_norm: f32) -> f32 {
 /// an arbitrarily ordered set. Both are fixed here; rank order is now part of the
 /// contract, because callers truncate to a cap and must drop the *weakest* candidates.
 pub fn semantic_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) -> Vec<Uuid> {
+    let slab = &semantic.engram_vectors;
+    let min = crate::flp::vq::shortlist_min();
+    let shortlist = (min > 0 && slab.len() >= min && k > 0)
+        .then(|| (k * crate::flp::vq::SHORTLIST_FACTOR).max(crate::flp::vq::SHORTLIST_FLOOR));
+    semantic_top_k_with(semantic, cue_vector, k, shortlist)
+}
+
+/// [`semantic_top_k`] with an explicit lane: `None` scans every row exactly; `Some(s)` (when
+/// the slab keeps sign sketches) ranks rows by Hamming distance between their 1-bit sketch
+/// and the cue's, then rescores the `s` nearest with the exact cosine. Same contract either
+/// way: rank order, ties on id, the `MIN_SIM` floor, odd-length rows scanned exactly.
+pub fn semantic_top_k_with(
+    semantic: &SemanticField,
+    cue_vector: &[f32],
+    k: usize,
+    shortlist: Option<usize>,
+) -> Vec<Uuid> {
     if cue_vector.is_empty() || k == 0 {
         return Vec::new();
     }
+    let slab = &semantic.engram_vectors;
+    if let (Some(s), Some((seed, words, sketches))) = (shortlist, slab.sketches()) {
+        if slab.dim() == cue_vector.len() && words > 0 && s < sketches.len() / words {
+            return shortlist_top_k(semantic, cue_vector, k, s, seed, words, sketches);
+        }
+    }
+    exact_top_k(semantic, cue_vector, k)
+}
+
+fn shortlist_top_k(
+    semantic: &SemanticField,
+    cue_vector: &[f32],
+    k: usize,
+    s: usize,
+    seed: u64,
+    words: usize,
+    sketches: &[u64],
+) -> Vec<Uuid> {
+    let cue_norm = norm(cue_vector);
+    if cue_norm <= 0.0 {
+        return Vec::new();
+    }
+    let slab = &semantic.engram_vectors;
+    let cue_sketch = crate::flp::vq::sign_words(cue_vector, seed);
+    let rows = sketches.len() / words;
+    let mut dist: Vec<(u32, u32)> = Vec::with_capacity(rows);
+    for (slot, row) in sketches.chunks_exact(words).enumerate() {
+        let mut d = 0u32;
+        for (a, b) in row.iter().zip(&cue_sketch) {
+            d += (a ^ b).count_ones();
+        }
+        dist.push((d, slot as u32));
+    }
+    if dist.len() > s {
+        dist.select_nth_unstable(s - 1);
+        dist.truncate(s);
+    }
+    let mut scored: Vec<(f32, Uuid)> = Vec::with_capacity(dist.len());
+    for &(_, slot) in &dist {
+        let (id, row, row_norm) = slab.row_at(slot as usize);
+        let sim = cosine_with_norms(cue_vector, cue_norm, row, row_norm);
+        if sim >= MIN_SIM {
+            scored.push((sim, *id));
+        }
+    }
+    for (id, row) in slab.odd_rows() {
+        let sim = cosine_with_norms(cue_vector, cue_norm, row, norm(row));
+        if sim >= MIN_SIM {
+            scored.push((sim, *id));
+        }
+    }
+    rank(scored, k)
+}
+
+fn rank(mut scored: Vec<(f32, Uuid)>, k: usize) -> Vec<Uuid> {
+    let by_rank =
+        |a: &(f32, Uuid), b: &(f32, Uuid)| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1));
+    if scored.len() > k {
+        scored.select_nth_unstable_by(k - 1, by_rank);
+        scored.truncate(k);
+    }
+    scored.sort_by(by_rank);
+    scored.into_iter().map(|(_, id)| id).collect()
+}
+
+fn exact_top_k(semantic: &SemanticField, cue_vector: &[f32], k: usize) -> Vec<Uuid> {
     // This is the exact semantic candidate lane for stores up to `EXACT_VECTOR_SCAN_MAX`,
     // so it runs once per vector recall: the cue norm is computed once, and each stored
     // vector is read in a single pass (dot and norm together).

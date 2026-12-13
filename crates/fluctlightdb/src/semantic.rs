@@ -55,7 +55,17 @@ impl SemanticField {
         let ec = project_to_ec_neurons(&vector, life_id, engram_id, codec);
         self.engram_vectors.insert(engram_id, vector);
         self.ec_semantic_neurons.insert(engram_id, ec.clone());
+        self.maintain_sketches(life_id);
         ec
+    }
+
+    /// Switch on the sign-sketch shortlist lane once the slab is large enough for it.
+    pub fn maintain_sketches(&mut self, life_id: Uuid) {
+        let min = crate::flp::vq::shortlist_min();
+        if min > 0 && self.engram_vectors.len() >= min && self.engram_vectors.sketches().is_none() {
+            self.engram_vectors
+                .enable_sketches(crate::flp::vq::seed_for_life(life_id));
+        }
     }
 
     /// Project a cue vector onto EC neurons under `cue_id`'s hyperplanes.

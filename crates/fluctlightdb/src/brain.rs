@@ -2130,6 +2130,8 @@ impl FluctlightBrain {
             hippocampus.rebuild_rag_index();
         }
         let vector_codes = crate::flp::vq::VectorCodes::for_life(life.life_id);
+        let mut semantic = semantic;
+        semantic.maintain_sketches(life.life_id);
         Self {
             wal_seq,
             life,

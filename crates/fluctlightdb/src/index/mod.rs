@@ -18,6 +18,8 @@ use lexical::LexicalIndex;
 use semantic::{semantic_similarities_for, semantic_top_k};
 use sidecar::SidecarIndex;
 
+pub use semantic::semantic_top_k_with;
+
 pub const DEFAULT_CANDIDATE_CAP: usize = 128;
 /// Absolute ceiling for caller-supplied candidate caps (memory safety valve).
 pub const MAX_CANDIDATE_CAP: usize = 4096;
