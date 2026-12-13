@@ -387,6 +387,25 @@ pub struct LegacyBrainGraphDisk {
     pub synapse_index: HashMap<(u64, u64), usize>,
 }
 
+impl BrainGraph {
+    /// A graph from its persisted parts, with every derived index marked stale (rebuilt on
+    /// first use), exactly like a graph read back from a bincode segment.
+    pub(crate) fn from_parts(
+        synapses: Vec<Synapse>,
+        neuron_regions: HashMap<NeuronId, Region>,
+    ) -> Self {
+        BrainGraph {
+            synapses,
+            neuron_regions,
+            synapse_index: HashMap::new(),
+            pair_index_ready: false,
+            adjacency: HashMap::new(),
+            adjacency_ready: false,
+            has_inhibitory: false,
+        }
+    }
+}
+
 impl From<LegacyBrainGraphDisk> for BrainGraph {
     fn from(legacy: LegacyBrainGraphDisk) -> Self {
         // The persisted pair index is dropped and re-derived: it is a pure function of

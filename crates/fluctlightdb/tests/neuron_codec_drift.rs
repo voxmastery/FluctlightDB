@@ -20,7 +20,15 @@ use fluctlightdb::FluctlightBrain;
 
 const DRIFT: u64 = 0xDEAD_BEEF_CAFE_F00D;
 
+/// Drift and legacy codecs are properties of stores written by older binaries, which wrote
+/// v4 segments: republish the checkpoint in that layout so the tests can edit it in place.
+fn republish_as_v4(dir: &Path) {
+    let brain = fluctlightdb::manifest::load_v4_dir(dir).unwrap();
+    fluctlightdb::manifest::save_dir_as(&brain, dir, 4).unwrap();
+}
+
 fn corrupt_persisted_neuron_ids(dir: &Path) {
+    republish_as_v4(dir);
     // Somnus/v4 checkpoints publish under generations/<CURRENT>/ — resolve that dir.
     let dir = fluctlightdb::manifest::active_generation_dir(dir).unwrap();
     // life.seg — the known-answer probes. In real drift these were written by the OLD hash
@@ -211,6 +219,7 @@ fn partial_drain_must_not_flip_codec_and_reload_requeues() {
         brain.checkpoint().unwrap();
     }
     // Force the brain into "legacy codec, full queue" the same way a real legacy load does.
+    republish_as_v4(&path);
     {
         let gen = fluctlightdb::manifest::active_generation_dir(&path).unwrap();
         let mut life = fluctlightdb::life::read_life_segment(&gen).unwrap();
@@ -273,6 +282,7 @@ fn engram_written_mid_migration_is_not_stranded() {
         }
         brain.checkpoint().unwrap();
     }
+    republish_as_v4(&path);
     {
         let gen = fluctlightdb::manifest::active_generation_dir(&path).unwrap();
         let mut life = fluctlightdb::life::read_life_segment(&gen).unwrap();

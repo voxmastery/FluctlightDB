@@ -42,6 +42,7 @@ pub mod eligibility;
 pub mod engram;
 pub mod error;
 pub mod fabric_runtime;
+pub mod flp;
 pub mod forgetting;
 pub mod fovea;
 pub mod global_workspace;

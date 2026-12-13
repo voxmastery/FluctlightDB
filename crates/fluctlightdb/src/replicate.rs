@@ -107,11 +107,7 @@ impl CheckpointTransfer {
             .map_err(|error| Error::Serde(error.to_string()))?;
         validate_manifest_identity(&manifest, &identity)?;
 
-        let mut names = manifest
-            .segments
-            .iter()
-            .map(|name| format!("{name}.seg"))
-            .collect::<Vec<_>>();
+        let mut names = manifest.checkpoint_files();
         names.push("manifest.json".into());
         names.sort();
         names.dedup();
@@ -236,8 +232,7 @@ impl ReplicaStore {
         }
         let manifest =
             manifest.ok_or_else(|| Error::Store("checkpoint transfer lacks manifest".into()))?;
-        for segment in &manifest.segments {
-            let expected = format!("{segment}.seg");
+        for expected in manifest.checkpoint_files() {
             if !transfer.files.iter().any(|file| file.name == expected) {
                 return Err(Error::Store(format!(
                     "checkpoint transfer lacks manifest file {expected}"

@@ -1,5 +1,5 @@
 //! A v4 brain written by the original segment code must keep loading, recalling and
-//! replaying exactly as it did, and must upgrade to the compact layout on its next checkpoint
+//! replaying exactly as it did, and must upgrade to the v5 pack (FLCT5) on its next checkpoint
 //! without losing anything. Fixture: `tests/fixtures/legacy_v4_main_08c15b7f` (see README).
 
 use std::path::{Path, PathBuf};
@@ -76,9 +76,10 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
     copy_dir(&fixture().join("brain"), &store);
     let old_manifest = manifest(&store);
     assert!(old_manifest.get("graph_omits_pair_index").is_none());
-    let old_semantic_bytes = std::fs::metadata(current_generation(&store).join("semantic.seg"))
+    let old_generation_bytes: u64 = std::fs::read_dir(current_generation(&store))
         .unwrap()
-        .len();
+        .map(|e| e.unwrap().metadata().unwrap().len())
+        .sum();
 
     let mut brain = FluctlightBrain::open(&store).unwrap();
 
@@ -140,15 +141,22 @@ fn legacy_v4_store_loads_recalls_and_upgrades() {
     brain.checkpoint().unwrap();
     drop(brain);
 
+    // The upgrade checkpoint is a single v5 pack.
     let m = manifest(&store);
-    assert_eq!(m["graph_omits_pair_index"], true);
-    assert_eq!(m["semantic_vectors_in_hippocampus"], true);
-    let new_semantic_bytes = std::fs::metadata(current_generation(&store).join("semantic.seg"))
+    assert_eq!(m["format_version"], 5);
+    assert_eq!(m["pack"]["file"], "brain.flp");
+    let mut files: Vec<String> = std::fs::read_dir(current_generation(&store))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["brain.flp", "manifest.json"]);
+    let pack_bytes = std::fs::metadata(current_generation(&store).join("brain.flp"))
         .unwrap()
         .len();
     assert!(
-        new_semantic_bytes < old_semantic_bytes,
-        "semantic.seg should shed the duplicated vectors: {new_semantic_bytes} >= {old_semantic_bytes}"
+        pack_bytes < old_generation_bytes,
+        "v5 pack {pack_bytes} >= v4 generation {old_generation_bytes}"
     );
 
     let brain = FluctlightBrain::open(&store).unwrap();

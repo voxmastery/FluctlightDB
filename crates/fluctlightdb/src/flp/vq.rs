@@ -1,0 +1,513 @@
+//! Progressive bit-plane engram vector code (the FLCT5 vector lane).
+//!
+//! A vector `x` is stored as its exact L2 norm plus a `b`-bit code of its direction:
+//!
+//! 1. **Rotate.** `x / |x|` is zero-padded to `p = ceil(d / 64) * 64` and pushed through a
+//!    per-store seeded rotation: `ROUNDS` times (random sign flip, block-wise normalised fast
+//!    Walsh-Hadamard transform, random permutation). It is orthonormal, costs
+//!    `O(p log p)`, needs no trained codebook, and spreads every input coordinate over all
+//!    outputs so each rotated coordinate is close to `N(0, 1/p)`.
+//! 2. **Quantise.** One symmetric uniform `b`-bit scalar quantiser per vector (`2^b` levels
+//!    at `(k - (2^b - 1) / 2) * step`); the step is picked per vector to maximise the cosine
+//!    between the rotated direction and its reconstruction. Only the integer levels are kept:
+//!    the step cancels when the reconstruction is renormalised, so it is not stored.
+//! 3. **Bit-planes.** The `b` bits of every level are stored as `b` planes of `p` bits, most
+//!    significant first. Plane 0 is the sign of the rotated coordinate, so the first `p / 8`
+//!    bytes of a code are a 1-bit sketch (XOR + popcount Hamming shortlist), and any prefix
+//!    of `m` planes decodes as an `m`-bit quantiser of the same vector. Precision can be
+//!    trimmed later by dropping trailing planes, without re-encoding.
+//!
+//! `fidelity` is the cosine between the rotated direction and its `b`-bit reconstruction
+//! (a RaBitQ-style correction scalar: an inner product read off the code, divided by
+//! `fidelity`, is an unbiased estimate of the true one).
+//!
+//! The codec is deterministic: the same input and seed give the same bytes on every platform
+//! (fixed-order f32 arithmetic, no FMA contraction), and decoding is a pure function of the
+//! code. A brain stores the *decoded* vector at ingest, so what it recalls with before a
+//! checkpoint is bit-identical to what it recalls with after reopening.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use uuid::Uuid;
+
+/// Rotation rounds. Two rounds of (sign flip, block FWHT, permutation) mix 768-d inputs
+/// across all three 256-wide blocks.
+const ROUNDS: usize = 2;
+/// Vectors shorter than this keep exact f32 (toy dimensions gain nothing and lose meaning).
+pub const MIN_CODED_DIM: usize = 64;
+/// Default bits per rotated coordinate for new vectors (see the Step 2 ablation).
+pub const DEFAULT_BITS: u8 = 8;
+const SEED_DOMAIN: u64 = 0x464C_4354_3556_5131; // "FLCT5VQ1"
+/// Step candidates searched per vector, as multiples of `sigma / (2^b / 4)`.
+const STEP_GRID: usize = 40;
+
+#[inline]
+fn splitmix64(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// The per-store rotation seed: a pure function of the brain's life id.
+pub fn seed_for_life(life_id: Uuid) -> u64 {
+    let (hi, lo) = life_id.as_u64_pair();
+    splitmix64(splitmix64(SEED_DOMAIN ^ hi) ^ lo)
+}
+
+/// Padded width for an input dimension.
+pub fn padded_dim(d: usize) -> usize {
+    d.div_ceil(64) * 64
+}
+
+pub struct Rotation {
+    p: usize,
+    block: usize,
+    signs: Vec<Vec<bool>>,
+    perms: Vec<Vec<u32>>,
+}
+
+impl Rotation {
+    fn new(seed: u64, p: usize) -> Self {
+        debug_assert!(p > 0 && p.is_multiple_of(64));
+        let block = 1usize << p.trailing_zeros();
+        let mut state = seed;
+        let mut next = || {
+            state = splitmix64(state);
+            state
+        };
+        let mut signs = Vec::with_capacity(ROUNDS);
+        let mut perms = Vec::with_capacity(ROUNDS);
+        for _ in 0..ROUNDS {
+            let mut s = Vec::with_capacity(p);
+            while s.len() < p {
+                let bits = next();
+                for j in 0..64 {
+                    if s.len() < p {
+                        s.push((bits >> j) & 1 == 1);
+                    }
+                }
+            }
+            let mut perm: Vec<u32> = (0..p as u32).collect();
+            for i in (1..p).rev() {
+                let j = (next() % (i as u64 + 1)) as usize;
+                perm.swap(i, j);
+            }
+            signs.push(s);
+            perms.push(perm);
+        }
+        Self {
+            p,
+            block,
+            signs,
+            perms,
+        }
+    }
+
+    /// Shared, cached rotation for `(seed, p)`.
+    pub fn get(seed: u64, p: usize) -> Arc<Rotation> {
+        type Cache = Mutex<HashMap<(u64, usize), Arc<Rotation>>>;
+        static CACHE: OnceLock<Cache> = OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.len() > 64 {
+            guard.clear();
+        }
+        guard
+            .entry((seed, p))
+            .or_insert_with(|| Arc::new(Rotation::new(seed, p)))
+            .clone()
+    }
+
+    fn fwht_blocks(&self, y: &mut [f32]) {
+        let scale = 1.0 / (self.block as f32).sqrt();
+        for blk in y.chunks_exact_mut(self.block) {
+            let mut h = 1;
+            while h < blk.len() {
+                for i in (0..blk.len()).step_by(h * 2) {
+                    for j in i..i + h {
+                        let a = blk[j];
+                        let b = blk[j + h];
+                        blk[j] = a + b;
+                        blk[j + h] = a - b;
+                    }
+                }
+                h *= 2;
+            }
+            for v in blk.iter_mut() {
+                *v *= scale;
+            }
+        }
+    }
+
+    /// Rotate `x` (length `<= p`, zero-padded) into the code domain.
+    pub fn forward(&self, x: &[f32]) -> Vec<f32> {
+        let mut y = vec![0.0f32; self.p];
+        y[..x.len()].copy_from_slice(x);
+        let mut tmp = vec![0.0f32; self.p];
+        for r in 0..ROUNDS {
+            for (v, &s) in y.iter_mut().zip(&self.signs[r]) {
+                if s {
+                    *v = -*v;
+                }
+            }
+            self.fwht_blocks(&mut y);
+            for (i, &src) in self.perms[r].iter().enumerate() {
+                tmp[i] = y[src as usize];
+            }
+            std::mem::swap(&mut y, &mut tmp);
+        }
+        y
+    }
+
+    /// Inverse of [`Self::forward`], truncated to the first `d` coordinates.
+    pub fn inverse(&self, y: &[f32], d: usize) -> Vec<f32> {
+        let mut x = y.to_vec();
+        let mut tmp = vec![0.0f32; self.p];
+        for r in (0..ROUNDS).rev() {
+            for (i, &src) in self.perms[r].iter().enumerate() {
+                tmp[src as usize] = x[i];
+            }
+            std::mem::swap(&mut x, &mut tmp);
+            self.fwht_blocks(&mut x);
+            for (v, &s) in x.iter_mut().zip(&self.signs[r]) {
+                if s {
+                    *v = -*v;
+                }
+            }
+        }
+        x.truncate(d);
+        x
+    }
+}
+
+/// One coded vector. `planes` holds `bits` planes of `padded_dim(dim)` bits each, most
+/// significant plane first, bit `i` of a plane at `byte i / 8, bit i % 8`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VectorCode {
+    pub dim: u32,
+    pub bits: u8,
+    pub norm: f32,
+    pub fidelity: f32,
+    pub planes: Vec<u8>,
+}
+
+impl VectorCode {
+    pub fn plane_bytes(&self) -> usize {
+        padded_dim(self.dim as usize) / 8
+    }
+
+    /// The 1-bit sign sketch (plane 0).
+    pub fn sign_plane(&self) -> &[u8] {
+        &self.planes[..self.plane_bytes()]
+    }
+
+    /// Integer level of rotated coordinate `i` using the first `m` planes.
+    #[inline]
+    fn level(&self, i: usize, m: u8) -> u32 {
+        let pb = self.plane_bytes();
+        let mut k = 0u32;
+        for plane in 0..m as usize {
+            let bit = (self.planes[plane * pb + i / 8] >> (i % 8)) & 1;
+            k = (k << 1) | u32::from(bit);
+        }
+        k
+    }
+
+    /// Decode with all planes.
+    pub fn decode(&self, seed: u64) -> Vec<f32> {
+        self.decode_planes(seed, self.bits)
+    }
+
+    /// Decode with only the first `m` planes (an `m`-bit view of the same vector).
+    pub fn decode_planes(&self, seed: u64, m: u8) -> Vec<f32> {
+        let d = self.dim as usize;
+        let p = padded_dim(d);
+        let m = m.clamp(1, self.bits);
+        let centre = ((1u32 << m) - 1) as f32 / 2.0;
+        let mut v: Vec<f32> = (0..p).map(|i| self.level(i, m) as f32 - centre).collect();
+        let n = crate::vector_slab::norm(&v);
+        if n > 0.0 {
+            for x in &mut v {
+                *x /= n;
+            }
+        }
+        let rot = Rotation::get(seed, p);
+        let mut out = rot.inverse(&v, d);
+        for x in &mut out {
+            *x *= self.norm;
+        }
+        out
+    }
+
+    /// Drop trailing planes, keeping `m` bits per coordinate (consolidation-tiered precision).
+    pub fn truncated(&self, m: u8) -> VectorCode {
+        let m = m.clamp(1, self.bits);
+        let mut out = self.clone();
+        out.bits = m;
+        out.planes.truncate(m as usize * self.plane_bytes());
+        out
+    }
+}
+
+/// Encode `x` with `bits` bits per rotated coordinate. `None` for vectors the codec does not
+/// take (too short, zero, or non-finite); those stay exact.
+pub fn encode(x: &[f32], seed: u64, bits: u8) -> Option<VectorCode> {
+    let d = x.len();
+    if !(1..=8).contains(&bits) || d < MIN_CODED_DIM || d > u32::MAX as usize {
+        return None;
+    }
+    if x.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let norm = crate::vector_slab::norm(x);
+    if !(norm > 0.0 && norm.is_finite()) {
+        return None;
+    }
+    let p = padded_dim(d);
+    let unit: Vec<f32> = x.iter().map(|v| v / norm).collect();
+    let r = Rotation::get(seed, p).forward(&unit);
+    let levels = 1u32 << bits;
+    let centre = (levels - 1) as f32 / 2.0;
+    let mut k = vec![0u32; p];
+    let mut fidelity;
+    if bits == 1 {
+        for (ki, &ri) in k.iter_mut().zip(&r) {
+            *ki = u32::from(ri >= 0.0);
+        }
+        let dotv: f32 = r.iter().map(|v| v.abs()).sum::<f32>() * 0.5;
+        fidelity = dotv / (0.5 * (p as f32).sqrt());
+    } else {
+        let sigma = (crate::vector_slab::dot(&r, &r) / p as f32).sqrt();
+        let half = levels as f32 / 2.0;
+        fidelity = -2.0;
+        let mut trial = vec![0u32; p];
+        for g in 0..STEP_GRID {
+            let gain = 0.15 + (2.5 - 0.15) * g as f32 / (STEP_GRID - 1) as f32;
+            let step = sigma * gain / (levels as f32 / 4.0);
+            if step.is_nan() || step <= 0.0 {
+                continue;
+            }
+            let mut dotv = 0.0f32;
+            let mut vv = 0.0f32;
+            for (t, &ri) in trial.iter_mut().zip(&r) {
+                let q = (ri / step + half).floor().clamp(0.0, (levels - 1) as f32);
+                *t = q as u32;
+                let v = q - centre;
+                dotv += ri * v;
+                vv += v * v;
+            }
+            let cos = if vv > 0.0 { dotv / vv.sqrt() } else { -1.0 };
+            if cos > fidelity {
+                fidelity = cos;
+                k.copy_from_slice(&trial);
+            }
+        }
+    }
+    let pb = p / 8;
+    let mut planes = vec![0u8; bits as usize * pb];
+    for (i, &ki) in k.iter().enumerate() {
+        for plane in 0..bits as usize {
+            if (ki >> (bits as usize - 1 - plane)) & 1 == 1 {
+                planes[plane * pb + i / 8] |= 1 << (i % 8);
+            }
+        }
+    }
+    Some(VectorCode {
+        dim: d as u32,
+        bits,
+        norm,
+        fidelity: fidelity.clamp(0.0, 1.0),
+        planes,
+    })
+}
+
+/// Bits per coordinate for new vectors: `FLUCTLIGHT_VECTOR_BITS` (1..=8), or `0` when the
+/// vector code is switched off (`FLUCTLIGHT_VECTOR_CODE=off`), which keeps exact f32.
+pub fn bits_from_env() -> u8 {
+    if let Ok(v) = std::env::var("FLUCTLIGHT_VECTOR_CODE") {
+        if matches!(
+            v.to_ascii_lowercase().as_str(),
+            "off" | "0" | "f32" | "exact"
+        ) {
+            return 0;
+        }
+    }
+    std::env::var("FLUCTLIGHT_VECTOR_BITS")
+        .ok()
+        .and_then(|v| v.parse::<u8>().ok())
+        .filter(|b| (1..=8).contains(b))
+        .unwrap_or(DEFAULT_BITS)
+}
+
+/// Codes of the vectors a brain ingested through the vector code, by engram id.
+///
+/// Runtime state next to the decoded vectors the brain recalls with: the pack writes these
+/// bytes instead of re-encoding (re-encoding a decoded vector is not bit-stable), and only
+/// when the decoded code still equals the engram's vector.
+#[derive(Default, Clone)]
+pub struct VectorCodes {
+    pub seed: Option<u64>,
+    pub bits: u8,
+    pub by_engram: HashMap<Uuid, VectorCode>,
+}
+
+impl VectorCodes {
+    pub fn for_life(life_id: Uuid) -> Self {
+        Self {
+            seed: Some(seed_for_life(life_id)),
+            bits: bits_from_env(),
+            by_engram: HashMap::new(),
+        }
+    }
+
+    /// Replace `vector` by its decoded code; returns the code to keep for the engram.
+    pub fn quantize(&self, vector: &mut Vec<f32>) -> Option<VectorCode> {
+        let seed = self.seed?;
+        if self.bits == 0 {
+            return None;
+        }
+        let code = encode(vector, seed, self.bits)?;
+        *vector = code.decode(seed);
+        Some(code)
+    }
+}
+
+/// Hamming distance between two equal-length sign planes.
+#[inline]
+pub fn hamming(a: &[u8], b: &[u8]) -> u32 {
+    let mut d = 0u32;
+    let (ca, ra) = a.as_chunks::<8>();
+    let (cb, rb) = b.as_chunks::<8>();
+    for (x, y) in ca.iter().zip(cb) {
+        d += (u64::from_le_bytes(*x) ^ u64::from_le_bytes(*y)).count_ones();
+    }
+    for (x, y) in ra.iter().zip(rb) {
+        d += (x ^ y).count_ones();
+    }
+    d
+}
+
+/// Sign plane of an arbitrary (cue) vector under the same rotation.
+pub fn sign_sketch(x: &[f32], seed: u64) -> Vec<u8> {
+    let p = padded_dim(x.len());
+    let r = Rotation::get(seed, p).forward(x);
+    let mut out = vec![0u8; p / 8];
+    for (i, &v) in r.iter().enumerate() {
+        if v >= 0.0 {
+            out[i / 8] |= 1 << (i % 8);
+        }
+    }
+    out
+}
+
+/// Sign sketch of `x` as little-endian u64 words (`padded_dim / 64` of them).
+pub fn sign_words(x: &[f32], seed: u64) -> Vec<u64> {
+    let p = padded_dim(x.len().max(1));
+    let r = Rotation::get(seed, p).forward(x);
+    let mut out = vec![0u64; p / 64];
+    for (i, &v) in r.iter().enumerate() {
+        if v >= 0.0 {
+            out[i / 64] |= 1 << (i % 64);
+        }
+    }
+    out
+}
+
+/// Minimum slab size for the sign-sketch shortlist (`FLUCTLIGHT_SIGN_SHORTLIST_MIN`, 0 = off).
+pub fn shortlist_min() -> usize {
+    static MIN: OnceLock<usize> = OnceLock::new();
+    *MIN.get_or_init(|| {
+        std::env::var("FLUCTLIGHT_SIGN_SHORTLIST_MIN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(DEFAULT_SHORTLIST_MIN)
+    })
+}
+
+/// Slab size from which the exact scan is replaced by sketch shortlist + exact rescore.
+pub const DEFAULT_SHORTLIST_MIN: usize = 16_384;
+/// Rescored candidates per requested result (and at least [`SHORTLIST_FLOOR`]).
+pub const SHORTLIST_FACTOR: usize = 8;
+pub const SHORTLIST_FLOOR: usize = 1024;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vector(seed: u64, d: usize) -> Vec<f32> {
+        let mut s = seed;
+        (0..d)
+            .map(|_| {
+                s = splitmix64(s);
+                (s >> 40) as f32 / (1u64 << 24) as f32 - 0.5
+            })
+            .collect()
+    }
+
+    fn cos(a: &[f32], b: &[f32]) -> f32 {
+        crate::semantic::cosine_similarity(a, b)
+    }
+
+    #[test]
+    fn rotation_is_orthonormal_and_invertible() {
+        for d in [64usize, 100, 384, 768, 1536] {
+            let x = vector(d as u64, d);
+            let rot = Rotation::get(9, padded_dim(d));
+            let y = rot.forward(&x);
+            let back = rot.inverse(&y, d);
+            let n0 = crate::vector_slab::norm(&x);
+            let n1 = crate::vector_slab::norm(&y);
+            assert!((n0 - n1).abs() < 1e-4 * n0, "norm changed for d={d}");
+            for (a, b) in x.iter().zip(&back) {
+                assert!((a - b).abs() < 1e-5, "d={d}");
+            }
+        }
+    }
+
+    #[test]
+    fn code_is_deterministic_and_decodes_close() {
+        let x = vector(1, 768);
+        let a = encode(&x, 42, 8).unwrap();
+        let b = encode(&x, 42, 8).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.planes.len(), 8 * 96);
+        let y = a.decode(42);
+        assert_eq!(y, b.decode(42));
+        assert!(cos(&x, &y) > 0.999, "{}", cos(&x, &y));
+        assert!((crate::vector_slab::norm(&y) - a.norm).abs() < 1e-3 * a.norm);
+        // Fewer planes: still the same direction, coarser.
+        let c4 = cos(&x, &a.decode_planes(42, 4));
+        let c1 = cos(&x, &a.decode_planes(42, 1));
+        assert!(c4 > 0.97 && c1 > 0.7 && c4 > c1, "{c4} {c1}");
+        assert_eq!(a.truncated(4).decode(42), a.decode_planes(42, 4));
+    }
+
+    #[test]
+    fn sign_plane_matches_cue_sketch() {
+        let x = vector(3, 768);
+        let code = encode(&x, 7, 6).unwrap();
+        let sketch = sign_sketch(&x, 7);
+        // Ties at exactly zero aside, plane 0 is the sign of the rotated coordinate.
+        assert!(hamming(code.sign_plane(), &sketch) <= 2);
+        assert_eq!(hamming(&sketch, &sketch), 0);
+    }
+
+    #[test]
+    fn small_zero_and_non_finite_vectors_stay_exact() {
+        assert!(encode(&[1.0, 0.0, 0.0], 1, 8).is_none());
+        assert!(encode(&vec![0.0; 128], 1, 8).is_none());
+        let mut v = vector(5, 128);
+        v[3] = f32::NAN;
+        assert!(encode(&v, 1, 8).is_none());
+    }
+
+    #[test]
+    fn seeds_differ_per_life() {
+        assert_ne!(
+            seed_for_life(Uuid::from_u128(1)),
+            seed_for_life(Uuid::from_u128(2))
+        );
+    }
+}

@@ -150,6 +150,11 @@ pub struct FluctlightBrain {
     /// shared process-wide, so opening a second brain silently retuned the first.
     #[serde(skip)]
     pub(crate) tuning: crate::config::RecallTuning,
+    /// Bit-plane codes of the vectors this brain ingested (FLCT5 vector lane). The brain
+    /// recalls with the decoded vectors; the pack writes these codes. Runtime state: a v5
+    /// pack restores it, anything else starts empty (vectors then stay exact f32).
+    #[serde(skip)]
+    pub(crate) vector_codes: crate::flp::vq::VectorCodes,
 }
 
 pub(crate) enum BrainStoreLock {
@@ -215,7 +220,9 @@ impl FluctlightBrain {
             chorus: crate::chorus_runtime::new_chorus_field(),
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
+            vector_codes: crate::flp::vq::VectorCodes::default(),
         };
+        brain.vector_codes = crate::flp::vq::VectorCodes::for_life(brain.life.life_id);
         brain.development.on_tick();
         brain.prefrontal.unlocked = brain.development.pfc_unlocked();
         brain
@@ -448,6 +455,16 @@ impl FluctlightBrain {
             }
         }
 
+        // FLCT5 vector lane: the brain experiences the decoded bit-plane code of the vector,
+        // so everything derived from it (EC projection, recall, the sidecar) is identical
+        // before and after a checkpoint round-trip. WAL replay re-runs this on the original
+        // vector and gets the same code.
+        let mut episode = episode;
+        let vector_code = episode
+            .semantic_vector
+            .as_mut()
+            .and_then(|v| self.vector_codes.quantize(v));
+
         let salience =
             (episode.salience_hint + self.amygdala.weight_for(Uuid::nil())).clamp(0.0, 1.0);
 
@@ -502,6 +519,9 @@ impl FluctlightBrain {
                 engram.ec_neurons.extend(ec_sem);
             }
             self.amygdala.tag(engram_id, salience);
+            if let Some(code) = vector_code {
+                self.vector_codes.by_engram.insert(engram_id, code);
+            }
             self.hippocampus.encode(engram);
             let vector_for_index = episode.semantic_vector.clone();
             self.index_engram(engram_id, &episode.content, vector_for_index.as_deref());
@@ -634,6 +654,9 @@ impl FluctlightBrain {
         wl.lap("w.i.pressure_compact");
         let engram_id = engram.id;
         self.amygdala.tag(engram_id, salience);
+        if let Some(code) = vector_code {
+            self.vector_codes.by_engram.insert(engram_id, code);
+        }
         self.hippocampus.encode(engram);
         wl.lap("w.i.hippocampus_encode");
         // An engram written mid-migration was encoded under the still-legacy codec. Queue it
@@ -2106,6 +2129,7 @@ impl FluctlightBrain {
         if hippocampus.rag_index.is_empty() && !hippocampus.engrams.is_empty() {
             hippocampus.rebuild_rag_index();
         }
+        let vector_codes = crate::flp::vq::VectorCodes::for_life(life.life_id);
         Self {
             wal_seq,
             life,
@@ -2147,6 +2171,7 @@ impl FluctlightBrain {
             chorus: crate::chorus_runtime::new_chorus_field(),
             rekey_pending: Vec::new(),
             tuning: crate::config::RecallTuning::from_env(),
+            vector_codes,
         }
     }
 }
@@ -2205,6 +2230,7 @@ impl Clone for FluctlightBrain {
             chorus: self.chorus.clone(),
             rekey_pending: self.rekey_pending.clone(),
             tuning: self.tuning,
+            vector_codes: self.vector_codes.clone(),
         }
     }
 }

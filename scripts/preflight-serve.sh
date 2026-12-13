@@ -35,6 +35,10 @@ if [[ -f "$CURRENT" ]]; then
       err "tau.seg is ${TAU_MB}M — open can take tens of minutes. Set FLUCTLIGHT_ALLOW_SLOW_OPEN=1 or park tau on a COPY first"
     fi
   fi
+  PACK="$GEN/brain.flp"
+  if [[ -f "$PACK" ]]; then
+    echo "preflight: v5 pack brain.flp $(du -k "$PACK" | awk '{print $1}')K"
+  fi
   if [[ -f "$GEN/manifest.json" ]]; then
     python3 -c "import json,sys; print('preflight: generation wal_seq='+str(json.load(open(sys.argv[1])).get('wal_seq')))" "$GEN/manifest.json"
   fi

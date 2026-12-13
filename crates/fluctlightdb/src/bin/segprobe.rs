@@ -1,4 +1,5 @@
-//! Probe which segment of a v4 generation fails to deserialize (format triage).
+//! Probe which segment of a v4 generation fails to deserialize (format triage). A v5
+//! generation is one CRC-checked pack: it is probed as a whole.
 use std::path::PathBuf;
 
 fn probe<T: serde::de::DeserializeOwned>(dir: &PathBuf, name: &str) {
@@ -12,6 +13,23 @@ fn probe<T: serde::de::DeserializeOwned>(dir: &PathBuf, name: &str) {
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("usage: segprobe <gen-dir>"));
     use fluctlightdb::*;
+    if dir.join(manifest::PACK_FILE).exists() {
+        let t0 = std::time::Instant::now();
+        match manifest::load_v4_dir(&dir) {
+            Ok(b) => println!(
+                "  {:<22} OK   ({:?}, {} engrams)",
+                manifest::PACK_FILE,
+                t0.elapsed(),
+                b.hippocampus.engrams.len()
+            ),
+            Err(e) => println!(
+                "  {:<22} FAIL {e} ({:?})",
+                manifest::PACK_FILE,
+                t0.elapsed()
+            ),
+        }
+        return;
+    }
     probe::<life::LifeState>(&dir, "life");
     probe::<development::DevelopmentState>(&dir, "development");
     let t0 = std::time::Instant::now();
