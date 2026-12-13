@@ -30,6 +30,13 @@ class _FakeBrain:
         self.calls.append(("experience", content, kw))
         return {"ok": True}
 
+    def wm_push(self, content, *, context="turn", salience=0.6, semantic_vector=None):
+        self.calls.append(("wm_push", content, semantic_vector))
+
+    def recall(self, cue, *, mode="auto", limit=8, semantic_vector=None):
+        self.calls.append(("recall", cue, semantic_vector, limit))
+        return {"hits": []}
+
     def activate(self, cue, semantic_vector=None, agent_id=None, limit=None):
         self.calls.append(("activate", cue, semantic_vector, agent_id, limit))
         return {"results": []}
@@ -62,6 +69,16 @@ class TestEmbeddingBrainWrapper(unittest.TestCase):
         self.assertEqual(brain.flag, "x")
         brain.flag = "y"
         self.assertEqual(inner.flag, "y")
+
+    def test_turn_workflow_gets_vectors(self) -> None:
+        inner = _FakeBrain()
+        brain = EmbeddingBrain(inner, lambda t: [float(len(t))])
+        brain.wm_push("dark mode", context="settings")
+        brain.recall("theme", limit=2)
+        brain.recall("x", semantic_vector=[7.0])
+        self.assertEqual(inner.calls[0], ("wm_push", "dark mode", [9.0]))
+        self.assertEqual(inner.calls[1], ("recall", "theme", [5.0], 2))
+        self.assertEqual(inner.calls[2][2], [7.0])
 
     def test_explicit_vector_wins(self) -> None:
         inner = _FakeBrain()

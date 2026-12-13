@@ -141,6 +141,31 @@ fn offline() -> bool {
     )
 }
 
+/// Exclusively create a per-process, per-call temporary download file so concurrent
+/// fetches never share (or delete) each other's partial downloads.
+fn unique_part_file(dir: &Path, file: &str) -> Result<PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..64 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let p = dir.join(format!(".{file}.{}.{nanos}.{n}.part", std::process::id()));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)
+        {
+            Ok(_) => return Ok(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    err("could not create a unique temporary download file")
+}
+
 /// Ensure `spec` is in the cache (download + verify missing/corrupt files) and return its dir.
 pub fn fetch(spec: &ModelSpec) -> Result<PathBuf> {
     let dir = model_dir(spec);
@@ -156,7 +181,7 @@ pub fn fetch(spec: &ModelSpec) -> Result<PathBuf> {
                 dest.display()
             ));
         }
-        let tmp = dir.join(format!(".{f}.part"));
+        let tmp = unique_part_file(&dir, f)?;
         let status = std::process::Command::new("curl")
             .args(["-fsSL", "--retry", "3", "-o"])
             .arg(&tmp)
@@ -177,17 +202,22 @@ pub fn fetch(spec: &ModelSpec) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Resolve a model id to a ready directory, downloading only when allowed.
+/// Resolve a model id to a verified directory, downloading or repairing only when allowed.
 pub fn resolve(id: &str, download: bool) -> Result<PathBuf> {
     let spec = find(id).ok_or_else(|| EmbedError(format!("unknown model {id}")))?;
     if is_cached(spec) {
-        return Ok(model_dir(spec));
-    }
-    if !download {
+        let dir = model_dir(spec);
+        match verify(spec, &dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if !download => return Err(e),
+            Err(_) => {} // repair below
+        }
+    } else if !download {
         return err(format!(
             "{id} is not cached; run `fluctlight-embed fetch {id}`"
         ));
     }
+    // fetch() re-downloads every missing or hash-mismatched file
     fetch(spec)
 }
 
@@ -205,5 +235,16 @@ mod tests {
         }
         assert!(find("POTION-base-8m").is_some());
         assert!(file_url(&POTION_BASE_8M, "config.json").contains("/resolve/bf8b0566"));
+    }
+
+    #[test]
+    fn part_files_are_unique() {
+        let dir = std::env::temp_dir().join(format!("fl-embed-part-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = unique_part_file(&dir, "model.safetensors").unwrap();
+        let b = unique_part_file(&dir, "model.safetensors").unwrap();
+        assert_ne!(a, b);
+        assert!(a.is_file() && b.is_file());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

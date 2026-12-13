@@ -967,12 +967,14 @@ impl PyBuiltinEmbedder {
         Ok(PyBuiltinEmbedder { inner })
     }
 
-    fn embed(&self, text: &str) -> Vec<f32> {
-        self.inner.embed(text)
+    fn embed(&self, py: Python<'_>, text: &str) -> Vec<f32> {
+        let inner = &self.inner;
+        py.detach(|| inner.embed(text))
     }
 
-    fn embed_batch(&self, texts: Vec<String>) -> Vec<Vec<f32>> {
-        texts.iter().map(|t| self.inner.embed(t)).collect()
+    fn embed_batch(&self, py: Python<'_>, texts: Vec<String>) -> Vec<Vec<f32>> {
+        let inner = &self.inner;
+        py.detach(|| texts.iter().map(|t| inner.embed(t)).collect())
     }
 
     #[getter]

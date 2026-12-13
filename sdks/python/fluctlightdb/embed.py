@@ -216,7 +216,7 @@ def _as_list(vec: Any) -> list[float]:
 
 
 class EmbeddingBrain:
-    """Wraps a brain so experience/activate get semantic_vector automatically.
+    """Wraps a brain so experience/wm_push/activate/recall get semantic_vector automatically.
 
     Every other attribute is forwarded unchanged. An explicit semantic_vector= always wins.
     """
@@ -243,6 +243,16 @@ class EmbeddingBrain:
         if semantic_vector is None:
             semantic_vector = self._vec(cue)
         return self._brain.activate(cue, semantic_vector, agent_id, limit)
+
+    def wm_push(self, content: str, *args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("semantic_vector") is None:
+            kwargs["semantic_vector"] = self._vec(content)
+        return self._brain.wm_push(content, *args, **kwargs)
+
+    def recall(self, cue: str, *args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("semantic_vector") is None:
+            kwargs["semantic_vector"] = self._vec(cue)
+        return self._brain.recall(cue, *args, **kwargs)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._brain, name)
