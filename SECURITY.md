@@ -16,11 +16,10 @@ CI `cargo audit` currently reports (as of December 2026):
 | Crate | Issue | Mitigation |
 |-------|-------|------------|
 | `bincode` 1.3 | Unmaintained (RUSTSEC-2025-0141) | **Accepted** — on-disk wire format; explicit `deny.toml` ignore + migration tracked |
-| `chrono` 0.4 | Unmaintained (RUSTSEC-2026-0543) | **Accepted** — transitive via `openraft` 0.9 (`distributed` feature, off by default); no fixed version exists; explicit `deny.toml` ignore |
 
-**Resolved:** `pyo3` upgraded to **0.29** in `fluctlight-py` (RUSTSEC-2025-0020, RUSTSEC-2026-0177). `rusqlite` 0.41 / `libsqlite3-sys` 0.39, `serde_json` 1.0.157, `rustix` 1.1.6 and `memmap2` 0.9.12 (RUSTSEC-2026-0186) via lockfile/dependency bumps (December 2026).
+**Resolved:** `pyo3` upgraded to **0.29** in `fluctlight-py` (RUSTSEC-2025-0020, RUSTSEC-2026-0177). `rusqlite` 0.41 / `libsqlite3-sys` 0.39, `serde_json` 1.0.157, `rustix` 1.1.6 and `memmap2` 0.9.12 (RUSTSEC-2026-0186) via lockfile/dependency bumps (December 2026). `openraft` upgraded 0.9.24 → **0.10.2** (`distributed` feature), which removes `chrono` (RUSTSEC-2026-0543, unmaintained) and `byte-unit`/`rkyv` (RUSTSEC-2026-0235) from the dependency tree, so both ignores are gone.
 
-The supply-chain job runs `cargo deny check` with **documented** `deny.toml` ignores for the two advisories above (not silent suppression).
+The supply-chain job runs `cargo deny check` with a **documented** `deny.toml` ignore for the advisory above (not silent suppression).
 
 FluctlightDB has **not** undergone a professional penetration test or formal security audit. Production multi-tenant HTTP serve and governance APIs exist but are documented as **not production-hardened** — see [docs/STABILITY.md](docs/STABILITY.md).
 

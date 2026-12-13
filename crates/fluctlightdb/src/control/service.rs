@@ -4,16 +4,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use openraft::{Config, Raft};
+use openraft::async_runtime::WatchReceiver;
+use openraft::{Config, Raft, ReadPolicy, Snapshot};
 use tokio::sync::Mutex;
 
 use super::network::{
     certificate_fingerprint, ControlRpcRequest, ControlRpcResponse, MtlsRaftNetworkFactory,
     MtlsRpcClient, MtlsRpcServer, PeerIdentityRegistry, RaftRpcRequest, RaftRpcResponse,
-    RpcHandler, TlsIdentity,
+    RpcHandler, SnapshotAssembler, SnapshotFinish, TlsIdentity, WireAppendResult,
+    SNAPSHOT_IDLE_TIMEOUT,
 };
 use super::state_machine::{AuthorizedKey, ControlStateMachine, IssuedKey, KeyIssuer};
-use super::storage::SqliteControlStore;
+use super::storage::{SqliteControlStore, SqliteStateMachine};
 use super::types::{
     ControlCommand, ControlResponse, ControlRole, ControlState, ControlTypeConfig, NodeId,
     NodeMetadata,
@@ -50,14 +52,17 @@ impl ControlNodeConfig {
     }
 }
 
+type ControlRaft = Raft<ControlTypeConfig, SqliteStateMachine>;
+
 struct ControlNodeInner {
     node_id: NodeId,
-    raft: Raft<ControlTypeConfig>,
+    raft: ControlRaft,
     store: SqliteControlStore,
     client: MtlsRpcClient,
     peers: PeerIdentityRegistry,
     metadata: RwLock<NodeMetadata>,
     membership_change: Mutex<()>,
+    snapshots: SnapshotAssembler,
 }
 
 pub struct ControlNode {
@@ -103,6 +108,20 @@ impl ControlNode {
             peers: peers.clone(),
             metadata: RwLock::new(NodeMetadata::default()),
             membership_change: Mutex::new(()),
+            snapshots: SnapshotAssembler::default(),
+        });
+        // Free abandoned snapshot transfers even when no further chunk arrives. Holds only a
+        // weak reference, so the task ends when the node is dropped.
+        let sweep_target = Arc::downgrade(&inner);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SNAPSHOT_IDLE_TIMEOUT / 2);
+            loop {
+                tick.tick().await;
+                match sweep_target.upgrade() {
+                    Some(inner) => inner.snapshots.expire_idle(),
+                    None => break,
+                }
+            }
         });
         let server = MtlsRpcServer::start(
             &config.bind_addr,
@@ -334,7 +353,7 @@ impl ControlNode {
     }
 
     pub fn current_leader(&self) -> Option<NodeId> {
-        self.inner.raft.metrics().borrow().current_leader
+        self.inner.raft.metrics().borrow_watched().current_leader
     }
 
     pub async fn add_learner(&self, node: NodeMetadata) -> Result<(), String> {
@@ -436,12 +455,50 @@ impl RpcHandler for ControlRpcHandler {
 
 async fn handle_raft_rpc(inner: &ControlNodeInner, request: RaftRpcRequest) -> RaftRpcResponse {
     match request {
-        RaftRpcRequest::AppendEntries(request) => {
-            RaftRpcResponse::AppendEntries(inner.raft.append_entries(request).await)
-        }
+        RaftRpcRequest::AppendEntries(request) => RaftRpcResponse::AppendEntries(
+            inner
+                .raft
+                .append_entries(request)
+                .await
+                .map(WireAppendResult::from),
+        ),
         RaftRpcRequest::Vote(request) => RaftRpcResponse::Vote(inner.raft.vote(request).await),
-        RaftRpcRequest::InstallSnapshot(request) => {
-            RaftRpcResponse::InstallSnapshot(inner.raft.install_snapshot(request).await)
+        RaftRpcRequest::PreVote(request) => {
+            RaftRpcResponse::Vote(inner.raft.pre_vote(request).await)
+        }
+        RaftRpcRequest::InstallSnapshotChunk {
+            transfer_id,
+            offset,
+            data,
+            finish,
+        } => match inner
+            .snapshots
+            .receive(&transfer_id, offset, data, finish.is_some())
+        {
+            Err(reason) => RaftRpcResponse::SnapshotChunkRejected(reason),
+            Ok(None) => RaftRpcResponse::SnapshotChunkAccepted,
+            Ok(Some(bytes)) => {
+                let Some(SnapshotFinish { vote, meta }) = finish else {
+                    return RaftRpcResponse::SnapshotChunkRejected(
+                        "snapshot finished without metadata".to_string(),
+                    );
+                };
+                RaftRpcResponse::InstallFullSnapshot(
+                    inner
+                        .raft
+                        .install_full_snapshot(
+                            vote,
+                            Snapshot {
+                                meta,
+                                snapshot: std::io::Cursor::new(bytes),
+                            },
+                        )
+                        .await,
+                )
+            }
+        },
+        RaftRpcRequest::TransferLeader(request) => {
+            RaftRpcResponse::TransferLeader(inner.raft.handle_transfer_leader(request).await)
         }
     }
 }
@@ -450,11 +507,7 @@ async fn propose_inner(
     inner: &ControlNodeInner,
     command: ControlCommand,
 ) -> Result<ControlResponse, String> {
-    match inner
-        .raft
-        .client_write::<tokio::sync::oneshot::error::RecvError>(command.clone())
-        .await
-    {
+    match inner.raft.client_write(command.clone()).await {
         Ok(response) => Ok(response.data),
         Err(error) => {
             let leader = error
@@ -470,7 +523,7 @@ async fn propose_inner(
 }
 
 async fn linearizable_read_inner(inner: &ControlNodeInner) -> Result<ControlState, String> {
-    match inner.raft.ensure_linearizable().await {
+    match inner.raft.ensure_linearizable(ReadPolicy::ReadIndex).await {
         Ok(_) => inner.store.state(),
         Err(error) => {
             let leader = error

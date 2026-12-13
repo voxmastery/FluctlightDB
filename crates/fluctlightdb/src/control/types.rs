@@ -176,10 +176,31 @@ openraft::declare_raft_types!(
         R = ControlResponse,
         NodeId = NodeId,
         Node = NodeMetadata,
-        Entry = openraft::Entry<Self>,
-        SnapshotData = std::io::Cursor<Vec<u8>>,
-        AsyncRuntime = openraft::TokioRuntime,
+        AsyncRuntime = openraft_rt_tokio::TokioRuntime,
 );
+
+impl std::fmt::Display for ControlCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Log-safe summary: name the command and its idempotency key only, never key material.
+        let (name, request_id) = match self {
+            Self::CreateTenant { request_id, .. } => ("CreateTenant", request_id),
+            Self::ConfigureTenant { request_id, .. } => ("ConfigureTenant", request_id),
+            Self::SetTenantLifecycle { request_id, .. } => ("SetTenantLifecycle", request_id),
+            Self::IssueKey { request_id, .. } => ("IssueKey", request_id),
+            Self::BootstrapPlatformKey { request_id, .. } => ("BootstrapPlatformKey", request_id),
+            Self::RevokeKey { request_id, .. } => ("RevokeKey", request_id),
+            Self::RegisterNode { request_id, .. } => ("RegisterNode", request_id),
+            Self::SetPlacement { request_id, .. } => ("SetPlacement", request_id),
+            Self::ReconcilePlacement { request_id, .. } => ("ReconcilePlacement", request_id),
+            Self::PromotePlacement { request_id, .. } => ("PromotePlacement", request_id),
+            Self::ReportDurableWatermark { request_id, .. } => {
+                ("ReportDurableWatermark", request_id)
+            }
+            Self::SetVoters { request_id, .. } => ("SetVoters", request_id),
+        };
+        write!(f, "{name}({request_id})")
+    }
+}
 
 #[cfg(test)]
 mod tests {
