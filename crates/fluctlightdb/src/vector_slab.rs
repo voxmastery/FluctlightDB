@@ -399,6 +399,31 @@ mod tests {
         assert_eq!(slab.get(&Uuid::from_u128(2)), Some(&[0.0, 1.0][..]));
     }
 
+    /// Sign sketches move with their rows when a removal swaps the last row into the hole.
+    #[test]
+    fn miri_slab_sketches_follow_swap_remove() {
+        let seed = 0x5EED;
+        let row =
+            |i: u128| -> Vec<f32> { (0..64).map(|j| ((i * 31 + j) % 7) as f32 - 3.0).collect() };
+        let mut slab = VectorSlab::new();
+        slab.insert(Uuid::from_u128(1), row(1));
+        slab.enable_sketches(seed);
+        for i in 2..=5u128 {
+            slab.insert(Uuid::from_u128(i), row(i));
+        }
+        slab.remove(&Uuid::from_u128(2));
+        let (s, words, sketches) = slab.sketches().unwrap();
+        assert_eq!((s, words, sketches.len()), (seed, 1, 4));
+        for slot in 0..slab.len() {
+            let (id, r, _) = slab.row_at(slot);
+            assert_eq!(r, row(id.as_u128()).as_slice());
+            assert_eq!(
+                &sketches[slot..slot + 1],
+                crate::flp::vq::sign_words(r, seed).as_slice()
+            );
+        }
+    }
+
     /// The slab must stay byte-compatible with the `HashMap<Uuid, Vec<f32>>` it replaced,
     /// in both directions, or every existing `semantic.seg` and v3 snapshot stops loading.
     #[test]

@@ -181,7 +181,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn varint_and_zigzag_roundtrip_extremes() {
+    fn miri_varint_and_zigzag_roundtrip_extremes() {
         let mut w = ColWriter::new();
         let us = [0u64, 1, 127, 128, 300, u32::MAX as u64, u64::MAX];
         let zs = [0i64, -1, 1, i64::MIN, i64::MAX, -300];
@@ -203,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn truncated_column_is_an_error_not_a_panic() {
+    fn miri_truncated_column_is_an_error_not_a_panic() {
         let mut w = ColWriter::new();
         w.bytes(b"hello world");
         let buf = w.finish();

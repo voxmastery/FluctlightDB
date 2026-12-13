@@ -270,6 +270,22 @@ mod tests {
         w.finish().0
     }
 
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI).
+    #[test]
+    fn miri_pack_parses_and_rejects_damage() {
+        let mut w = PackWriter::new();
+        w.section("a", b"abcabcabcabcabcabc", Store::Compress);
+        w.section("b", &[1u8; 70], Store::Slab);
+        let bytes = w.finish().0;
+        let r = PackReader::open(&bytes).unwrap();
+        assert_eq!(&*r.get("a").unwrap(), b"abcabcabcabcabcabc");
+        assert_eq!(&*r.get("b").unwrap(), &[1u8; 70][..]);
+        assert!(PackReader::open(&bytes[..bytes.len() - 1]).is_err());
+        let mut bad = bytes.clone();
+        bad[9] ^= 1;
+        assert!(PackReader::open(&bad).is_err());
+    }
+
     #[test]
     fn roundtrip_and_alignment() {
         let bytes = sample();

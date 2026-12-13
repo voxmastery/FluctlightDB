@@ -450,6 +450,20 @@ mod tests {
         crate::semantic::cosine_similarity(a, b)
     }
 
+    /// `miri_` prefix: runs in the CI Miri job (pure Rust, no FFI). One small vector through
+    /// rotation, quantizer, bit planes and back.
+    #[test]
+    fn miri_small_code_roundtrip() {
+        let x = vector(3, 64);
+        let code = encode(&x, 11, 8).unwrap();
+        assert_eq!(code.planes.len(), 8 * 64 / 8);
+        assert_eq!(code, encode(&x, 11, 8).unwrap());
+        let y = code.decode(11);
+        assert!(cos(&x, &y) > 0.99, "{}", cos(&x, &y));
+        let sign = sign_words(&x, 11);
+        assert_eq!(code.sign_plane(), sign[0].to_le_bytes().as_slice());
+    }
+
     #[test]
     fn rotation_is_orthonormal_and_invertible() {
         for d in [64usize, 100, 384, 768, 1536] {
