@@ -10,7 +10,7 @@
 
 use uuid::Uuid;
 
-use crate::dentate::{expand_granules, MAX_SEPARATOR_ATTEMPTS};
+use crate::dentate::{ec_neurons, expand_granules, MAX_SEPARATOR_ATTEMPTS};
 use crate::engram::Engram;
 use crate::id::NeuronId;
 use crate::tokenize::tokenize_rich;
@@ -83,10 +83,7 @@ pub(crate) struct TextCode {
 pub(crate) fn text_code(engram: &Engram, codec: u8) -> TextCode {
     let ep = &engram.episode;
     let rich = tokenize_rich(&ep.content, &ep.context, ep.outcome.as_deref());
-    let ec = rich
-        .iter()
-        .map(|t| NeuronId::from_seeds_with(codec, &["ec", &t.surface]))
-        .collect();
+    let ec = ec_neurons(&rich, codec);
     let dg_base = expand_granules(&rich, engram.life_id, codec);
     TextCode { ec, dg_base }
 }

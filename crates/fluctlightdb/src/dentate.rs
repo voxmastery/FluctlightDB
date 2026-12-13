@@ -45,10 +45,7 @@ pub fn separate_episode(
         episode.outcome.as_deref(),
     );
 
-    let ec_neurons: Vec<NeuronId> = rich
-        .iter()
-        .map(|t| NeuronId::from_seeds_with(codec, &["ec", &t.surface]))
-        .collect();
+    let ec_neurons = ec_neurons(&rich, codec);
 
     let mut dg_neurons = expand_granules(&rich, life_id, codec);
 
@@ -118,19 +115,26 @@ pub fn cue_to_dg_neurons(cue: &str, life_id: Uuid, codec: u8) -> Vec<NeuronId> {
 }
 
 pub(crate) fn expand_granules(tokens: &[RichToken], life_id: Uuid, codec: u8) -> Vec<NeuronId> {
+    // Granule seed: ["dg", life, token, granule]. The first two parts are hashed once.
     let life = life_id.to_string();
-    let mut out = Vec::new();
+    let prefix = crate::id::SeedPrefix::new(codec, &["dg", &life]);
+    let granules: Vec<String> = (0..GRANULES_PER_TOKEN).map(|g| g.to_string()).collect();
+    let mut out = Vec::with_capacity(tokens.len() * granules.len());
     for t in tokens {
-        for g in 0..GRANULES_PER_TOKEN {
-            out.push(NeuronId::from_seeds_with(
-                codec,
-                &["dg", &life, &t.surface, &g.to_string()],
-            ));
+        let token = prefix.then(&t.surface);
+        for g in &granules {
+            out.push(token.id(g));
         }
     }
     out.sort_unstable();
     out.dedup();
     out
+}
+
+/// EC neuron of every token: the seed ["ec", token].
+pub(crate) fn ec_neurons(tokens: &[RichToken], codec: u8) -> Vec<NeuronId> {
+    let prefix = crate::id::SeedPrefix::new(codec, &["ec"]);
+    tokens.iter().map(|t| prefix.id(&t.surface)).collect()
 }
 
 /// Max set-Jaccard of `dg` against every engram in the window (same values, same fold order
