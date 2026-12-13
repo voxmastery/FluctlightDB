@@ -32,6 +32,7 @@ The generation, its WAL and the sidecar move together; see
 | `wal_seq`, `wal_checkpoint_seq` | WAL position the checkpoint covers |
 | `segments` | v4: the `<name>.seg` files. v5: the logical segments inside the pack |
 | `pack` | v5 only: `{"file": "brain.flp", "bytes": <size>}`. A pack of any other size fails to open. |
+| `embedding_metric`, `recall_mode` | optional, written once set: how recalls with a cue vector are ranked, `cosine` or `dot` and `calm` or `legacy` (`set_embedding_metric` / `set_recall_mode`, or the SDK `connect_*` arguments). Absent or unknown values (an unknown one is logged) fall back to `FLUCTLIGHT_EMBEDDING_METRIC` / `FLUCTLIGHT_RECALL_MODE`, then `cosine` / `calm`. Builds that predate them ignore them and drop them at their next checkpoint. |
 | tenant / fence / durability fields | unchanged from v4 |
 
 ## Format 5: `brain.flp` (FLCT5)
@@ -73,6 +74,7 @@ thread count.
 | `graph.ends`, `graph.region`, `graph.coact`, `graph.values`, `graph.neuron_regions` | synapses as zigzag-delta neuron ordinals, region bytes, co-activation counts, weights through a value dictionary; one region byte per table neuron |
 | `cortex.tokens`, `cortex.eligibility`, `cortex` | cortex token strengths and eligibility as ordinals, the rest as bincode |
 | `amygdala`, `recent_separations`, `neurons.extra` | tags as engram ordinals + dictionary floats; the separation window as engram ordinals; neurons that appear in no engram |
+| `hip.speaker` | optional: the speaker parsed from each engram's leading `Name:` when it was written (CALM speaker lane): a dictionary of names, then one varint per engram (0 = none, `k` = name `k - 1`). A pack without it re-parses the speakers from the text. Readers that predate it skip it (sections are looked up by name) and do not write it back. |
 
 **Neuron table.** Neuron ids are 64-bit hashes. The pack numbers them in first-seen order over
 the engrams' (EC, DG, CA3) ensembles, then `neurons.extra`; every other section refers to
@@ -105,7 +107,8 @@ went through the code (shorter than 64, written with `FLUCTLIGHT_VECTOR_CODE=off
 a v4 store, or changed by reconsolidation) stay exact.
 
 Derived state is not stored: the synapse pair index, adjacency, the sign sketches and the
-ensembles are rebuilt on open.
+ensembles are rebuilt on open. The CALM index (BM25 postings and same-stream neighbour links,
+`crates/fluctlightdb/src/calm.rs`) is built from the engrams on first use.
 
 ### Settings
 
@@ -156,3 +159,6 @@ each vector once in `hippocampus.seg`; older stores are read through their origi
   `FLUCTLIGHT_WRITE_FORMAT=4` and checkpoint: the new generation is v4 (vectors stay at their
   decoded values).
 - `fluctlight-segprobe` and `fluctlight-dumpgraph` read either layout.
+- Builds from before `hip.speaker` and the recall settings open a pack that has them. Their
+  next checkpoint drops both: this build then re-parses the speakers from the text, and the
+  store's metric and recall mode fall back to the environment and defaults until set again.

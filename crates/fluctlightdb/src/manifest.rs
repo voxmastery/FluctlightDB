@@ -69,6 +69,44 @@ pub struct BrainManifest {
     /// Format version 5 only: the FLCT5 pack holding every segment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<PackRef>,
+    /// Dense-lane metric set on this store (`"cosine"` | `"dot"`); absent = not set (the
+    /// process default applies). Kept as text so a value this build does not know is
+    /// ignored with a warning instead of failing the open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_metric: Option<String>,
+    /// Vector-cue ranking set on this store (`"calm"` | `"legacy"`); absent = not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recall_mode: Option<String>,
+}
+
+impl BrainManifest {
+    /// The recall settings recorded in this manifest. Unknown values are skipped.
+    pub fn recall_settings(&self) -> crate::calm::RecallSettings {
+        fn known<T>(field: &str, raw: &Option<String>, parse: fn(&str) -> Option<T>) -> Option<T> {
+            let raw = raw.as_deref()?;
+            let parsed = parse(raw);
+            if parsed.is_none() {
+                tracing::warn!(
+                    field,
+                    value = raw,
+                    "unknown recall setting in manifest; ignored"
+                );
+            }
+            parsed
+        }
+        crate::calm::RecallSettings {
+            embedding_metric: known(
+                "embedding_metric",
+                &self.embedding_metric,
+                crate::vector_slab::EmbeddingMetric::parse,
+            ),
+            recall_mode: known(
+                "recall_mode",
+                &self.recall_mode,
+                crate::calm::VectorRecallMode::parse,
+            ),
+        }
+    }
 }
 
 impl BrainManifest {
@@ -98,6 +136,8 @@ impl Default for BrainManifest {
             graph_omits_pair_index: false,
             semantic_vectors_in_hippocampus: false,
             pack: None,
+            embedding_metric: None,
+            recall_mode: None,
             segments: vec![
                 "life".into(),
                 "development".into(),
@@ -264,7 +304,10 @@ fn write_checkpoint_dir(brain: &FluctlightBrain, dir: &Path, format_version: u32
 
 fn manifest_for(brain: &FluctlightBrain, format_version: u32) -> BrainManifest {
     let identity = brain.wal_identity();
+    let settings = brain.recall_settings();
     BrainManifest {
+        embedding_metric: settings.embedding_metric.map(|m| m.as_str().to_string()),
+        recall_mode: settings.recall_mode.map(|m| m.as_str().to_string()),
         format_version,
         wal_seq: brain.wal_seq,
         wal_checkpoint_seq: brain.wal_seq,
@@ -407,6 +450,7 @@ fn load_checkpoint_dir(dir: &Path) -> Result<FluctlightBrain> {
         }
     };
     apply_manifest_identity(&mut brain, &manifest)?;
+    brain.restore_recall_settings(manifest.recall_settings());
     detect_codec_drift(&mut brain);
     Ok(brain)
 }

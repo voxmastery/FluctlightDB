@@ -72,7 +72,9 @@ Check index presence from Python: `brain.has_sidecar_index()`.
 | Variable | Default | Effect |
 |----------|---------|--------|
 | `FLUCTLIGHT_AGENT_FAST` | off | 1-hop spread + hybrid pre-filter (agent mode) |
-| `FLUCTLIGHT_VECTOR_FAST` | off | 0-hop spread (index / vector-only mode) |
+| `FLUCTLIGHT_VECTOR_FAST` | off | 0-hop spread (index / vector-only mode); recalls with a cue vector keep the pre-CALM ranking |
+| `FLUCTLIGHT_RECALL_MODE` | `calm` | `legacy` ranks recalls with a cue vector the pre-CALM way. A store's `recall_mode` setting (`set_recall_mode`, `connect_*(recall_mode=...)`) takes precedence |
+| `FLUCTLIGHT_EMBEDDING_METRIC` | `cosine` | `dot` compares cue and engram vectors by inner product. A store's `embedding_metric` setting takes precedence |
 | `FLUCTLIGHT_CANDIDATE_CAP` | 128 (96 in agent-fast) | Max engrams scored per query (SYNAPSE-style subgraph cap) |
 | `FLUCTLIGHT_FAST_INGEST` | off | Set by `connect_index` / `connect_conv` for bulk ingest |
 

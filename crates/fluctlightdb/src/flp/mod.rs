@@ -288,6 +288,71 @@ fn deflate_threads(brain: &FluctlightBrain) -> usize {
     }
 }
 
+/// `hip.speaker`: the speaker parsed from each engram's text when it was indexed (see
+/// [`crate::calm::parse_speaker`]), in hippocampus order: a dictionary of names, then one
+/// varint per engram (0 = no speaker, `k` = name `k - 1`). Optional: packs written before it
+/// existed open unchanged and re-parse the speakers from the text; readers that predate it
+/// skip it (sections are looked up by name).
+fn write_speakers(pack: &mut PackWriter, speakers: &[Option<std::sync::Arc<str>>]) {
+    let mut names: Vec<&str> = Vec::new();
+    let mut index: HashMap<&str, u64> = HashMap::new();
+    let mut w = ColWriter::new();
+    let mut col = ColWriter::new();
+    col.varint(speakers.len() as u64);
+    for sp in speakers {
+        let code = match sp.as_deref() {
+            None => 0,
+            Some(name) => *index.entry(name).or_insert_with(|| {
+                names.push(name);
+                names.len() as u64
+            }),
+        };
+        col.varint(code);
+    }
+    w.varint(names.len() as u64);
+    for name in &names {
+        w.bytes(name.as_bytes());
+    }
+    w.raw(&col.finish());
+    pack.section("hip.speaker", w.finish(), Store::Compress);
+}
+
+/// Read `hip.speaker` (when present) as engram id -> speaker, for the CALM index.
+fn read_speakers(
+    pack: &PackReader<'_>,
+    engrams: &[Engram],
+) -> Result<Option<HashMap<Uuid, Option<std::sync::Arc<str>>>>> {
+    let Some(raw) = pack.get_optional("hip.speaker")? else {
+        return Ok(None);
+    };
+    let mut r = ColReader::new(&raw, "hip.speaker");
+    let n_names = r.len()?;
+    let mut names: Vec<std::sync::Arc<str>> = Vec::with_capacity(n_names.min(1 << 16));
+    for _ in 0..n_names {
+        names.push(std::sync::Arc::from(r.string()?));
+    }
+    let n = r.len()?;
+    if n != engrams.len() {
+        return Err(Error::Store(format!(
+            "FLCT5 hip.speaker covers {n} engrams, the pack holds {}",
+            engrams.len()
+        )));
+    }
+    let mut out = HashMap::with_capacity(n);
+    for e in engrams {
+        let code = r.varint()? as usize;
+        let speaker = match code {
+            0 => None,
+            k => Some(names.get(k - 1).cloned().ok_or_else(|| {
+                Error::Store("FLCT5 hip.speaker names an unknown speaker".into())
+            })?),
+        };
+        out.insert(e.id, speaker);
+    }
+    r.expect_end()?;
+    Ok(Some(out))
+}
+
 /// Encode a brain as an FLCT5 pack.
 pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
     let mut pack = PackWriter::with_threads(deflate_threads(brain));
@@ -320,6 +385,7 @@ pub fn write_pack(brain: &FluctlightBrain) -> Result<(Vec<u8>, PackStats)> {
     let threads = check_threads(brain.hippocampus.engrams.len());
     let (checks, mut table) = engram_checks(brain, codec, seed, threads);
     write_hippocampus(&mut pack, &mut stats, brain, codec, seed, &checks)?;
+    write_speakers(&mut pack, &brain.calm_speakers());
     write_semantic(&mut pack, brain, &checks)?;
     write_graph(&mut pack, &brain.graph, &mut table)?;
     let ords = EngramOrdinals::new(&brain.hippocampus.engrams);
@@ -1482,6 +1548,7 @@ pub fn read_pack(bytes: &[u8], wal_seq: u64) -> Result<FluctlightBrain> {
     let pack = PackReader::open(bytes)?;
     let generic = |name: &str| -> Result<std::borrow::Cow<'_, [u8]>> { pack.get(name) };
     let (hippocampus, codes, seed, codec) = read_hippocampus(&pack)?;
+    let speakers = read_speakers(&pack, &hippocampus.engrams)?;
     let mut table = NeuronTable::from_engrams(&hippocampus.engrams);
     let extra = pack.get("neurons.extra")?;
     let mut xr = ColReader::new(&extra, "neurons.extra");
@@ -1527,6 +1594,13 @@ pub fn read_pack(bytes: &[u8], wal_seq: u64) -> Result<FluctlightBrain> {
     brain.swarm = from_bincode(&generic("swarm")?, "swarm")?;
     brain.vector_codes.seed = Some(seed);
     brain.vector_codes.by_engram = codes;
+    if let Some(speakers) = speakers {
+        brain
+            .calm
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .seed_speakers(speakers);
+    }
     Ok(brain)
 }
 
@@ -1759,6 +1833,92 @@ pub(crate) mod tests {
                     x.engram_id
                 );
             }
+        }
+    }
+
+    #[test]
+    fn speaker_section_roundtrips_and_seeds_the_index() {
+        let mut brain = sample_brain(40);
+        // One engram whose text has no speaker.
+        brain
+            .experience(Episode::new("the room was quiet", "session", 0.5))
+            .unwrap();
+        let speakers = brain.calm_speakers();
+        assert_eq!(speakers.len(), brain.hippocampus.engrams.len());
+        assert!(speakers.iter().any(Option::is_none));
+        assert!(speakers.iter().any(|s| s.as_deref() == Some("Melanie")));
+        let (bytes, _) = write_pack(&brain).unwrap();
+        let pack = PackReader::open(&bytes).unwrap();
+        let map = read_speakers(&pack, &brain.hippocampus.engrams)
+            .unwrap()
+            .expect("hip.speaker written");
+        for (e, sp) in brain.hippocampus.engrams.iter().zip(&speakers) {
+            assert_eq!(map.get(&e.id), Some(sp), "{}", e.episode.content);
+        }
+        // The reopened brain's index starts from the stored speakers.
+        let back = read_pack(&bytes, brain.wal_seq).unwrap();
+        let life = back.life.life_id;
+        {
+            let mut index = back.calm.write().unwrap();
+            index.sync(&back.hippocampus.engrams, life);
+            index.assert_matches_fresh_build(&back.hippocampus.engrams, life);
+            for (e, sp) in back.hippocampus.engrams.iter().zip(&speakers) {
+                assert_eq!(index.speaker_of(&e.id), sp.as_deref());
+            }
+        }
+        assert_eq!(back.calm_speakers(), speakers);
+    }
+
+    #[test]
+    fn speaker_section_is_optional_and_checked() {
+        let mut brain = FluctlightBrain::new();
+        for t in ["Caroline: one", "Melanie: two", "three"] {
+            brain.experience(Episode::new(t, "s", 0.5)).unwrap();
+        }
+        let engrams = &brain.hippocampus.engrams;
+        let pack_with = |speakers: Option<Vec<u8>>| -> Vec<u8> {
+            let mut w = PackWriter::new();
+            w.section("other", vec![1, 2, 3], Store::Compress);
+            if let Some(raw) = speakers {
+                w.section("hip.speaker", raw, Store::Compress);
+            }
+            w.finish().0
+        };
+        // Absent: nothing to seed (the index parses the text).
+        let bytes = pack_with(None);
+        let pack = PackReader::open(&bytes).unwrap();
+        assert!(read_speakers(&pack, engrams).unwrap().is_none());
+
+        let mut w = PackWriter::new();
+        write_speakers(&mut w, &brain.calm_speakers());
+        let (good, _) = w.finish();
+        let good = PackReader::open(&good).unwrap();
+        assert_eq!(read_speakers(&good, engrams).unwrap().unwrap().len(), 3);
+        // Wrong engram count, unknown name, trailing bytes: rejected.
+        assert!(read_speakers(&good, &engrams[..2]).is_err());
+        let encode = |names: &[&str], codes: &[u64], extra: bool| -> Vec<u8> {
+            let mut w = ColWriter::new();
+            w.varint(names.len() as u64);
+            for n in names {
+                w.bytes(n.as_bytes());
+            }
+            w.varint(codes.len() as u64);
+            for &c in codes {
+                w.varint(c);
+            }
+            if extra {
+                w.varint(7);
+            }
+            w.finish()
+        };
+        for (raw, ok) in [
+            (encode(&["Caroline", "Melanie"], &[1, 2, 0], false), true),
+            (encode(&["Caroline"], &[1, 2, 0], false), false),
+            (encode(&["Caroline", "Melanie"], &[1, 2, 0], true), false),
+        ] {
+            let bytes = pack_with(Some(raw));
+            let pack = PackReader::open(&bytes).unwrap();
+            assert_eq!(read_speakers(&pack, engrams).is_ok(), ok);
         }
     }
 

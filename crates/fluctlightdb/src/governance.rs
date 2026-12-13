@@ -150,12 +150,17 @@ impl FluctlightBrain {
     pub fn scrub_pii(&mut self) -> Result<PiiScrubReport> {
         self.reject_distributed_mutation("FluctlightBrain::scrub_pii")?;
         let mut report = PiiScrubReport::default();
+        let mut rewritten = Vec::new();
         for e in &mut self.hippocampus.engrams {
             let scrubbed = scrub_pii(&e.episode.content);
             if scrubbed != e.episode.content {
                 e.episode.content = scrubbed;
                 report.engrams_scrubbed += 1;
+                rewritten.push(e.id);
             }
+        }
+        for id in rewritten {
+            self.calm_content_changed(id);
         }
         for slot in self.agent.wm.slots_mut() {
             let scrubbed = scrub_pii(&slot.content);

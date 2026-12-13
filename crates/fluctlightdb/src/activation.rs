@@ -377,6 +377,129 @@ fn score_candidates_vector_cue(
         .collect()
 }
 
+/// Per-engram inputs of [`score_candidates_calm`]: slices of one length, in write order.
+pub(crate) struct CalmInputs<'a> {
+    /// Dense-lane similarity (cosine or dot); `None` when the engram has no comparable vector.
+    pub dense: &'a [Option<f32>],
+    /// BM25 score; 0 when no cue term occurs in the engram.
+    pub lexical: &'a [f64],
+    /// Does the cue name the engram's speaker?
+    pub speaker_named: &'a [bool],
+    /// Index (into these slices) of the previous / next engram of the same stream.
+    pub prev: &'a [Option<usize>],
+    pub next: &'a [Option<usize>],
+}
+
+/// CALM scores of a recall that carries a cue vector; `None` when no engram has a dense
+/// score. The rule (see [`crate::calm`] for the lanes):
+///
+/// ```text
+/// s_i  = z(dense_i) + WL * min(1, bm_max / TAU) * bm_i / bm_max + SPK * named_i
+/// s'_i = s_i + A * max(s_prev(i), s_next(i), min(s))
+/// ```
+///
+/// `z` is the population z-score over the engrams with a dense score (deviation <= 1e-9 is
+/// treated as 1); an engram without one gets the lowest of those z. The lexical lane is
+/// skipped when no engram matches (`bm_max == 0`), the gate when TAU is 0. Every neighbour
+/// term reads the scores before propagation; `min(s)` (over those same scores) is what an
+/// engram with no neighbour adds, as in the reference implementation.
+pub(crate) fn score_candidates_calm(
+    inputs: &CalmInputs<'_>,
+    w: &crate::calm::CalmWeights,
+) -> Option<Vec<f64>> {
+    let n = inputs.dense.len();
+    debug_assert!(
+        inputs.lexical.len() == n
+            && inputs.speaker_named.len() == n
+            && inputs.prev.len() == n
+            && inputs.next.len() == n
+    );
+    let present: Vec<f64> = inputs
+        .dense
+        .iter()
+        .flatten()
+        .map(|&d| f64::from(d))
+        .collect();
+    if present.is_empty() {
+        return None;
+    }
+    let count = present.len() as f64;
+    let mean = present.iter().sum::<f64>() / count;
+    let var = present.iter().map(|d| (d - mean) * (d - mean)).sum::<f64>() / count;
+    let sd = var.sqrt();
+    let div = if sd > 1e-9 { sd } else { 1.0 };
+    let z_floor = present
+        .iter()
+        .map(|d| (d - mean) / div)
+        .fold(f64::INFINITY, f64::min);
+    let mut s: Vec<f64> = inputs
+        .dense
+        .iter()
+        .map(|d| match d {
+            Some(d) => (f64::from(*d) - mean) / div,
+            None => z_floor,
+        })
+        .collect();
+
+    let bm_max = inputs.lexical.iter().copied().fold(0.0f64, f64::max);
+    if w.lexical != 0.0 && bm_max > 0.0 {
+        let gate = if w.tau != 0.0 {
+            (bm_max / w.tau).min(1.0)
+        } else {
+            1.0
+        };
+        for (si, &bm) in s.iter_mut().zip(inputs.lexical) {
+            *si += w.lexical * gate * bm / bm_max;
+        }
+    }
+    if w.speaker != 0.0 {
+        for (si, &named) in s.iter_mut().zip(inputs.speaker_named) {
+            if named {
+                *si += w.speaker;
+            }
+        }
+    }
+    if w.neighbour != 0.0 {
+        let pre = s.clone();
+        let floor = pre.iter().copied().fold(f64::INFINITY, f64::min);
+        for (i, si) in s.iter_mut().enumerate() {
+            let best = [inputs.prev[i], inputs.next[i]]
+                .into_iter()
+                .flatten()
+                .map(|j| pre[j])
+                .fold(floor, f64::max);
+            *si = pre[i] + w.neighbour * best;
+        }
+    }
+    Some(s)
+}
+
+/// Indices of the `top_k` highest `scores`, best first; ties keep index (write) order,
+/// like a stable descending sort.
+pub(crate) fn rank_calm(scores: &[f64], top_k: usize) -> Vec<usize> {
+    let by_rank = |a: &usize, b: &usize| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b));
+    let mut idx: Vec<usize> = (0..scores.len()).collect();
+    if top_k == 0 {
+        return Vec::new();
+    }
+    if idx.len() > top_k {
+        idx.select_nth_unstable_by(top_k - 1, by_rank);
+        idx.truncate(top_k);
+    }
+    idx.sort_by(by_rank);
+    idx
+}
+
+/// [`RecallResult`] of a CALM hit: `activation` is the CALM score, `completion_strength` the
+/// cue overlap (as for every other recall).
+pub(crate) fn calm_recall_result(
+    engram: &Engram,
+    score: f32,
+    cue_counts: &crate::engram::CueNeuronCounts,
+) -> RecallResult {
+    recall_result(engram, score, engram.cue_overlap_counts(cue_counts))
+}
+
 fn recall_result(engram: &Engram, completion: f32, overlap: f32) -> RecallResult {
     RecallResult {
         engram_id: engram.id,

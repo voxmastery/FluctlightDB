@@ -64,6 +64,87 @@ pub fn norm(a: &[f32]) -> f32 {
     dot(a, a).sqrt()
 }
 
+/// Similarity metric of the dense lane of a vector-cue recall (a per-store setting).
+///
+/// * `Cosine` (default, what every store used before the setting existed): the cue and each
+///   stored vector are compared after L2 normalisation.
+/// * `Dot`: raw inner product. Needs no norm at all, and keeps the vector length as signal;
+///   for embedders whose vectors are not unit length (multi-qa-mpnet-base-dot-v1, the M1
+///   harness embedder, gives vectors of norm 5 to 7, for example) that ranks differently
+///   from cosine.
+///
+/// The metric applies to CALM recall (see [`crate::calm`]). The legacy blend is calibrated on
+/// cosine thresholds and always uses cosine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum EmbeddingMetric {
+    #[default]
+    Cosine,
+    Dot,
+}
+
+impl EmbeddingMetric {
+    /// Canonical lower-case name (`"cosine"` or `"dot"`), as persisted and as the SDK spells it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cosine => "cosine",
+            Self::Dot => "dot",
+        }
+    }
+
+    /// Case-insensitive; accepts `cosine`/`cos` and `dot`/`dot_product`/`ip`/`inner_product`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "cosine" | "cos" => Some(Self::Cosine),
+            "dot" | "dot_product" | "ip" | "inner_product" => Some(Self::Dot),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for EmbeddingMetric {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for EmbeddingMetric {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s).ok_or_else(|| format!("unknown embedding metric {s:?} (cosine | dot)"))
+    }
+}
+
+/// Similarity of a cue to a stored row under `metric`.
+///
+/// `Dot` ignores both norms (they are not computed for it). `Cosine` takes the precomputed
+/// norms and returns 0 for a zero vector; callers pass `cue_norm > 0`. Rows of a different
+/// length than the cue are not comparable: `None`, as is a non-finite result (a malformed
+/// stored vector must never reach a ranking).
+#[inline]
+pub fn similarity(
+    metric: EmbeddingMetric,
+    cue: &[f32],
+    cue_norm: f32,
+    row: &[f32],
+    row_norm: f32,
+) -> Option<f32> {
+    if row.len() != cue.len() || cue.is_empty() {
+        return None;
+    }
+    let sim = match metric {
+        EmbeddingMetric::Dot => dot(cue, row),
+        EmbeddingMetric::Cosine => {
+            if row_norm > 0.0 && cue_norm > 0.0 {
+                dot(cue, row) / (cue_norm * row_norm)
+            } else {
+                0.0
+            }
+        }
+    };
+    sim.is_finite().then_some(sim)
+}
+
 #[derive(Clone, Default)]
 pub struct VectorSlab {
     /// Row width; 0 until the first non-empty vector arrives.
