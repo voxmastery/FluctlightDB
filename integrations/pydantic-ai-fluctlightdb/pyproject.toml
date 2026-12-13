@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pydantic-ai-fluctlightdb"
+version = "0.1.0"
+description = "FluctlightDB long-term memory toolset (remember/recall tools + auto-recall instructions) for PydanticAI."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Ganesh S" }]
+keywords = ["pydantic-ai", "memory", "agent-memory", "fluctlightdb", "toolset"]
+dependencies = [
+  # FunctionToolset(instructions=...) and RunContext.prompt: tested against pydantic-ai-slim 2.81.0.
+  "pydantic-ai-slim>=2.81,<3",
+  "fluctlightdb[native]>=0.5.24",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.urls]
+Repository = "https://github.com/voxmastery/FluctlightDB"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
