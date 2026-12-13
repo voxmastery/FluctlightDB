@@ -13,8 +13,10 @@ from typing import Optional, Sequence
 USAGE = """usage: fluctlightdb <command>
 
 commands:
-  mcp         run the FluctlightDB MCP server over stdio
-  version     print the installed fluctlightdb version
+  mcp                                run the FluctlightDB MCP server over stdio
+  pack --brain DIR -o OUT.fluct      write a brain to a portable .fluct Brain Pack
+  unpack PACK.fluct --dest DIR       verify every sha256 and extract a Brain Pack
+  version                            print the installed fluctlightdb version
 
 The MCP server needs the native engine and the MCP SDK:
   pip install 'fluctlightdb[native,mcp]'
@@ -38,6 +40,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sys.stdout.write(USAGE)
         return 0
     cmd = args[0]
+    try:
+        return _dispatch(cmd, args)
+    except SystemExit as exc:  # argparse usage errors inside subcommands
+        return exc.code if isinstance(exc.code, int) else 2
+
+
+def _dispatch(cmd: str, args: list[str]) -> int:
     if cmd == "mcp":
         if len(args) > 1:
             sys.stderr.write(f"fluctlightdb mcp: unexpected arguments: {' '.join(args[1:])}\n")
@@ -46,6 +55,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         run()
         return 0
+    if cmd in ("pack", "unpack"):
+        from .pack_cli import main as pack_main
+
+        return pack_main(cmd, args[1:])
     if cmd in ("version", "--version", "-V"):
         sys.stdout.write(_version() + "\n")
         return 0
