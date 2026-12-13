@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import threading
+import warnings
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
@@ -50,8 +51,9 @@ class FluctlightNative:
     """Direct Rust library call via PyO3 — same process as Python (like sqlite3)."""
 
     def __init__(self, brain_path: str, readonly: bool = True) -> None:
-        import fluctlightdb_native as native  # type: ignore
+        from .brain import _require_native
 
+        native = _require_native()
         self._native = native
         if readonly:
             self._brain = native.Brain.open_readonly(brain_path)
@@ -291,13 +293,30 @@ def get_recall_client(
         "false",
         "no",
     )
+    from .brain import NATIVE_INSTALL_HINT, NativeEngineMissingError
+
     with _client_lock:
         if prefer_native and _native_singleton is None:
             try:
                 _native_singleton = FluctlightNative(path, readonly=readonly)
                 return _native_singleton
-            except ImportError:
-                pass
+            except NativeEngineMissingError as exc:
+                # Without the native engine, the only other engine is a `fluctlight worker`
+                # binary. Fall back to it only if one exists, and say so; otherwise fail
+                # loudly instead of surfacing a bare FileNotFoundError("fluctlight").
+                worker_bin = bin_path or _default_fluctlight_bin()
+                if _worker_singleton is None and not os.path.isfile(worker_bin):
+                    raise NativeEngineMissingError(
+                        "No `fluctlight` worker binary was found either "
+                        "(set FLUCTLIGHT_BIN to use one instead of the native engine)."
+                    ) from exc
+                warnings.warn(
+                    "fluctlightdb-native is not installed; using the `fluctlight worker` "
+                    f"subprocess at {worker_bin}. For in-process recall: "
+                    f"{NATIVE_INSTALL_HINT}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
             except Exception:
                 _native_singleton = None
         if _native_singleton is not None:

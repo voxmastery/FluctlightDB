@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from .brain import FluctlightBrain, connect, connect_agent, connect_agent_fast, connect_brain, connect_chorus, connect_conv, connect_embedded, connect_index, connect_muon
+from .brain import NATIVE_INSTALL_HINT, FluctlightBrain, NativeEngineMissingError, connect, connect_agent, connect_agent_fast, connect_brain, connect_chorus, connect_conv, connect_embedded, connect_index, connect_muon
 from .reflex import ReflexHook, reflex_ingest_turn
 from .doctor import run_doctor
 from .handoff import Handoff, detect_agent
@@ -23,6 +23,8 @@ __all__ = [
     "FluctlightBrain",
     "FluctlightNative",
     "FluctlightWorker",
+    "NATIVE_INSTALL_HINT",
+    "NativeEngineMissingError",
     "Handoff",
     "ProjectBrains",
     "ProjectConfig",

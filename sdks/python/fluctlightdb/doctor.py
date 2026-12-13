@@ -54,7 +54,7 @@ def _check_native() -> CheckResult:
             "native",
             False,
             "fluctlightdb-native not installed",
-            "pip install 'fluctlightdb[native]'",
+            'pip install "fluctlightdb[native]"',
         )
     try:
         import fluctlightdb_native as native  # type: ignore
@@ -62,7 +62,7 @@ def _check_native() -> CheckResult:
         ver = getattr(native, "__version__", "unknown")
         return CheckResult("native", True, f"fluctlightdb-native {ver}")
     except ImportError as exc:
-        return CheckResult("native", False, str(exc), "pip install 'fluctlightdb[native]'")
+        return CheckResult("native", False, str(exc), 'pip install "fluctlightdb[native]"')
 
 
 def _check_mcp() -> CheckResult:
