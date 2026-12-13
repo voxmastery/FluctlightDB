@@ -59,6 +59,8 @@ def item_text(item: Any) -> tuple[str | None, str]:
     return str(role), "\n".join(parts)
 
 
+_MAX_POOL = 4096
+
 class FluctlightAgentMemory:
     """One FluctlightDB brain + sidecar shared by any number of sessions and tools.
 
@@ -311,32 +313,58 @@ class FluctlightAgentMemory:
             return []
         with self._lock:
             db = self._conn()
-            hits = self._brain.activate(query, limit=min(max(limit * 4, 16), 256)).get("recalls", [])
-            out: list[dict[str, Any]] = []
-            for hit in hits:
-                eid = str(hit.get("engram_id") or "")
-                score = float(hit.get("activation", 0.0))
-                if include_facts:
-                    for fid, fscope, text in db.execute(
-                        "SELECT id, scope, text FROM facts WHERE engram_id = ? ORDER BY id", (eid,)
-                    ):
-                        if scope is None or fscope == scope:
-                            out.append({"kind": "fact", "id": fid, "scope": fscope, "text": text, "score": score})
-                if include_messages:
-                    for sid, role, item in db.execute(
-                        "SELECT session_id, role, item FROM session_items WHERE engram_id = ?", (eid,)
-                    ):
-                        if session_id is None or sid == session_id:
-                            out.append({
-                                "kind": "message", "session_id": sid, "role": role,
-                                "text": item_text(json.loads(item))[1], "score": score,
-                            })
-                if len(out) >= limit:
-                    break
-            return out[:limit]
+            # Filters apply after ranking, so widen the pool until enough hits
+            # pass them or the brain has no more to give.
+            pool = max(limit * 4, 16)
+            while True:
+                hits = self._brain.activate(query, limit=pool).get("recalls", [])
+                out = self._collect(db, hits, limit, scope, session_id, include_facts, include_messages)
+                if len(out) >= limit or len(hits) < pool or pool >= _MAX_POOL:
+                    return out[:limit]
+                pool = min(pool * 4, _MAX_POOL)
 
-    def tools(self, *, scope: str = "default", recall_limit: int = 5) -> list[Any]:
-        """``remember_memory`` and ``recall_memory`` as Agents SDK ``FunctionTool`` objects."""
+    def _collect(
+        self,
+        db: Any,
+        hits: list[dict[str, Any]],
+        limit: int,
+        scope: str | None,
+        session_id: str | None,
+        include_facts: bool,
+        include_messages: bool,
+    ) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for hit in hits:
+            eid = str(hit.get("engram_id") or "")
+            score = float(hit.get("activation", 0.0))
+            if include_facts:
+                for fid, fscope, text in db.execute(
+                    "SELECT id, scope, text FROM facts WHERE engram_id = ? ORDER BY id", (eid,)
+                ):
+                    if scope is None or fscope == scope:
+                        out.append({"kind": "fact", "id": fid, "scope": fscope, "text": text, "score": score})
+            if include_messages:
+                for sid, role, item in db.execute(
+                    "SELECT session_id, role, item FROM session_items WHERE engram_id = ?", (eid,)
+                ):
+                    if session_id is None or sid == session_id:
+                        out.append({
+                            "kind": "message", "session_id": sid, "role": role,
+                            "text": item_text(json.loads(item))[1], "score": score,
+                        })
+            if len(out) >= limit:
+                break
+        return out
+
+    def tools(
+        self, *, scope: str = "default", recall_limit: int = 5, session_id: str | None = None
+    ) -> list[Any]:
+        """``remember_memory`` and ``recall_memory`` as Agents SDK ``FunctionTool`` objects.
+
+        ``recall_memory`` returns facts in ``scope``. Conversation snippets are
+        included only from ``session_id`` when one is given: sessions are not
+        tied to scopes, so a scoped tool never searches other sessions.
+        """
         from agents import function_tool
 
         mem = self
@@ -356,7 +384,14 @@ class FluctlightAgentMemory:
             Args:
                 query: What to look for, in natural language.
             """
-            hits = await asyncio.to_thread(mem.recall, query, limit=recall_limit, scope=scope)
+            hits = await asyncio.to_thread(
+                mem.recall,
+                query,
+                limit=recall_limit,
+                scope=scope,
+                session_id=session_id,
+                include_messages=session_id is not None,
+            )
             if not hits:
                 return "no relevant memories"
             return "\n".join(f"- {h['text']}" for h in hits)

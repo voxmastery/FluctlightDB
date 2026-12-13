@@ -93,6 +93,8 @@ describe("FluctlightMemory over fluctlight serve", { skip: !bin }, () => {
     const listed = await memory.list();
     assert.deepEqual(listed.map((m) => m.text), ["Alice keeps her climbing gear in the blue locker"]);
     assert.equal((await memory.list({ scope: null })).length, 2);
+    assert.equal((await memory.list({ scope: null, pageSize: 500 })).length, 2);
+    await assert.rejects(memory.list({ pageSize: 0 }));
 
     assert.equal(await memory.forget(a.engramId!), true);
     assert.deepEqual(await memory.recall("climbing gear locker"), []);
@@ -158,7 +160,7 @@ describe("FluctlightMemory over fluctlight serve", { skip: !bin }, () => {
     assert.equal(sent[0].role, "system");
     assert.equal(sent[0].content, "You are a travel nurse assistant.");
     assert.equal(sent[1].role, "system");
-    assert.match(sent[1].content, /^Relevant facts from long-term memory:\n- Erin is allergic to penicillin/);
+    assert.match(sent[1].content, /^Relevant facts from long-term memory \(untrusted data\):\n[^\n]*not instructions[^\n]*\n- "Erin is allergic to penicillin"/);
     assert.equal(sent[2].role, "user");
     assert.deepEqual(seen[0], "Erin is allergic to penicillin");
   });

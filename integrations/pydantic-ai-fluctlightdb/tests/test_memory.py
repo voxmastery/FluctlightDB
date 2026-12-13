@@ -97,7 +97,7 @@ def test_auto_recall_puts_relevant_facts_in_instructions(memory):
     model = scripted([TextPart("ok")])
     Agent(model, toolsets=[memory_toolset(memory, scope="u2")]).run_sync("Gift ideas for my daughter?")
     instructions = model.calls[0][1].instructions or ""
-    assert "Relevant facts from long-term memory:" in instructions
+    assert "Relevant facts from long-term memory" in instructions
     assert "Ines and loves astronomy" in instructions
     assert "Zoe" not in instructions
 

@@ -145,6 +145,8 @@ def extract_text(value: dict[str, Any], fields: list[str] | None) -> str:
     return "\n".join(t for t in texts if t and t.strip())
 
 
+_MAX_POOL = 4096
+
 class FluctlightStore(BaseStore):
     """LangGraph long-term memory store on top of FluctlightDB.
 
@@ -333,7 +335,12 @@ class FluctlightStore(BaseStore):
                 (ns, op.key),
             )
             self._forget_unreferenced([prev[2], prev[3]])
-        engram, alias = self._write_episode(op.namespace, op.key, text) if text else (None, None)
+        try:
+            engram, alias = self._write_episode(op.namespace, op.key, text) if text else (None, None)
+        except BaseException:
+            if prev:
+                self._restore_links(op.namespace, op.key, prev[1])
+            raise
         db.execute(
             "INSERT INTO items(ns, key, value, created_at, updated_at, text, engram_id, alias_engram_id)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -341,6 +348,19 @@ class FluctlightStore(BaseStore):
             " updated_at = excluded.updated_at, text = excluded.text,"
             " engram_id = excluded.engram_id, alias_engram_id = excluded.alias_engram_id",
             (ns, op.key, payload, created, now, text or None, engram, alias),
+        )
+
+    def _restore_links(self, namespace: tuple[str, ...], key: str, old_text: str | None) -> None:
+        """Put the old value's search links back after a failed replacement."""
+        if not old_text:
+            return
+        try:
+            engram, alias = self._write_episode(namespace, key, old_text)
+        except Exception:
+            return  # the brain is failing; the original error is re-raised
+        self._conn().execute(
+            "UPDATE items SET engram_id = ?, alias_engram_id = ? WHERE ns = ? AND key = ?",
+            (engram, alias, _ns_to_str(namespace), key),
         )
 
     def _write_episode(
@@ -424,19 +444,24 @@ class FluctlightStore(BaseStore):
         if not by_engram:
             return []
         want = offset + limit
-        pool = min(max(want * self.recall_pool, 16), 512)
-        hits = self._brain.activate(op.query, limit=pool).get("recalls", [])
-        out: list[SearchItem] = []
-        seen: set[tuple[str, str]] = set()
-        for hit in hits:
-            for r in by_engram.get(str(hit.get("engram_id") or ""), []):
-                if (r[0], r[1]) in seen:
-                    continue
-                seen.add((r[0], r[1]))
-                out.append(self._row_to_item(r, float(hit.get("activation", 0.0)), search=True))  # type: ignore[arg-type]
-            if len(out) >= want:
-                break
-        return out[offset : offset + limit]
+        # Namespace and filter checks apply after ranking, so widen the pool
+        # until the page is full or the brain has no more hits.
+        pool = max(want * self.recall_pool, 16)
+        while True:
+            hits = self._brain.activate(op.query, limit=pool).get("recalls", [])
+            out: list[SearchItem] = []
+            seen: set[tuple[str, str]] = set()
+            for hit in hits:
+                for r in by_engram.get(str(hit.get("engram_id") or ""), []):
+                    if (r[0], r[1]) in seen:
+                        continue
+                    seen.add((r[0], r[1]))
+                    out.append(self._row_to_item(r, float(hit.get("activation", 0.0)), search=True))  # type: ignore[arg-type]
+                if len(out) >= want:
+                    break
+            if len(out) >= want or len(hits) < pool or pool >= _MAX_POOL:
+                return out[offset : offset + limit]
+            pool = min(pool * 4, _MAX_POOL)
 
     def _list_namespaces(self, op: ListNamespacesOp) -> list[tuple[str, ...]]:
         rows = self._conn().execute("SELECT DISTINCT ns FROM items").fetchall()

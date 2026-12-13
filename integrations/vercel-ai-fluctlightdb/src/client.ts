@@ -12,6 +12,11 @@
  * whose context matches.
  */
 
+/** Largest page `list_engrams` returns. */
+const MAX_PAGE_SIZE = 200;
+/** Largest recall pool requested while widening a filtered recall. */
+const MAX_POOL = 4096;
+
 export const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 export interface FluctlightMemoryOptions {
@@ -173,18 +178,20 @@ export class FluctlightMemory {
     const limit = options.limit ?? 5;
     if (limit <= 0 || !query.trim()) return [];
     const wanted = options.scope === undefined ? this.scope : options.scope;
-    const out = await this.request<ActivateResponse>("POST", "/api/v1/activate", {
-      cue: query,
-      limit: Math.min(Math.max(limit * 4, 16), 256),
-    });
-    const hits: MemoryHit[] = [];
-    for (const r of out.recalls ?? []) {
-      const scope = this.scopeOf(r.episode?.context);
-      if (scope === null || (wanted !== null && scope !== wanted) || !r.engram_id) continue;
-      hits.push({ engramId: r.engram_id, text: r.episode?.content ?? "", scope, score: Number(r.activation ?? 0) });
-      if (hits.length >= limit) break;
+    // The scope filter applies after ranking, so widen the pool until enough
+    // hits pass it or the server has no more to give.
+    for (let pool = Math.max(limit * 4, 16); ; pool = Math.min(pool * 4, MAX_POOL)) {
+      const out = await this.request<ActivateResponse>("POST", "/api/v1/activate", { cue: query, limit: pool });
+      const recalls = out.recalls ?? [];
+      const hits: MemoryHit[] = [];
+      for (const r of recalls) {
+        const scope = this.scopeOf(r.episode?.context);
+        if (scope === null || (wanted !== null && scope !== wanted) || !r.engram_id) continue;
+        hits.push({ engramId: r.engram_id, text: r.episode?.content ?? "", scope, score: Number(r.activation ?? 0) });
+        if (hits.length >= limit) break;
+      }
+      if (hits.length >= limit || recalls.length < pool || pool >= MAX_POOL) return hits;
     }
-    return hits;
   }
 
   /** Forget one episode. Returns whether the server removed it. */
@@ -202,7 +209,10 @@ export class FluctlightMemory {
    */
   async list(options: { scope?: string | null; pageSize?: number } = {}): Promise<StoredMemory[]> {
     const wanted = options.scope === undefined ? this.scope : options.scope;
-    const pageSize = options.pageSize ?? 200;
+    const requested = options.pageSize ?? MAX_PAGE_SIZE;
+    if (!Number.isInteger(requested) || requested < 1) throw new Error(`pageSize must be a positive integer, got ${requested}`);
+    // The server caps list_engrams pages; a larger size would end paging after one short page.
+    const pageSize = Math.min(requested, MAX_PAGE_SIZE);
     const out: StoredMemory[] = [];
     for (let page = 0; ; page++) {
       const res = await this.request<ListResponse>("POST", "/api/v1/query", {
