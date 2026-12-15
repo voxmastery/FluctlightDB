@@ -5,11 +5,10 @@ processes) post decisions, file locks, questions, handoffs and blockers to each 
 them back in tens of microseconds, while every message is also persisted into a real
 FluctlightDB brain in the background.
 
-**Scope, honestly:** this is local, single-host coordination over a Unix domain socket. It is not
-the multi-host distributed mode, it has no network auth, and it is Linux/macOS only (on Windows
-the binaries build but exit with a clear "not supported" error and the Python socket tests are
-skipped). For shared memory across machines use `fluctlight-serve` ([PRODUCTION.md](PRODUCTION.md),
-[MULTI_AGENT.md](MULTI_AGENT.md)).
+**Scope, honestly:** this is local, single-host coordination. It is not the multi-host distributed
+mode and it has no network auth. On Linux/macOS it runs over a Unix domain socket; on Windows it runs
+over TCP on 127.0.0.1 only (see [Windows](#windows) below). For shared memory across machines use
+`fluctlight-serve` ([PRODUCTION.md](PRODUCTION.md), [MULTI_AGENT.md](MULTI_AGENT.md)).
 
 ## Architecture
 
@@ -77,6 +76,41 @@ with Bus("terminal-a") as bus:                    # one persistent socket
 
 Environment: `SWARM_ROOT`, `SWARM_BUS_SOCK`, `SWARM_AGENT`, `SWARM_PORT` (sidecar HTTP, default 8765),
 `SWARM_FSYNC_MS` (default 5), `SWARM_BUS_TRANSPORT=tcp`, `SWARM_BUS_PY` (Python CLI path for the native CLI).
+
+## Windows
+
+Rust std and CPython have no Unix domain sockets on Windows, so the Windows build uses a loopback TCP
+socket. Everything else (wire protocol, journal, sidecar, brain) is unchanged.
+
+- `swarm-busd` listens on `127.0.0.1:$SWARM_BUS_PORT` (default `0`, which picks any free port). It writes
+  `127.0.0.1:<port>` into the `bus.sock` file. The native CLI, the Python `Bus` and the Python CLI read
+  that file, so `SWARM_ROOT` / `SWARM_BUS_SOCK` work exactly as on Linux.
+- The sidecar serves its HTTP API on `127.0.0.1:$SWARM_PORT` only. There is no `bus.http.sock`.
+- The single-daemon lock is `busd.lock`, opened with no sharing. A second `swarm-busd` exits with code 3.
+- A background process on Windows cannot be sent SIGTERM. `swarm-bus-stop.ps1` therefore creates
+  `busd.stop` / `sidecar.stop`. The daemon and the sidecar see the file within one tick and shut down
+  cleanly: they journal cursors, fsync, persist and checkpoint. Ctrl+C and Ctrl+Break still work in a
+  console.
+- Anyone logged in to the same machine can reach a loopback port, whereas a Unix socket is protected by
+  0600 file permissions. Use it on single-user machines, as on Linux.
+
+```powershell
+cargo build --release -p fluctlight-swarm          # targetelease\swarm-busd.exe, swarm-bus.exe
+pip install "fluctlightdb[native]"
+$env:SWARM_ROOT = "$env:TEMPluctlight-swarm"
+cratesluctlight-swarm\scripts\swarm-bus-start.ps1   # starts swarm-busd + sidecar (idempotent)
+$env:SWARM_AGENT = 'terminal-a'
+swarm-bus converse 'Q>terminal-b #packs gzip or zstd?'
+fluctlight-swarm-bus status
+cratesluctlight-swarm\scripts\swarm-bus-stop.ps1
+```
+
+Tested on Windows 11 (x86_64-pc-windows-gnu toolchain, Python 3.11, fluctlightdb-native 0.5.24):
+- `sdks/python/tests/test_swarm_bus.py` and `test_swarm_client.py`: 12 passed. This includes the daemon
+  and sidecar integration tests, which used to be skipped on Windows.
+- Manual checks: two agents exchanging messages, persistence lag 0, a restart keeping history, and a
+  second daemon being refused.
+- `crates/fluctlight-swarm/tests/wire.rs` is still `#![cfg(unix)]`.
 
 ## Wire protocol
 

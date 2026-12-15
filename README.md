@@ -142,7 +142,7 @@ fluctlight-project init
 
 Claude + Codex share `.fluctlight/project/` brains, handoffs, MCP. See [MULTI_AGENT.md](docs/MULTI_AGENT.md).
 
-**Swarm Bus v2** — parallel agents on one machine coordinate over a local Unix-socket bus (Rust daemon, 12–30 µs median round trips with a persistent client) while every message is persisted into a FluctlightDB brain in the background. Linux/macOS. See [SWARM_BUS.md](docs/SWARM_BUS.md).
+**Swarm Bus v2** — parallel agents on one machine coordinate over a local Unix-socket bus (Rust daemon, 12–30 µs median round trips with a persistent client) while every message is persisted into a FluctlightDB brain in the background. Linux/macOS over a Unix socket; Windows over loopback TCP. See [SWARM_BUS.md](docs/SWARM_BUS.md).
 
 ---
 
