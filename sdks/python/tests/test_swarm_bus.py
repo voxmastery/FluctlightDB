@@ -22,7 +22,7 @@ import urllib.request
 from fluctlightdb.swarm_bus import Bus, BusError, V2Decoder, b36, frame_v1, frame_v2
 from fluctlightdb.swarm_bus.client import esc2, q1
 
-HAS_UNIX = hasattr(socket, "AF_UNIX") and sys.platform != "win32"
+HAS_UNIX = True  # Linux/macOS: Unix sockets; Windows port: 127.0.0.1 TCP, address in bus.sock
 
 
 def _busd_bin() -> str | None:
@@ -105,8 +105,14 @@ class ClientEdgeTests(unittest.TestCase):
 
         root = tempfile.mkdtemp(prefix="fl-swarm-eof-")
         path = os.path.join(root, "bus.sock")
-        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(path)
+        if hasattr(socket, "AF_UNIX"):
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(path)
+        else:  # Windows port: a TCP listener on 127.0.0.1, its address written into bus.sock
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.bind(("127.0.0.1", 0))
+            with open(path, "w") as fh:
+                fh.write("127.0.0.1:%d" % srv.getsockname()[1])
         srv.listen(1)
 
         def serve():
@@ -190,7 +196,16 @@ class SidecarIntegrationTests(unittest.TestCase):
         self.assertTrue(_wait(lambda: os.path.exists(self.sock)))
         self.log = open(os.path.join(self.root, "sidecar.log"), "w")
         self.side = subprocess.Popen([sys.executable, "-m", "fluctlightdb.swarm_bus.sidecar"], env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
-        self.assertTrue(_wait(lambda: os.path.exists(os.path.join(self.root, "bus.http.sock")), timeout=60), self._log())
+        self.assertTrue(_wait(self._http_up, timeout=60), self._log())
+
+    def _http_up(self) -> bool:
+        if hasattr(socket, "AF_UNIX"):
+            return os.path.exists(os.path.join(self.root, "bus.http.sock"))
+        try:  # Windows port: no bus.http.sock, the HTTP API on 127.0.0.1 is the readiness signal
+            with urllib.request.urlopen("http://127.0.0.1:%d/health" % self.port, timeout=2) as r:
+                return r.status == 200
+        except OSError:
+            return False
 
     def tearDown(self):
         for p in (self.side, self.busd):

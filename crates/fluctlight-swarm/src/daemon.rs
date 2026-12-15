@@ -11,8 +11,12 @@ mod json;
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream as BusStream};
+#[cfg(windows)]
+use std::net::{TcpListener, TcpStream as BusStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -1933,7 +1937,9 @@ fn load(root: &str, dirty: Arc<AtomicBool>) -> State {
     st
 }
 
-fn serve(stream: UnixStream, state: Arc<Mutex<State>>) {
+fn serve(stream: BusStream, state: Arc<Mutex<State>>) {
+    #[cfg(windows)]
+    let _ = stream.set_nodelay(true); // small request/answer lines: send at once
     let mut w = match stream.try_clone() {
         Ok(w) => w,
         Err(_) => return,
@@ -1998,26 +2004,38 @@ extern "C" fn on_term(_sig: i32) {
 
 extern "C" {
     fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    #[cfg(unix)]
     fn flock(fd: i32, operation: i32) -> i32;
 }
 
-/// Exclusive, non-blocking lock on <root>/busd.lock, held for the life of the process, so a second
-/// daemon can never take over the socket or append to the same journal.
-fn lock_root(root: &str) -> File {
-    const LOCK_EX: i32 = 2;
-    const LOCK_NB: i32 = 4;
-    use std::os::unix::io::AsRawFd;
+fn open_lock_file(root: &str) -> (String, OpenOptions) {
     if let Err(e) = std::fs::create_dir_all(root) {
         eprintln!("swarm-busd: cannot create {}: {}", root, e);
         std::process::exit(1);
     }
     let path = format!("{}/busd.lock", root);
-    let f = match OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-    {
+    let mut o = OpenOptions::new();
+    o.create(true).truncate(false).write(true);
+    (path, o)
+}
+
+fn lock_taken(root: &str, path: &str) -> ! {
+    eprintln!(
+        "swarm-busd: another swarm-busd already owns {} (lock {}); not starting",
+        root, path
+    );
+    std::process::exit(3);
+}
+
+/// Exclusive, non-blocking lock on <root>/busd.lock, held for the life of the process, so a second
+/// daemon can never take over the socket or append to the same journal.
+#[cfg(unix)]
+fn lock_root(root: &str) -> File {
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+    use std::os::unix::io::AsRawFd;
+    let (path, o) = open_lock_file(root);
+    let f = match o.open(&path) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("swarm-busd: cannot open {}: {}", path, e);
@@ -2026,13 +2044,61 @@ fn lock_root(root: &str) -> File {
     };
     // SAFETY: flock on a valid, owned file descriptor; no memory is shared with the callee.
     if unsafe { flock(f.as_raw_fd(), LOCK_EX | LOCK_NB) } != 0 {
-        eprintln!(
-            "swarm-busd: another swarm-busd already owns {} (lock {}); not starting",
-            root, path
-        );
-        std::process::exit(3);
+        lock_taken(root, &path);
     }
     f
+}
+
+/// Windows: opening busd.lock with no sharing allowed is the exclusive lock; a second daemon's
+/// open fails with a sharing violation until this process exits.
+#[cfg(windows)]
+fn lock_root(root: &str) -> File {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (path, mut o) = open_lock_file(root);
+    o.share_mode(0);
+    match o.open(&path) {
+        Ok(f) => f,
+        Err(e) if e.raw_os_error() == Some(32) => lock_taken(root, &path),
+        Err(e) => {
+            eprintln!("swarm-busd: cannot open {}: {}", path, e);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Listen for agents. Unix: the bus.sock socket file, private to this user (0600).
+#[cfg(unix)]
+fn listen(sock: &str) -> (UnixListener, String) {
+    let _ = std::fs::remove_file(sock);
+    let listener = UnixListener::bind(sock).expect("bind bus.sock");
+    let _ = std::fs::set_permissions(sock, std::fs::Permissions::from_mode(0o600));
+    (listener, format!("unix:{}", sock))
+}
+
+/// Windows has no Unix sockets in Rust std: listen on 127.0.0.1 only (never the network) at
+/// $SWARM_BUS_PORT (default 0 = any free port), then write "127.0.0.1:<port>" into the bus.sock
+/// file, so every client finds the daemon the same way it finds the socket on Linux.
+#[cfg(windows)]
+fn listen(sock: &str) -> (TcpListener, String) {
+    let port: u16 = std::env::var("SWARM_BUS_PORT")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(0);
+    let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind 127.0.0.1");
+    let addr = listener.local_addr().expect("local addr").to_string();
+    let tmp = format!("{}.tmp", sock);
+    let _ = std::fs::remove_file(sock);
+    if std::fs::write(&tmp, addr.as_bytes()).and_then(|_| std::fs::rename(&tmp, sock)).is_err() {
+        eprintln!("swarm-busd: cannot write {}", sock);
+        std::process::exit(1);
+    }
+    (listener, format!("tcp:{} (address in {})", addr, sock))
+}
+
+/// A stop request from swarm-bus-stop.ps1: Windows cannot send SIGTERM to a background process,
+/// so the stop script creates <root>/busd.stop and the flusher shuts down cleanly on its next tick.
+fn stop_requested(root: &str) -> bool {
+    cfg!(windows) && std::path::Path::new(&format!("{}/busd.stop", root)).exists()
 }
 
 pub fn main() {
@@ -2041,9 +2107,15 @@ pub fn main() {
         signal(15, on_term);
         signal(2, on_term);
     }
+    #[cfg(windows)]
+    unsafe {
+        signal(21, on_term); // SIGBREAK: Ctrl+Break, or the console window closing
+    }
     let root = std::env::var("SWARM_ROOT").unwrap_or_else(|_| default_root());
     let sock = std::env::var("SWARM_BUS_SOCK").unwrap_or_else(|_| format!("{}/bus.sock", root));
     let _root_lock = lock_root(&root);
+    let _ = std::fs::remove_file(format!("{}/busd.stop", root));
+    let (listener, listening) = listen(&sock);
     let fsync_ms: u64 = std::env::var("SWARM_FSYNC_MS")
         .ok()
         .and_then(|x| x.parse().ok())
@@ -2056,22 +2128,23 @@ pub fn main() {
         st.meta.try_clone().expect("clone"),
     );
     eprintln!(
-        "{} swarm-busd v2 pid={} loaded {} messages, {} agents, {} interned strings in {:.1} ms; listening on unix:{} (fsync every {} ms)",
+        "{} swarm-busd v2 pid={} loaded {} messages, {} agents, {} interned strings in {:.1} ms; listening on {} (fsync every {} ms)",
         iso(now_ms()),
         std::process::id(),
         st.msgs.len(),
         st.agents.names.len() - 1,
         st.strs.names.len(),
         t0.elapsed().as_secs_f64() * 1e3,
-        sock,
+        listening,
         fsync_ms
     );
     let state = Arc::new(Mutex::new(st));
     let fstate = state.clone();
     let sock_path = sock.clone();
+    let stop_root = root.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(fsync_ms.max(1)));
-        let term = TERM.load(Ordering::SeqCst);
+        let term = TERM.load(Ordering::SeqCst) || stop_requested(&stop_root);
         if dirty.swap(false, Ordering::Relaxed) || term {
             let mut st = fstate.lock().unwrap_or_else(|e| e.into_inner());
             st.flush_cursors();
@@ -2080,6 +2153,7 @@ pub fn main() {
             if term {
                 // still holding the lock: no request can be acknowledged after the final sync
                 let _ = std::fs::remove_file(&sock_path);
+                let _ = std::fs::remove_file(format!("{}/busd.stop", stop_root));
                 eprintln!(
                     "{} swarm-busd pid={} clean shutdown at {} messages",
                     iso(now_ms()),
@@ -2090,9 +2164,6 @@ pub fn main() {
             }
         }
     });
-    let _ = std::fs::remove_file(&sock);
-    let listener = UnixListener::bind(&sock).expect("bind bus.sock");
-    let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
     for conn in listener.incoming() {
         match conn {
             Ok(s) => {

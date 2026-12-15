@@ -4,7 +4,9 @@
 //! Everything else (status, pack, --json, --topic, --deep, TCP transport, --help) is handed
 //! to the full Python CLI `fluctlight-swarm-bus` (Python SDK).
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 
 fn default_root() -> String {
@@ -14,6 +16,44 @@ fn default_root() -> String {
             .to_string_lossy()
             .into_owned()
     })
+}
+
+#[cfg(unix)]
+const PY_CLI: &str = "fluctlight-swarm-bus";
+#[cfg(windows)]
+const PY_CLI: &str = "fluctlight-swarm-bus.exe";
+
+#[cfg(unix)]
+fn run_python_cli(c: &std::path::Path, args: &[String]) -> ! {
+    let e = std::process::Command::new(c).args(args).exec();
+    eprintln!("swarm-bus: cannot exec {}: {}", c.display(), e);
+    std::process::exit(2);
+}
+
+/// Windows has no exec(): run the Python CLI and pass its exit code through.
+#[cfg(windows)]
+fn run_python_cli(c: &std::path::Path, args: &[String]) -> ! {
+    match std::process::Command::new(c).args(args).status() {
+        Ok(st) => std::process::exit(st.code().unwrap_or(2)),
+        Err(e) => {
+            eprintln!("swarm-bus: cannot run {}: {}", c.display(), e);
+            std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn connect() -> std::io::Result<UnixStream> {
+    UnixStream::connect(sock_path())
+}
+
+/// Windows: bus.sock is a small file holding the daemon's "127.0.0.1:<port>".
+#[cfg(windows)]
+fn connect() -> std::io::Result<std::net::TcpStream> {
+    let addr = std::fs::read_to_string(sock_path())?;
+    let s = std::net::TcpStream::connect(addr.trim())?;
+    let _ = s.set_nodelay(true);
+    Ok(s)
 }
 
 /// Hand the command to the Python CLI: `$SWARM_BUS_PY`, else `fluctlight-swarm-bus` next to this
@@ -27,18 +67,16 @@ fn delegate(args: &[String]) -> ! {
         cands.push(p.into());
     }
     if let Some(d) = me.as_ref().and_then(|p| p.parent()) {
-        cands.push(d.join("fluctlight-swarm-bus"));
+        cands.push(d.join(PY_CLI));
     }
     if let Some(path) = std::env::var_os("PATH") {
         for d in std::env::split_paths(&path) {
-            cands.push(d.join("fluctlight-swarm-bus"));
+            cands.push(d.join(PY_CLI));
         }
     }
     for c in cands {
         if c.is_file() {
-            let e = std::process::Command::new(&c).args(args).exec();
-            eprintln!("swarm-bus: cannot exec {}: {}", c.display(), e);
-            std::process::exit(2);
+            run_python_cli(&c, args);
         }
     }
     eprintln!("swarm-bus: fluctlight-swarm-bus not found (needed for this command; pip install fluctlightdb or set SWARM_BUS_PY)");
@@ -54,7 +92,7 @@ fn wire(req: &str) -> String {
         eprintln!("swarm-bus: daemon unreachable ({})", e);
         std::process::exit(2);
     };
-    let mut s = UnixStream::connect(sock_path()).unwrap_or_else(|e| fail(e));
+    let mut s = connect().unwrap_or_else(|e| fail(e));
     let mut data = req.trim_end_matches('\n').to_string();
     data.push('\n');
     s.write_all(data.as_bytes()).unwrap_or_else(|e| fail(e));
