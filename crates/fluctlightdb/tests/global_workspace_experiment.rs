@@ -26,6 +26,12 @@ fn seed(brain: &mut FluctlightBrain, content: &str) {
 #[test]
 fn global_neural_broadcasting_present_moment() {
     let mut brain = FluctlightBrain::new();
+    // Pin the life id. Neuron ids are derived from it, so a random life id gives each run a
+    // slightly different graph and different belief confidences; about 1 run in 70 let the
+    // "dock workers" belief outrank the harbor/fog beliefs and failed check B. With the life id
+    // pinned, the remaining run-to-run drift came from HashMap order (preplay tie-break), which
+    // is now explicit, so the whole experiment is reproducible.
+    brain.life.life_id = uuid::Uuid::from_u128(0x5eed_0000_0000_0000_0000_0000_0000_0042);
     brain.worldview.every_n_ticks = 1;
     brain.predictive_loop.enabled = true;
     brain.global_workspace.ignition_threshold = 0.40;
