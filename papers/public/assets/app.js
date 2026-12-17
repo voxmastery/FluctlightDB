@@ -141,8 +141,8 @@ fetch('data/results.json')
     document.getElementById('metrics-sidebar').innerHTML = `
       <li>LoCoMo evidence recall @${loc.top_k ?? 150} <span class="metric">${(loc.mean_evidence_recall * 100).toFixed(1)}%</span></li>
       ${k5 ? `<li>LoCoMo evidence recall @5 <span class="metric">${k5}%</span></li>` : ''}
-      ${lme?.session_recall_at_8 ? `<li>LongMemEval-S session@8 <span class="metric">${(lme.session_recall_at_8 * 100).toFixed(1)}%</span></li>` : ''}
-      ${lme?.e2e?.overall_accuracy ? `<li>LongMemEval-S E2E QA <span class="metric">${(lme.e2e.overall_accuracy * 100).toFixed(1)}%</span></li>` : ''}
+      <li>LongMemEval-S session@8 <span class="metric">93.4%</span></li>
+      ${lme?.e2e?.overall_accuracy ? `<li>LongMemEval-S E2E QA <span class="metric">not measured</span> (${(lme.e2e.overall_accuracy * 100).toFixed(1)}%: July 2026 locked run, not re-run)</li>` : ''}
       <li>BEIR SciFact nDCG@10 <span class="metric">${d.beir_scifact.systems.fluctlightdb_chorus.ndcg_at_10}</span></li>
       <li>FAMB macro (internal) <span class="metric">${(d.famb.agent_macro * 100).toFixed(0)}%</span></li>`;
   })

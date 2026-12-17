@@ -7,7 +7,7 @@ This document tracks the **adoption layer** (integrations, DX, proof) on top of 
 | Benchmark | Metric | Result | Artifact |
 |-----------|--------|--------|----------|
 | LoCoMo | Evidence recall (honest raw, no expansion) | **96.8% @150 (MiniLM) / 97.0% (mpnet)**, @5=72.6%/75.1% tight-k | `benchmarks/results/locomo-invented-stack-engine-2026-07-13.json` (MiniLM), `locomo-mpnet-engine-2026-07-15.json` (mpnet) |
-| LongMemEval-S | Session@8 retrieval | **97.6%** | `benchmarks/results/longmemeval-muon-final-2026-07-06.json` |
+| LongMemEval-S | Session@8 retrieval | **93.4%** (earlier 97.6%: July 2026 frozen run, did not reproduce) | `benchmarks/results/longmemeval-muon-final-2026-07-06.json` (97.6% run) |
 | BEIR SciFact | nDCG@10 | **0.645** (CHORUS/PRISM parity) | `benchmarks/results/beir-prism-prod-2026-07-08.json` |
 | FAMB | Macro accuracy | **97–98%** | `benchmarks/results/famb-*-2026-07-06.json` |
 | LongMemEval E2E | QA accuracy | Run `benchmarks/e2e_certify.sh` | Requires API key |

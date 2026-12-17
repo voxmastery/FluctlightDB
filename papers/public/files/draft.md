@@ -12,7 +12,7 @@ For fifty years, data systems have answered two questions. The relational model 
 
 We argue that long-term agent memory is not an application built on top of a database — it is a **third data model**, with its own write semantics (encoding, separation, consolidation, provenance) and its own read semantics (cue-driven activation across a linked memory graph). We present **FluctlightDB**, an embedded, brain-native database engine that implements this model behind two primitives, `experience()` and `activate()`.
 
-On the official LoCoMo long-conversation benchmark (10 conversations, 1,982 gold evidence spans), FluctlightDB's native Rust engine recalls **96.8%** of gold evidence @150 (MiniLM; **97.0%** mpnet), raw and with no neighbor expansion (July 2026). On LongMemEval-S (500 questions, official `session_recall@8`), our retrieval harness scores **97.6%** (488/500 unified v4 full run on Colab GPU), competitive with published hybrid memory systems. **End-to-end QA** on the same benchmark (official reader prompts, GPT-4o judge, Muon retrieval in the `paper` profile) scores **97.4%** (487/500) with **100%** session recall@8 in the certified pipeline. On BEIR SciFact (shared MiniLM embeddings, Fabric on) the **CHORUS/PRISM** lane scores nDCG@10 **0.646** and Recall@10 **0.792** (vs Chroma 0.645 / 0.783). On FAMB, `connect_agent()` and CHORUS each score **100%** macro (July 2026 rerun; internal regression). The engine, harnesses, and frozen metrics are released under MIT.
+On the official LoCoMo long-conversation benchmark (10 conversations, 1,982 gold evidence spans), FluctlightDB's native Rust engine recalls **96.8%** of gold evidence @150 (MiniLM; **97.0%** mpnet), raw and with no neighbor expansion (July 2026). On LongMemEval-S (500 questions, official `session_recall@8`), our retrieval harness scores **93.4%** (an earlier 97.6%, 488/500 unified v4 on Colab GPU, was a July 2026 frozen run, did not reproduce). **End-to-end QA** on the same benchmark (official reader prompts, GPT-4o judge, Muon retrieval in the `paper` profile) scored **97.4%** (487/500) with **100%** session recall@8 in the certified pipeline (July 2026 locked run, not re-run). On BEIR SciFact (shared MiniLM embeddings, Fabric on) the **CHORUS/PRISM** lane scores nDCG@10 **0.646** and Recall@10 **0.792** (vs Chroma 0.645 / 0.783). On FAMB, `connect_agent()` and CHORUS each score **100%** macro (July 2026 rerun; internal regression). The engine, harnesses, and frozen metrics are released under MIT.
 
 ## 1. Introduction
 
@@ -24,7 +24,7 @@ This paper makes a deliberately large claim and then defends it with measurement
 
 - **A data model.** Agent memory as a first-class model of data, distinct from the relational and vector models.
 - **An engine.** FluctlightDB — embedded Rust, `experience()` / `activate()` / `checkpoint()`, one durable store per agent.
-- **Evidence.** **96.8%** raw evidence recall @150 on full LoCoMo (MiniLM; 97.0% mpnet), no neighbor expansion, **97.6%** session recall@8 on LongMemEval-S (unified v4 full 500), **97.4%** end-to-end QA on LongMemEval-S (500 questions), BEIR SciFact CHORUS/PRISM matches Chroma nDCG@10, **100%**/ **100%** FAMB macro (agent/CHORUS).
+- **Evidence.** **96.8%** raw evidence recall @150 on full LoCoMo (MiniLM; 97.0% mpnet), no neighbor expansion, **93.4%** session recall@8 on LongMemEval-S (earlier 97.6%: July 2026 frozen run, did not reproduce), **97.4%** end-to-end QA on LongMemEval-S (500 questions; July 2026 locked run, not re-run), BEIR SciFact CHORUS/PRISM matches Chroma nDCG@10, **100%**/ **100%** FAMB macro (agent/CHORUS).
 - **Reproducibility.** Open harnesses and frozen result JSON; every number re-runs with one command.
 
 ## 2. The Third Data Model
@@ -53,7 +53,7 @@ This paper makes a deliberately large claim and then defends it with measurement
 
 ![Headline benchmark results](../assets/02-benchmark-summary.png)
 
-*Figure 2: LoCoMo 96.8% raw @150 (no expansion), LongMemEval-S retrieval 97.6%, LongMemEval-S E2E QA 97.4% (OpenAI), BEIR CHORUS/PRISM/Fabric 0.646 nDCG@10 (FAMB in text only).*
+*Figure 2: LoCoMo 96.8% raw @150 (no expansion), LongMemEval-S retrieval 97.6% (July 2026 frozen run, did not reproduce; current 93.4%), LongMemEval-S E2E QA 97.4% (OpenAI; July 2026 locked run, not re-run), BEIR CHORUS/PRISM/Fabric 0.646 nDCG@10 (FAMB in text only).*
 
 ![LongMemEval-S retrieval by question type](../assets/03-longmemeval-by-type.png)
 
@@ -92,19 +92,21 @@ Official evidence-recall metric: fraction of gold `dia_id` spans in retrieved co
 | Evidence hits | 1953/1982 |
 | Wall time (s) | 29 |
 
-We separate retrieval from generation. A verbatim answer-in-context proxy on LoCoMo sits near 38% — but that measures string overlap, not correctness (gold answers are inferred facts, not quotes). A 60-question LoCoMo E2E sample (retrieve→answer→judge, dates stamped into context) scores ~85% at k=15 — equal to retrieval recall@15, i.e. the reader answered every retrievable question and all failures were retrieval misses. On LongMemEval-S we certify **97.4%** E2E QA (§4.5). The engine's job is to put evidence in front of the reader — **96.8%** @150 on LoCoMo retrieval (no expansion).
+We separate retrieval from generation. A verbatim answer-in-context proxy on LoCoMo sits near 38% — but that measures string overlap, not correctness (gold answers are inferred facts, not quotes). A 60-question LoCoMo E2E sample (retrieve→answer→judge, dates stamped into context) scores ~85% at k=15 — equal to retrieval recall@15, i.e. the reader answered every retrievable question and all failures were retrieval misses. On LongMemEval-S, the July 2026 locked run (not re-run) certified **97.4%** E2E QA (§4.5). The engine's job is to put evidence in front of the reader — **96.8%** @150 on LoCoMo retrieval (no expansion).
 
 ### 4.3 FAMB — the agent-specific suite
 
 Paraphrase recall@1, provenance top-1, persistence, confusion ingest, determinism. Index macro **100%**, agent macro **98%** (July 2026 certified rerun).
 
-### 4.4 LongMemEval-S — 97.6% session recall@8 (v4 unified 500)
+### 4.4 LongMemEval-S — 93.4% session recall@8
+
+The current frozen number is **93.4%** session recall@8. The v4 unified 500 results below (97.6%) are a July 2026 frozen run, did not reproduce; per-type numbers for the 93.4% run: not measured.
 
 Official retrieval metric: gold `answer_session_ids` in top-8 recalled sessions (500 questions, six ability types). Config: v4 harness — dual-key, pref-facts-key, query-expand; mpnet on Colab GPU (~73 min, 8.8 s/question).
 
 | Slice | session@8 |
 |-------|----------:|
-| **Overall (unified v4)** | **97.6%** (488/500) |
+| **Overall (unified v4)** | **97.6%** (488/500; July 2026 frozen run, did not reproduce) |
 | knowledge-update | 100% |
 | multi-session | 98.5% |
 | single-session-user | 97.1% |
@@ -114,7 +116,7 @@ Official retrieval metric: gold `answer_session_ids` in top-8 recalled sessions 
 
 Leaderboard context (different K/embedders): gbrain 97.6% @5, YourMemory 95.8% @5, M3 Memory 96.8% @10. Reproduce: `benchmarks/longmemeval_colab_v2.ipynb`.
 
-### 4.5 LongMemEval-S — end-to-end QA (paper profile, 500 questions)
+### 4.5 LongMemEval-S — end-to-end QA (paper profile, 500 questions; July 2026 locked run, not re-run)
 
 Full stack: Muon retrieval, type-aware readers (GPT-4o on easy types, GPT-5 on hard types), official Wu et al. reader prompts, GPT-4o judge. Frozen certification run (July 2026):
 
@@ -167,8 +169,8 @@ Artifact: `benchmarks/results/e2e-cert-paper-v2-2026-07-07.json`. Reproduce: `E2
 | MemGPT / Letta | Agent OS | Context tiers / blocks | — | Session QA |
 | HippoRAG | Graph RAG | Associative retrieval | — | Multi-hop QA |
 | **FluctlightDB** | **Engine** | **`experience()` / `activate()`** | **96.8%** | LoCoMo raw evidence @150 (no expansion) |
-| **FluctlightDB** | **Engine** | hybrid + session keys | **97.6%** | LongMemEval session@8 |
-| **FluctlightDB** | **Engine** | Muon + paper E2E | **97.4%** | LongMemEval E2E QA |
+| **FluctlightDB** | **Engine** | hybrid + session keys | **93.4%** | LongMemEval session@8 |
+| **FluctlightDB** | **Engine** | Muon + paper E2E | **97.4%** (July 2026 locked run, not re-run) | LongMemEval E2E QA |
 
 Mem0 (arXiv:2504.19413) is the primary reference to cite and differentiate against. Its graph variant and hybrid retrieval overlap in *mechanism* but not in *layer*: Mem0 orchestrates memory over backends; FluctlightDB defines memory as the store contract itself — a third data model peer to rows and vectors.
 
@@ -186,7 +188,7 @@ To our knowledge, no prior work positions long-term agent memory as a third data
 
 ## 7. Conclusion
 
-The relational model gave applications a database for *facts*; the vector model gave search a database for *similarity*. Autonomous agents need a database for *memory*, and it should be as boring to adopt and as rigorous to trust as SQLite. FluctlightDB matches vector baselines where they are strong, wins where memory semantics matter, recalls 96.8% of gold evidence @150 on LoCoMo (raw, no expansion), 97.6% session recall on LongMemEval-S (retrieval-only v4), and **97.4%** end-to-end QA on the same benchmark.
+The relational model gave applications a database for *facts*; the vector model gave search a database for *similarity*. Autonomous agents need a database for *memory*, and it should be as boring to adopt and as rigorous to trust as SQLite. FluctlightDB matches vector baselines where they are strong, wins where memory semantics matter, recalls 96.8% of gold evidence @150 on LoCoMo (raw, no expansion), 93.4% session recall@8 on LongMemEval-S (an earlier 97.6% retrieval-only v4 run was a July 2026 frozen run, did not reproduce), and **97.4%** end-to-end QA (July 2026 locked run, not re-run) on the same benchmark.
 
 ## Artifacts
 
