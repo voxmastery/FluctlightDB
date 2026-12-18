@@ -497,7 +497,7 @@ def do_health() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         bus_health = "unreachable: %s" % exc
     return {"ok": True, "version": 2, "brain_dir": BRAIN_DIR, "memory_count": memory_count(fresh=PERSIST.idle.is_set()),
-            "uptime_s": round(time.time() - STARTED, 3), "pid": os.getpid(), "engine": engine_info(),
+            "uptime_s": round(time.time() - STARTED, 3), "pid": os.getpid(), "ppid": os.getppid(), "engine": engine_info(),
             "bus": bus_health, "persist": PERSIST.stats()}
 
 
@@ -696,8 +696,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     global BRAIN, PERSIST
-    if not hasattr(socket, "AF_UNIX"):
-        sys.exit("fluctlight-swarm-sidecar: Swarm Bus v2 needs Unix domain sockets (Linux/macOS)")
+    # Windows: HTTP on 127.0.0.1 only, no bus.http.sock. Keyed on the platform, not on AF_UNIX:
+    # CPython 3.9+ defines AF_UNIX on Windows too, while the Windows daemon speaks 127.0.0.1 TCP.
+    unix = sys.platform != "win32"
     try:
         from fluctlightdb import connect_embedded  # real Python + Rust engine
     except ImportError as e:  # pragma: no cover - depends on the install
@@ -708,14 +709,17 @@ def main() -> None:
     PERSIST = Persister()
     PERSIST.load()
     PERSIST.start()
-    try:
-        os.unlink(SOCK_HTTP)
-    except FileNotFoundError:
-        pass
-    servers = [ThreadingHTTPServer((HOST, PORT), Handler), UnixHTTPServer(SOCK_HTTP, Handler)]
+    servers = [ThreadingHTTPServer((HOST, PORT), Handler)]
+    if unix:
+        try:
+            os.unlink(SOCK_HTTP)
+        except FileNotFoundError:
+            pass
+        servers.append(UnixHTTPServer(SOCK_HTTP, Handler))
     for srv in servers:
         srv.daemon_threads = True
-    os.chmod(SOCK_HTTP, 0o600)
+    if unix:
+        os.chmod(SOCK_HTTP, 0o600)
 
     def stop(signum, _frame):
         STOP.set()
@@ -724,14 +728,37 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    threading.Thread(target=servers[1].serve_forever, daemon=True).start()
-    log("swarm sidecar v2 pid=%d: persisting %s -> %s (resume after seq %d), http://%s:%d + unix:%s engine=%s" % (
-        os.getpid(), JSONL, BRAIN_DIR, PERSIST.seq, HOST, PORT, SOCK_HTTP, engine_info()))
+    if unix:
+        threading.Thread(target=servers[1].serve_forever, daemon=True).start()
+    # Windows cannot send SIGTERM to a background process: swarm-bus-stop.ps1 creates
+    # <root>/sidecar.stop and this watcher shuts down cleanly (persist, checkpoint). Honored on
+    # every platform (SIGTERM stays primary on Linux/macOS) so Linux CI tests the same stop path.
+    stop_file = os.path.join(ROOT, "sidecar.stop")
+    try:
+        os.unlink(stop_file)
+    except FileNotFoundError:
+        pass
+
+    def watch_stop() -> None:
+        while not STOP.is_set():
+            if os.path.exists(stop_file):
+                try:
+                    os.unlink(stop_file)
+                except FileNotFoundError:
+                    pass
+                stop(signal.SIGTERM, None)
+                return
+            time.sleep(0.2)
+
+    threading.Thread(target=watch_stop, daemon=True).start()
+    log("swarm sidecar v2 pid=%d: persisting %s -> %s (resume after seq %d), http://%s:%d%s engine=%s" % (
+        os.getpid(), JSONL, BRAIN_DIR, PERSIST.seq, HOST, PORT, (" + unix:" + SOCK_HTTP) if unix else "", engine_info()))
     try:
         servers[0].serve_forever()
     finally:
         STOP.set()
-        servers[1].shutdown()
+        for srv in servers[1:]:
+            srv.shutdown()
         PERSIST.join(timeout=20)
         with LOCK:
             try:

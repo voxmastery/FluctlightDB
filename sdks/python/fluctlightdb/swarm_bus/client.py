@@ -15,6 +15,7 @@ import json
 import os
 import re
 import socket
+import sys
 import tempfile
 
 ROOT = os.environ.get("SWARM_ROOT", os.path.join(tempfile.gettempdir(), "fluctlight-swarm"))
@@ -178,14 +179,27 @@ class V2Decoder:
         return recs
 
 
+def _connect(path: str) -> socket.socket:
+    """Open the daemon connection. Linux/macOS: the bus.sock Unix socket. Windows (no AF_UNIX in
+    Python or Rust std): bus.sock is a small file holding the daemon's "127.0.0.1:<port>"."""
+    if sys.platform != "win32":  # CPython 3.9+ has AF_UNIX on Windows too, but the Windows daemon speaks TCP
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(path)
+        return s
+    with open(path, "r", encoding="ascii") as fh:
+        host, _, port = fh.read().strip().rpartition(":")
+    s = socket.create_connection((host, int(port)))
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return s
+
+
 class Bus:
     """Persistent line-protocol connection to bus.sock. Not thread-safe: one Bus per thread."""
 
     def __init__(self, agent: str | None = None, sock: str | None = None, load_dict: bool = True):
         self.agent = agent or os.environ.get("SWARM_AGENT")
         self.path = sock or SOCK
-        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.s.connect(self.path)
+        self.s = _connect(self.path)
         self.f = self.s.makefile("rb")
         self.decoder = V2Decoder()
         if self.agent and load_dict:

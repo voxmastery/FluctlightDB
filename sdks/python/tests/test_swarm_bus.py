@@ -22,7 +22,7 @@ import urllib.request
 from fluctlightdb.swarm_bus import Bus, BusError, V2Decoder, b36, frame_v1, frame_v2
 from fluctlightdb.swarm_bus.client import esc2, q1
 
-HAS_UNIX = hasattr(socket, "AF_UNIX") and sys.platform != "win32"
+HAS_UNIX = True  # Linux/macOS: Unix sockets; Windows port: 127.0.0.1 TCP, address in bus.sock
 
 
 def _busd_bin() -> str | None:
@@ -105,8 +105,14 @@ class ClientEdgeTests(unittest.TestCase):
 
         root = tempfile.mkdtemp(prefix="fl-swarm-eof-")
         path = os.path.join(root, "bus.sock")
-        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(path)
+        if sys.platform != "win32":
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(path)
+        else:  # Windows port: a TCP listener on 127.0.0.1, its address written into bus.sock
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.bind(("127.0.0.1", 0))
+            with open(path, "w") as fh:
+                fh.write("127.0.0.1:%d" % srv.getsockname()[1])
         srv.listen(1)
 
         def serve():
@@ -190,7 +196,16 @@ class SidecarIntegrationTests(unittest.TestCase):
         self.assertTrue(_wait(lambda: os.path.exists(self.sock)))
         self.log = open(os.path.join(self.root, "sidecar.log"), "w")
         self.side = subprocess.Popen([sys.executable, "-m", "fluctlightdb.swarm_bus.sidecar"], env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
-        self.assertTrue(_wait(lambda: os.path.exists(os.path.join(self.root, "bus.http.sock")), timeout=60), self._log())
+        self.assertTrue(_wait(self._http_up, timeout=60), self._log())
+
+    def _http_up(self) -> bool:
+        if sys.platform != "win32":
+            return os.path.exists(os.path.join(self.root, "bus.http.sock"))
+        try:  # Windows port: no bus.http.sock, the HTTP API on 127.0.0.1 is the readiness signal
+            with urllib.request.urlopen("http://127.0.0.1:%d/health" % self.port, timeout=2) as r:
+                return r.status == 200
+        except OSError:
+            return False
 
     def tearDown(self):
         for p in (self.side, self.busd):
@@ -237,6 +252,47 @@ class SidecarIntegrationTests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=60) as r:
             body = r.read().decode()
         self.assertIn("sha256", body)
+
+
+    def _start_pair(self):
+        self.busd = subprocess.Popen([_busd_bin()], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertTrue(_wait(lambda: os.path.exists(self.sock)))
+        self.side = subprocess.Popen([sys.executable, "-m", "fluctlightdb.swarm_bus.sidecar"], env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.assertTrue(_wait(self._http_up, timeout=60), self._log())
+
+    def _touch(self, name: str) -> None:
+        with open(os.path.join(self.root, name), "w") as fh:
+            fh.write("stop\n")
+
+    def test_stop_files_shut_down_cleanly_and_state_survives_restart(self):
+        # swarm-bus-stop.ps1 stops both processes by creating <root>/sidecar.stop and <root>/busd.stop.
+        # The stop files are honored on every platform, so this runs on Linux CI too.
+        text = "stop files persist the journal and the brain across a restart"
+        with Bus("terminal-a", sock=self.sock) as a:
+            a.say(frame_v2(text, kind="decision", topic="stopfiles"))
+        self.assertTrue(_wait(lambda: len(self._persisted()) >= 1, timeout=60), self._log())
+        before = self._persisted()
+
+        self._touch("sidecar.stop")
+        self.assertEqual(self.side.wait(timeout=60), 0, self._log())
+        self._touch("busd.stop")
+        self.assertEqual(self.busd.wait(timeout=30), 0)
+        for name in ("sidecar.stop", "busd.stop", "bus.sock"):
+            self.assertFalse(os.path.exists(os.path.join(self.root, name)), "%s left behind" % name)
+
+        self._start_pair()
+        self.assertEqual(self._persisted()[: len(before)], before)
+        with Bus("terminal-b", sock=self.sock) as b:
+            b.say(frame_v2("after the restart the bus still answers", kind="status", topic="stopfiles"))
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/recall" % self.port,
+            data=json.dumps({"query": "stop files journal brain restart", "limit": 5, "deep": True}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read().decode()
+        self.assertIn("across a restart", body)
 
 
 if __name__ == "__main__":
