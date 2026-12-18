@@ -15,6 +15,7 @@ import json
 import os
 import re
 import socket
+import sys
 import tempfile
 
 ROOT = os.environ.get("SWARM_ROOT", os.path.join(tempfile.gettempdir(), "fluctlight-swarm"))
@@ -181,7 +182,7 @@ class V2Decoder:
 def _connect(path: str) -> socket.socket:
     """Open the daemon connection. Linux/macOS: the bus.sock Unix socket. Windows (no AF_UNIX in
     Python or Rust std): bus.sock is a small file holding the daemon's "127.0.0.1:<port>"."""
-    if hasattr(socket, "AF_UNIX"):
+    if sys.platform != "win32":  # CPython 3.9+ has AF_UNIX on Windows too, but the Windows daemon speaks TCP
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(path)
         return s

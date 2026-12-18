@@ -95,14 +95,14 @@ socket. Everything else (wire protocol, journal, sidecar, brain) is unchanged.
   0600 file permissions. Use it on single-user machines, as on Linux.
 
 ```powershell
-cargo build --release -p fluctlight-swarm          # targetelease\swarm-busd.exe, swarm-bus.exe
+cargo build --release -p fluctlight-swarm          # target\release\swarm-busd.exe, swarm-bus.exe
 pip install "fluctlightdb[native]"
-$env:SWARM_ROOT = "$env:TEMPluctlight-swarm"
-cratesluctlight-swarm\scripts\swarm-bus-start.ps1   # starts swarm-busd + sidecar (idempotent)
+$env:SWARM_ROOT = "$env:TEMP\fluctlight-swarm"
+crates\fluctlight-swarm\scripts\swarm-bus-start.ps1   # starts swarm-busd + sidecar (idempotent)
 $env:SWARM_AGENT = 'terminal-a'
 swarm-bus converse 'Q>terminal-b #packs gzip or zstd?'
 fluctlight-swarm-bus status
-cratesluctlight-swarm\scripts\swarm-bus-stop.ps1
+crates\fluctlight-swarm\scripts\swarm-bus-stop.ps1
 ```
 
 Tested on Windows 11 (x86_64-pc-windows-gnu toolchain, Python 3.11, fluctlightdb-native 0.5.24):

@@ -2097,8 +2097,10 @@ fn listen(sock: &str) -> (TcpListener, String) {
 
 /// A stop request from swarm-bus-stop.ps1: Windows cannot send SIGTERM to a background process,
 /// so the stop script creates <root>/busd.stop and the flusher shuts down cleanly on its next tick.
+/// Honored on every platform (SIGTERM stays the primary signal on Linux/macOS), so the same clean
+/// stop-file path can be tested by Linux CI.
 fn stop_requested(root: &str) -> bool {
-    cfg!(windows) && std::path::Path::new(&format!("{}/busd.stop", root)).exists()
+    std::path::Path::new(&format!("{}/busd.stop", root)).exists()
 }
 
 pub fn main() {
@@ -2115,7 +2117,6 @@ pub fn main() {
     let sock = std::env::var("SWARM_BUS_SOCK").unwrap_or_else(|_| format!("{}/bus.sock", root));
     let _root_lock = lock_root(&root);
     let _ = std::fs::remove_file(format!("{}/busd.stop", root));
-    let (listener, listening) = listen(&sock);
     let fsync_ms: u64 = std::env::var("SWARM_FSYNC_MS")
         .ok()
         .and_then(|x| x.parse().ok())
@@ -2123,6 +2124,9 @@ pub fn main() {
     let dirty = Arc::new(AtomicBool::new(false));
     let t0 = Instant::now();
     let st = load(&root, dirty.clone());
+    // listen only once the journal is loaded, so bus.sock appears when the daemon is ready
+    // (and is not left behind if loading fails)
+    let (listener, listening) = listen(&sock);
     let (jf, mf) = (
         st.journal.try_clone().expect("clone"),
         st.meta.try_clone().expect("clone"),

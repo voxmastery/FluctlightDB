@@ -696,7 +696,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     global BRAIN, PERSIST
-    unix = hasattr(socket, "AF_UNIX")  # Windows: HTTP on 127.0.0.1 only, no bus.http.sock
+    # Windows: HTTP on 127.0.0.1 only, no bus.http.sock. Keyed on the platform, not on AF_UNIX:
+    # CPython 3.9+ defines AF_UNIX on Windows too, while the Windows daemon speaks 127.0.0.1 TCP.
+    unix = sys.platform != "win32"
     try:
         from fluctlightdb import connect_embedded  # real Python + Rust engine
     except ImportError as e:  # pragma: no cover - depends on the install
@@ -728,23 +730,27 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     if unix:
         threading.Thread(target=servers[1].serve_forever, daemon=True).start()
-    else:
-        # Windows cannot send SIGTERM to a background process: swarm-bus-stop.ps1 creates
-        # <root>/sidecar.stop and this watcher shuts down cleanly (persist, checkpoint).
-        stop_file = os.path.join(ROOT, "sidecar.stop")
-        try:
-            os.unlink(stop_file)
-        except FileNotFoundError:
-            pass
+    # Windows cannot send SIGTERM to a background process: swarm-bus-stop.ps1 creates
+    # <root>/sidecar.stop and this watcher shuts down cleanly (persist, checkpoint). Honored on
+    # every platform (SIGTERM stays primary on Linux/macOS) so Linux CI tests the same stop path.
+    stop_file = os.path.join(ROOT, "sidecar.stop")
+    try:
+        os.unlink(stop_file)
+    except FileNotFoundError:
+        pass
 
-        def watch_stop() -> None:
-            while not STOP.is_set():
-                if os.path.exists(stop_file):
-                    stop(signal.SIGTERM, None)
-                    return
-                time.sleep(0.2)
+    def watch_stop() -> None:
+        while not STOP.is_set():
+            if os.path.exists(stop_file):
+                try:
+                    os.unlink(stop_file)
+                except FileNotFoundError:
+                    pass
+                stop(signal.SIGTERM, None)
+                return
+            time.sleep(0.2)
 
-        threading.Thread(target=watch_stop, daemon=True).start()
+    threading.Thread(target=watch_stop, daemon=True).start()
     log("swarm sidecar v2 pid=%d: persisting %s -> %s (resume after seq %d), http://%s:%d%s engine=%s" % (
         os.getpid(), JSONL, BRAIN_DIR, PERSIST.seq, HOST, PORT, (" + unix:" + SOCK_HTTP) if unix else "", engine_info()))
     try:
