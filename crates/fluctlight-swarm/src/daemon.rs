@@ -11,12 +11,12 @@ mod json;
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+#[cfg(windows)]
+use std::net::{TcpListener, TcpStream as BusStream};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream as BusStream};
-#[cfg(windows)]
-use std::net::{TcpListener, TcpStream as BusStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -2088,7 +2088,10 @@ fn listen(sock: &str) -> (TcpListener, String) {
     let addr = listener.local_addr().expect("local addr").to_string();
     let tmp = format!("{}.tmp", sock);
     let _ = std::fs::remove_file(sock);
-    if std::fs::write(&tmp, addr.as_bytes()).and_then(|_| std::fs::rename(&tmp, sock)).is_err() {
+    if std::fs::write(&tmp, addr.as_bytes())
+        .and_then(|_| std::fs::rename(&tmp, sock))
+        .is_err()
+    {
         eprintln!("swarm-busd: cannot write {}", sock);
         std::process::exit(1);
     }
