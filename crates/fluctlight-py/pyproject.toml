@@ -6,7 +6,9 @@ build-backend = "maturin"
 name = "fluctlightdb-native"
 version = "0.5.24"
 description = "In-process FluctlightDB database engine for AI agents (like sqlite3 for agent memory)"
+readme = "README.md"
 license = "MIT OR Apache-2.0"
+authors = [{ name = "Ganesh S", email = "voxmastery@gmail.com" }]
 requires-python = ">=3.9"
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -26,3 +28,10 @@ features = ["pyo3/extension-module"]
 module-name = "fluctlightdb_native"
 # One manylinux wheel for Python 3.9+ (stable ABI).
 abi3 = "cp39"
+
+[project.urls]
+Homepage = "https://github.com/voxmastery/FluctlightDB"
+Documentation = "https://github.com/voxmastery/FluctlightDB/blob/main/docs/GETTING_STARTED.md"
+Repository = "https://github.com/voxmastery/FluctlightDB"
+Source = "https://github.com/voxmastery/FluctlightDB/tree/main/crates/fluctlight-py"
+Issues = "https://github.com/voxmastery/FluctlightDB/issues"

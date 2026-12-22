@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from crewai.memory.storage.backend import EmbeddingDimensionMismatchError, StorageBackend
-from crewai.memory.types import MemoryRecord
+from crewai.memory import MemoryRecord
 
 from crewai_fluctlightdb import FluctlightDBStorage, register_storage_factory
 from crewai_fluctlightdb.storage import BRAIN_DIR, SIDECAR_FILE

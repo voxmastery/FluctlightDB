@@ -27,13 +27,13 @@ Status: **alpha**, [on PyPI](https://pypi.org/project/crewai-fluctlightdb/) as 0
 pip install crewai-fluctlightdb
 ```
 
-This pulls in `crewai>=1.15.51,<2` and `fluctlightdb[native]>=0.5.24`. To install from a checkout instead:
+This pulls in `crewai>=1.15.0,<2` and `fluctlightdb[native]>=0.5.24`. To install from a checkout instead:
 
 ```bash
 pip install ./integrations/crewai-fluctlightdb
 ```
 
-Tested with crewai 1.15.52 and 1.15.51, fluctlightdb 0.5.24, fluctlightdb-native 0.5.24, Python 3.13 (2026-12-12).
+Tested with crewai 1.15.52, 1.15.51 and 1.15.0, fluctlightdb 0.5.24, fluctlightdb-native 0.5.24, Python 3.13 (2026-12-12).
 
 ## What it stores where
 

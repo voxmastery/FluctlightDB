@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from crewai.memory.storage.backend import EmbeddingDimensionMismatchError
-from crewai.memory.types import MemoryRecord, ScopeInfo
+from crewai.memory import MemoryRecord, ScopeInfo
 
 SIDECAR_FILE = "crewai_records.sqlite3"
 BRAIN_DIR = "brain"
