@@ -19,7 +19,7 @@ from typing import Any
 from .storage import FluctlightDBStorage
 
 __all__ = ["FluctlightDBStorage", "register_storage_factory", "__version__"]
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 SPEC = "fluctlightdb"
 

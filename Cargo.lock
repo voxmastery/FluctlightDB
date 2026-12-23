@@ -539,7 +539,7 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
 name = "fluctlight-cli"
-version = "0.5.24"
+version = "0.5.25"
 dependencies = [
  "fluctlightdb",
  "rustyline",
@@ -550,18 +550,18 @@ dependencies = [
 
 [[package]]
 name = "fluctlight-embed"
-version = "0.5.24"
+version = "0.5.25"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "fluctlight-swarm"
-version = "0.5.24"
+version = "0.5.25"
 
 [[package]]
 name = "fluctlightdb"
-version = "0.5.24"
+version = "0.5.25"
 dependencies = [
  "axum",
  "base64",
@@ -590,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "fluctlightdb-native"
-version = "0.5.24"
+version = "0.5.25"
 dependencies = [
  "fluctlight-embed",
  "fluctlightdb",

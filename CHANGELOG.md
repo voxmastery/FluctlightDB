@@ -11,6 +11,29 @@ Versioning follows [Semantic Versioning](https://semver.org/) where practical.
 
 ## [Unreleased]
 
+---
+
+## [0.5.25] - 2026-12-23
+
+Ships the unreleased engine work below, plus the packaging and supply-chain
+changes needed for the next PyPI upload. `fluctlightdb` and `fluctlightdb-native`
+are 0.5.25. `crewai-fluctlightdb` is 0.1.2.
+
+### Packaging
+
+- **`fluctlightdb-native` 0.5.25** publishes author (`Ganesh S`) and project URLs
+  (Homepage, Documentation, Repository, Source, Issues). Published 0.5.24 had
+  neither.
+- **`fluctlightdb` 0.5.25** `[native]` extra requires `fluctlightdb-native>=0.5.25`,
+  so `pip install "fluctlightdb[native]"` pulls the native wheel that carries
+  that metadata.
+- **`crewai-fluctlightdb` 0.1.2** requires `crewai>=1.15.0,<2` and
+  `fluctlightdb[native]>=0.5.25`. Published 0.1.1 still requires
+  `crewai>=1.15.51`.
+- PyPI publish workflows use GitHub OIDC Trusted Publishing and
+  `attestations: true`. They run in the GitHub environment `pypi`. See
+  `docs/PUBLISHING.md`.
+
 ### Added
 
 - **CALM ranking for recalls with a cue vector (new default).** `activate(cue, semantic_vector=q)` scores each engram as z-scored vector similarity + a gated BM25 lane (k1 1.2, b 0.75) + a speaker boost (the engram starts with `Name:` and the cue names that speaker) + 0.3 × the better score of the previous and next engram in the same stream (agent, tenant, context). Text-only recalls, `recall_mode="legacy"` and IR mode (`connect_index()`, `connect_chorus()`) keep the previous ranking. Before/after on the M1 harness and on 1,480 held-out LoCoMo questions (3 interleaved reps, medians, main → this build) is in `benchmarks/results/retrieval_calm_2026-12-13.{json,md}`:

@@ -21,13 +21,13 @@ register_storage_factory()                      # process-wide, call at startup
 memory = Memory(storage="fluctlightdb:./.crewai-memory")   # or just "fluctlightdb"
 ```
 
-Status: **alpha**, [on PyPI](https://pypi.org/project/crewai-fluctlightdb/) as 0.1.1 (0.1.0 was the first upload; its PyPI description predates this note).
+Status: **alpha**, [on PyPI](https://pypi.org/project/crewai-fluctlightdb/) as 0.1.1. This tree is 0.1.2 (crewai>=1.15.0 and fluctlightdb[native]>=0.5.25).
 
 ```bash
 pip install crewai-fluctlightdb
 ```
 
-This pulls in `crewai>=1.15.0,<2` and `fluctlightdb[native]>=0.5.24`. To install from a checkout instead:
+This pulls in `crewai>=1.15.0,<2` and `fluctlightdb[native]>=0.5.25`. To install from a checkout instead:
 
 ```bash
 pip install ./integrations/crewai-fluctlightdb
