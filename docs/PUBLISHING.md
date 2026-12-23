@@ -44,6 +44,8 @@ Both workflows:
 - call `pypa/gh-action-pypi-publish@release/v1` with `attestations: true` and `skip-existing: true`
 - omit username and password so the action uses Trusted Publishing
 
+`publish-pypi.yml` uploads `fluctlightdb-native` first. `publish-sdk` waits for that upload, because `fluctlightdb` `[native]` requires the matching native version.
+
 `publish-crewai.yml` checks that a `crewai-v*` tag equals `crewai-v` plus the version in `integrations/crewai-fluctlightdb/pyproject.toml`.
 
 Publish `fluctlightdb` and `fluctlightdb-native` **before** `crewai-fluctlightdb`. The crewai package depends on `fluctlightdb[native]` at the matching core version.
@@ -132,10 +134,36 @@ bash ../../scripts/verify-pypi-wheel.sh
 Inspect built metadata for author and project URLs:
 
 ```bash
-python -m zipfile -l sdks/python/dist/fluctlightdb-*.whl
-# METADATA inside the wheel / PKG-INFO inside the sdist should list
-# Author-email / Project-URL for fluctlightdb and fluctlightdb-native.
+python - <<'PY'
+import tarfile, zipfile
+from pathlib import Path
+
+def fields(text):
+    for line in text.splitlines():
+        if line.startswith(("Name:", "Version:", "Author:", "Author-email:", "Project-URL:")):
+            print(line)
+        if line == "":
+            break
+
+for wheel in Path("sdks/python/dist").glob("*.whl"):
+    print(f"== {wheel} ==")
+    with zipfile.ZipFile(wheel) as z:
+        fields(z.read(next(n for n in z.namelist() if n.endswith("METADATA"))).decode())
+
+for sdist in Path("crates/fluctlight-py/dist").glob("*.tar.gz"):
+    print(f"== {sdist} ==")
+    with tarfile.open(sdist) as t:
+        member = next(m for m in t.getmembers() if m.name.endswith("PKG-INFO"))
+        fields(t.extractfile(member).read().decode())
+
+for wheel in Path("crates/fluctlight-py/dist").glob("*.whl"):
+    print(f"== {wheel} ==")
+    with zipfile.ZipFile(wheel) as z:
+        fields(z.read(next(n for n in z.namelist() if n.endswith("METADATA"))).decode())
+PY
 ```
+
+Expect `Author-email: Ganesh S <voxmastery@gmail.com>` and `Project-URL` lines on both `fluctlightdb` and `fluctlightdb-native`.
 
 ## User-facing install (after publish)
 

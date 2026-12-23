@@ -33,6 +33,8 @@ are 0.5.25. `crewai-fluctlightdb` is 0.1.2.
 - PyPI publish workflows use GitHub OIDC Trusted Publishing and
   `attestations: true`. They run in the GitHub environment `pypi`. See
   `docs/PUBLISHING.md`.
+- **`Publish to PyPI` uploads `fluctlightdb-native` before `fluctlightdb`**, so
+  the SDK `[native]` extra is installable as soon as the SDK appears on PyPI.
 
 ### Added
 

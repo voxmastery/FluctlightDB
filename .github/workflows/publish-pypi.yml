@@ -16,6 +16,7 @@ permissions:
 jobs:
   publish-sdk:
     name: fluctlightdb (Python SDK)
+    needs: publish-native
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'release' ||
