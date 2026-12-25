@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fluctlightdb-frontiermemory"
+version = "0.1.0"
+description = "FluctlightDB memory-generation harness (Harbor agent) for Letta FrontierMemory."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Ganesh S" }]
+dependencies = ["fluctlightdb[native]>=0.5.25"]
+
+[project.optional-dependencies]
+harbor = ["harbor"]
+test = ["pytest>=8"]
+
+[project.scripts]
+fluctlight-dream = "fluctlightdb_frontiermemory.pipeline:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests/fixtures"]
